@@ -1,4 +1,4 @@
-// SoundMondo Bridge | collection UI | source signature: smbridge-collection-v1
+// SoundMondo Bridge | collection UI | source signature: smbridge-collection-v2
 (() => {
   if (!isLocal) return;
   const entries = [], collection = $('collection'), notice = $('library-status');
@@ -78,6 +78,14 @@
       finally { syx.disabled = false; }
     });
     row.append(addButton, syx);
+    if (window.bridgeCanStageM6?.(sound,uid)) {
+      const sync = action('Sync preview',async () => {
+        sync.disabled = true;
+        try { await window.bridgeStageM6(sound,uid,()=>fetchSound(entry)); }
+        finally { sync.disabled = false; }
+      });
+      row.append(sync);
+    }
   };
   $('local-syx').onchange = async e => {
     if (busy) return;

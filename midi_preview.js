@@ -1,4 +1,4 @@
-// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v4
+// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v5
 (() => {
   if (!isLocal) return;
   const status = $('midi-status'), connect = $('midi-connect'), disconnect = $('midi-disconnect');
@@ -44,38 +44,62 @@
   function paintReplay() {
     replayFile.disabled = replaying || !!active;
     replayButton.disabled = replaying || !!active || !replayFrames || !selectedPair();
+    replayButton.textContent = replayTitle ? 'Audition ' + replayTitle : 'Audition captured sound';
   }
-  replayFile.onchange = async () => {
+  const localExample = {bytes:29171,count:429,sha:verifiedFactoryHash,title:'CFX + FM EP'};
+  const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
+    sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
+  let replayTitle = '';
+  async function stageExample(meta, getBytes) {
+    if (replaying || active) return false;
     const seq = ++replayEpoch;
-    const file = replayFile.files[0];
     replayFrames = null;
+    replayTitle = '';
     paintReplay();
-    if (!file) return;
+    replayStatus.textContent = 'Checking the exact native MONTAGE M file…';
     try {
-      if (file.size !== 29171) throw Error('This preview accepts only the verified CFX + FM EP capture.');
-      const data = new Uint8Array(await file.arrayBuffer());
+      const data = new Uint8Array(await getBytes());
+      if (data.length !== meta.bytes) throw Error('This sound differs from the verified preview.');
       const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
         n=>n.toString(16).padStart(2,'0')).join('');
-      if (seq !== replayEpoch) return;
-      if (hash !== verifiedFactoryHash) throw Error('This preview accepts only the verified CFX + FM EP capture.');
+      if (seq !== replayEpoch) return false;
+      if (hash !== meta.sha) throw Error('This sound differs from the verified preview.');
       const frames = [];
       for (let start=0,end;start<data.length;start=end+1) {
         end = data.indexOf(0xf7,start);
         if (end<0 || data[start]!==0xf0) throw Error('Invalid MIDI framing.');
         frames.push(data.slice(start,end+1));
       }
-      if (frames.length!==429) throw Error('Unexpected packet count.');
+      if (frames.length!==meta.count) throw Error('Unexpected packet count.');
       replayFrames = frames;
-      replayStatus.textContent = 'Verified CFX + FM EP. Select a different preset on the M6 before auditioning.';
+      replayTitle = meta.title;
+      replayStatus.textContent = 'Verified ' + replayTitle + '. Choose a different preset with no unsaved edits before auditioning.';
+      paintReplay();
+      return true;
     } catch (error) {
-      if (seq === replayEpoch) replayStatus.textContent = error.message;
+      if (seq === replayEpoch) replayStatus.textContent = error.message + ' No sound sent.';
+      paintReplay();
+      return false;
     }
-    paintReplay();
+  }
+  replayFile.onchange = async () => {
+    const file = replayFile.files[0];
+    if (!file) return;
+    await stageExample(localExample,()=>file.arrayBuffer());
+  };
+  window.bridgeCanStageM6 = (sound,owner)=>sound?.model==='MMONTAGEM' &&
+    String(sound.id)===publicExample.id && String(owner)===publicExample.owner;
+  window.bridgeStageM6 = async (sound,owner,getBytes) => {
+    if (!window.bridgeCanStageM6(sound,owner) || replaying || active) return;
+    panel.open = true;
+    replayFile.value = '';
+    await stageExample(publicExample,getBytes);
+    replayButton.scrollIntoView({block:'nearest'});
   };
   replayButton.onclick = async () => {
-    const pair = selectedPair(), frames = replayFrames;
+    const pair = selectedPair(), frames = replayFrames, title = replayTitle;
     if (!pair || !frames || active || replaying) return;
-    if (!confirm('Audition CFX + FM EP on MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound.')) return;
+    if (!confirm('Audition ' + title + ' on MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound.')) return;
     replaying = true;
     paintCapture();
     let sent = 0;
@@ -93,7 +117,7 @@
         if (sent % 24 === 1) replayStatus.textContent = 'Sending ' + sent + ' / ' + frames.length + ' packets…';
         await new Promise(done=>setTimeout(done,3));
       }
-      replayStatus.textContent = 'Sent 429 packets. Check the M6 for CFX + FM EP and play a few keys. No Store command sent.';
+      replayStatus.textContent = 'Sent ' + sent + ' packets. Check the M6 for ' + title + ' and play a few keys. No Store command sent.';
     } catch (error) {
       replayStatus.textContent = error.message + ' Stopped after ' + sent + ' packets. Select a preset on the keyboard to clear the temporary edit buffer.';
     } finally {
