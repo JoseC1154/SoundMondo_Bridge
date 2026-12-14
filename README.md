@@ -96,14 +96,16 @@ selected common and Part field encodings against a known-good hardware
 readback. It validates MIDI framing, edit-buffer boundaries, checksums and
 unique addresses; it prints a report, never writes a MIDI file, and has no
 access to a MIDI device. It checks only the title, volume, pan, selected
-Part switches, and AWM2 Element amplitude and tuning. Pass
+Part switches, AWM2 Element amplitude and tuning, and Part insertion
+effects (not all global effects). Pass
 `--forge-waveform-map PATH` to compare preset waveform references using the
 checksum-pinned external Forge table. A passing result is not proof of a complete conversion.
 
-The Ruben Salsa reference confirmed 163 mapped fields including 22 active preset waveform IDs across the Performance
+The Ruben Salsa reference confirmed 383 mapped fields, including 22 active preset waveform IDs and
+192 insertion-effect parameters across the Performance
 and Parts 1, 2, 3 and 8. The arpeggio master switch differed between the
 source and the reference, so future conversion must not silently guess that
-policy. Remaining AWM2 parameters, effects, scenes and external dependencies
+policy. Remaining AWM2 parameters, global effects, scenes and external dependencies
 still need validation. Reference captures are not included.
 
 Field and packet references: [MODX Data List](https://data.yamaha.com/files/download/other_assets/2/1192592/modx_en_dl_d0.pdf#page=197)

@@ -122,6 +122,23 @@ def compare(source_raw: bytes, target_raw: bytes, wave_map: dict[int, int] | Non
         for field, src_offset, dst_offset in [("volume", 36, 16), ("pan", 37, 18)]:
             test(label + field, b"\x00" + at(data, src_offset, 1),
                  bytes((section, 0, 2, 0)), dst_offset)
+        # Native insertion packets use a two-byte preset number and store
+        # the side-chain choice separately in Part pitch/effect settings.
+        pitch_effect = bytes((section, 0, 3, 0))
+        if any(bytes((0x31, family | slot, 0)) in classic for family in (0x20, 0x30)):
+            test(label + "insertion routing", b"\x00" + at(data, 0x3B, 1), pitch_effect, 0x14)
+        for letter, family, target_zone, side in [("A", 0x20, 4, 0x3A), ("B", 0x30, 5, 0x3C)]:
+            insertion = classic.get(bytes((0x31, family | slot, 0)))
+            if insertion is None:
+                continue
+            dest = bytes((section, 0, target_zone, 0))
+            test(label + f"insertion {letter} effect type", at(insertion, 0, 2), dest)
+            test(label + f"insertion {letter} effect preset", b"\x00" + at(insertion, 2, 1), dest, 2)
+            for parameter in range(24):
+                test(label + f"insertion {letter} parameter {parameter + 1}",
+                     at(insertion, 3 + parameter * 2, 2), dest, 4 + parameter * 2)
+            test(label + f"insertion {letter} side chain", b"\x00" + at(insertion, 0x43, 1),
+                 pitch_effect, side)
         # Legacy AWM2 packs Element and Part indexes into one address byte.
         # MONTAGE M separates per-Element amplitude and pitch into two blocks.
         for element in range(8):
