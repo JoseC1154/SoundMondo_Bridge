@@ -1,4 +1,4 @@
-<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v6 -->
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v7 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -88,3 +88,23 @@ button. Select MONTAGE M Port 1 for both directions and choose a factory
 preset with no unsaved edits first. Look for **NL2 Voice** on your M6. That is the actual title
 embedded in the native Performance. One public sound is enabled for this
 experiment; legacy MODX/MONTAGE dumps still use the file conversion path.
+
+### Legacy Sync development probe (offline only)
+
+`python3 legacy_sync_probe.py SOURCE-MODX.syx TARGET-MONTAGE-M.syx` checks
+selected common and Part field encodings against a known-good hardware
+readback. It validates MIDI framing, edit-buffer boundaries, checksums and
+unique addresses; it prints a report, never writes a MIDI file, and has no
+access to a MIDI device. It checks only the title, volume, pan, selected
+Part switches, and AWM2 Element amplitude and tuning. Pass
+`--forge-waveform-map PATH` to compare preset waveform references using the
+checksum-pinned external Forge table. A passing result is not proof of a complete conversion.
+
+The Ruben Salsa reference confirmed 163 mapped fields including 22 active preset waveform IDs across the Performance
+and Parts 1, 2, 3 and 8. The arpeggio master switch differed between the
+source and the reference, so future conversion must not silently guess that
+policy. Remaining AWM2 parameters, effects, scenes and external dependencies
+still need validation. Reference captures are not included.
+
+Field and packet references: [MODX Data List](https://data.yamaha.com/files/download/other_assets/2/1192592/modx_en_dl_d0.pdf#page=197)
+and [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=216).
