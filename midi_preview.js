@@ -1,9 +1,32 @@
-// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v5
+// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v6
 (() => {
   if (!isLocal) return;
   const status = $('midi-status'), connect = $('midi-connect'), disconnect = $('midi-disconnect');
   const input = $('midi-in'), output = $('midi-out');
-  let access, preferred = {};
+  const storageKey = 'smbridge.midiPorts.v1';
+  let access, preferred = {}, autoEnabled = true, connecting = false, manualChoice = false;
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved?.version === 1) {
+      autoEnabled = saved.enabled === true;
+      for (const key of ['input','output']) {
+        const p = saved[key];
+        if (p === null || (p && ['id','name','manufacturer'].every(k=>typeof p[k]==='string'))) preferred[key] = p;
+      }
+    }
+  } catch { /* MIDI detection still works when storage is disabled. */ }
+  function remember() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({version:1,enabled:autoEnabled,
+        input:preferred.input,output:preferred.output}));
+    } catch { /* Optional local storage. */ }
+  }
+  const portKey = port => ({id:port.id,name:port.name || '',manufacturer:port.manufacturer || ''});
+  function findRemembered(list, want) {
+    if (!want) return null;
+    const matching = list.filter(p=>(p.name || '')===want.name && (p.manufacturer || '')===want.manufacturer);
+    return matching.find(p=>p.id===want.id) || (want.name && matching.length===1 ? matching[0] : null);
+  }
 
   const panel = $('midi-panel');
   const captureStatus = document.createElement('p');
@@ -233,11 +256,18 @@
       const list = Array.from(ports?.values() || []).filter(port => port.state === 'connected');
       const options = list.map(port => new Option(port.name || 'Unnamed MIDI port',port.id));
       select.replaceChildren(new Option('Select a port',''),...options);
+      const want = preferred[kind];
       const montagePorts = list.filter(port => /montage[ -]?m(?:6|7|8x)?\b/i.test(port.name || ''));
-      if (list.some(port=>port.id===preferred[kind])) select.value=preferred[kind];
-      else if (!preferred[kind] && montagePorts.length===1) select.value=preferred[kind]=montagePorts[0].id;
-      select.disabled=!list.length;
-      select.onchange=()=>{ preferred[kind]=select.value; renderPorts(); };
+      const found = findRemembered(list,want) || (want===undefined && montagePorts.length===1 ? montagePorts[0] : null);
+      select.value = found?.id || '';
+      if (found) preferred[kind] = portKey(found);
+      select.disabled = !list.length;
+      select.onchange = () => {
+        const chosen = list.find(port=>port.id===select.value);
+        preferred[kind] = chosen ? portKey(chosen) : null;
+        remember();
+        renderPorts();
+      };
     }
     if (active && (access?.inputs.get(input.value) !== active.port || active.port.state !== 'connected' || (active.read && selectedPair()?.target !== active.target))) {
       stopCapture('MIDI input changed or disconnected.');
@@ -248,27 +278,47 @@
       readCurrent.disabled = replaying || !!active || !selectedPair();
       paintReplay();
     }
+    if (access) remember();
     status.textContent = !access ? 'Not connected.' :
-      input.value && output.value ? 'Input and output detected.' :
-      'MIDI access granted. Connect your keyboard and select its ports.';
+      input.value && output.value ? 'MIDI connected: ' + preferred.input.name + ' → ' + preferred.output.name + '.' :
+      ((preferred.input && !input.value) || (preferred.output && !output.value)) ?
+        'Waiting for the last MIDI ports. Reconnect the keyboard or choose different ports.' :
+        'MIDI access granted. Connect your keyboard and select its ports.';
   }
-  connect.onclick=async()=>{
+  async function connectMIDI(manual=false) {
+    if (access || connecting) return;
     if (typeof navigator.requestMIDIAccess !== 'function') {
-      status.textContent='Web MIDI is unavailable. Try Chrome or Edge on your Mac or PC.'; return;
+      if (manual) status.textContent='Web MIDI is unavailable. Try Chrome or Edge on your Mac or PC.';
+      return;
     }
+    connecting=true;
     connect.disabled=true;
     try {
       access=await navigator.requestMIDIAccess({sysex:true});
+      if (manual) autoEnabled = true;
       access.addEventListener('statechange',renderPorts);
       disconnect.disabled=false;
       renderPorts();
     } catch (err) {
-      status.textContent='MIDI or SysEx permission was not granted.';
+      status.textContent=manual ? 'MIDI or SysEx permission was not granted.' : 'Click Detect MIDI ports to reconnect.';
       connect.disabled=false;
+    } finally {
+      connecting=false;
     }
-  };
+  }
+  connect.onclick=()=>{manualChoice=true;return connectMIDI(true);};
+  async function restoreMIDI() {
+    if (!autoEnabled || !preferred.input || !preferred.output || !navigator.permissions?.query) return;
+    try {
+      const permission=await navigator.permissions.query({name:'midi',sysex:true});
+      if (permission.state==='granted' && autoEnabled && !manualChoice) await connectMIDI();
+    } catch { /* Older browsers fall back to the manual button. */ }
+  }
   disconnect.onclick=()=>{
     ++replayEpoch;
+    manualChoice = true;
+    autoEnabled = false;
+    remember();
     stopCapture('MIDI disconnected.');
     access?.removeEventListener('statechange',renderPorts);
     access=null;
@@ -278,4 +328,5 @@
   };
   $('midi-panel').hidden=false;
   renderPorts();
+  restoreMIDI();
 })();
