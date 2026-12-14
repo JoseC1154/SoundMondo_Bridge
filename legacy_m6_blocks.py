@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-# SoundMondo Bridge | offline M6 block encoder | source signature: smbridge-legacy-m6-blocks-v1
+# SoundMondo Bridge | offline M6 block encoder | source signature: smbridge-legacy-m6-blocks-v2
 """Generate and independently compare selected native M6 Performance packets.
 
 This builds isolated packets in memory for testing, never edits a capture,
 produces a sendable Performance, or opens a MIDI port.
 """
 import argparse
+from collections import Counter
 import json
 from pathlib import Path
 
+from legacy_m6_awm2 import amplitude, filter_fields, forge_v174_breakpoint_comparison, pitch
 from legacy_sync_probe import at, native_name, parse_dump, read_bounded, read_forge_wave_map
 
 # Source lengths and destination block addresses are defined in the Yamaha
@@ -99,6 +101,7 @@ def _encode_blocks(classic: dict[bytes, bytes], wave_map: dict[int, int] | None)
                     continue
                 address = bytes((0x20 + slot, 1, element, 0))
                 blocks[address] = _oscillator(osc, wave_map)
+                blocks[bytes((0x20 + slot, 3, element, 0))] = pitch(osc)
     return {address: _bulk_packet(address, payload) for address, payload in blocks.items()}
 
 
@@ -123,6 +126,53 @@ def _scene_fields(classic: dict[bytes, bytes], modern: dict[bytes, bytes]) -> li
     return matches
 
 
+def _candidate_fields(classic: dict[bytes, bytes], modern: dict[bytes, bytes],
+                      include_awm2: bool) -> dict:
+    result = {"amplitude_exact_blocks": 0, "filter_exact_shared_fields_blocks": 0,
+              "checked_elements": 0, "forge_amplitude_matches": 0,
+              "forge_filter_shared_matches": 0, "amplitude_mismatch_offsets": Counter(),
+              "filter_mismatch_offsets": Counter(), "filter_unmapped_bytes_per_block": set(),
+              "effect_routing_matched": 0, "effect_routing_checked": 0}
+    for slot in _part_flags(classic):
+        master = classic[bytes((0x31, slot, 0))]
+        routing = modern.get(bytes((0x10 + slot, 0, 3, 0)), b"")
+        for source, offset, destination in ((master, 0x3B, 0x14),
+                (classic[bytes((0x31, 0x20 | slot, 0))], 0x43, 0x3A),
+                (classic[bytes((0x31, 0x30 | slot, 0))], 0x43, 0x3C)):
+            result["effect_routing_checked"] += 1
+            result["effect_routing_matched"] += (b"\0" + at(source, offset, 1) ==
+                                                 routing[destination:destination + 2])
+        if not include_awm2:
+            continue
+        for e in range(8):
+            address = bytes((0x41, e << 4 | slot, 0))
+            block = classic.get(address)
+            if block is None or at(block, 0, 1) == b"\0":
+                continue
+            result["checked_elements"] += 1
+            modern_amp = modern.get(bytes((0x20 + slot, 2, e, 0)), b"")
+            modern_filter = modern.get(bytes((0x20 + slot, 4, e, 0)), b"")
+            amp = amplitude(block)
+            filt = filter_fields(classic.get(bytes((0x42, address[1], 0)), b""))
+            if len(modern_amp) != len(amp) or len(modern_filter) < len(filt):
+                raise ValueError("Incomplete native AWM2 element reference.")
+            for field, candidate, reference in (("amplitude", amp, modern_amp),
+                                                ("filter", filt, modern_filter)):
+                different = [f"{idx:02x}" for idx in range(0, len(candidate), 2)
+                             if candidate[idx:idx + 2] != reference[idx:idx + 2]]
+                result[field + "_mismatch_offsets"].update(different)
+                exact_key = ("amplitude_exact_blocks" if field == "amplitude"
+                             else "filter_exact_shared_fields_blocks")
+                result[exact_key] += not different
+            result["forge_amplitude_matches"] += (forge_v174_breakpoint_comparison(amp, 0x22) ==
+                                                  modern_amp)
+            result["forge_filter_shared_matches"] += (forge_v174_breakpoint_comparison(filt, 0x32) ==
+                                                      modern_filter[:len(filt)])
+            result["filter_unmapped_bytes_per_block"].add(len(modern_filter) - len(filt))
+    result["filter_unmapped_bytes_per_block"] = sorted(result["filter_unmapped_bytes_per_block"])
+    return result
+
+
 def compare_generated(source: bytes, target: bytes, wave_map: dict[int, int] | None = None) -> dict:
     classic = parse_dump(source, 0x07)
     generated = _encode_blocks(classic, wave_map)
@@ -143,11 +193,34 @@ def compare_generated(source: bytes, target: bytes, wave_map: dict[int, int] | N
     arp_dst = at(modern.get(b"\x06\x00\x01\x00", b""), 9, 1)
     if any(x not in (0, 1) for x in arp_src + arp_dst):
         raise ValueError("Invalid Performance arpeggio master flag.")
+    evidence = _candidate_fields(classic, modern, wave_map is not None)
+    uncovered = set(modern) - set(generated)
+    blockers = ["no complete target edit buffer"]
+    if uncovered:
+        blockers.append("native reference addresses not generated")
+    if not all(matches.values()):
+        blockers.append("generated packets do not all match")
+    if not all(scenes):
+        blockers.append("scene fields differ")
+    if arp_src != arp_dst:
+        blockers.append("arpeggio master behavior differs")
+    if evidence["amplitude_mismatch_offsets"] or evidence["filter_mismatch_offsets"]:
+        blockers.append("element field differences unresolved")
+    if not evidence["checked_elements"]:
+        blockers.append("no AWM2 elements verified")
+    if any(evidence["filter_unmapped_bytes_per_block"]):
+        blockers.append("M-only/undocumented filter bytes not mapped")
+    if evidence["effect_routing_matched"] != evidence["effect_routing_checked"]:
+        blockers.append("routing fields absent or different")
     return {"generated_packets": len(generated), "exact_wire_matches": sum(matches.values()),
             "mismatched_packets": [hexaddr for hexaddr, ok in matches.items() if not ok],
             "reference_packets": len(modern), "scene_fields_checked": len(scenes),
             "matched_scene_fields": sum(scenes), "arpeggio_master_match": arp_src == arp_dst,
-            "ready_for_midi": False}
+            "candidate_fields": evidence,
+            "reference_addresses_not_generated": len(uncovered),
+            "reference_group_counts_not_generated": dict(sorted(Counter(
+                f"{address[0]:02x}" for address in uncovered).items())),
+            "readiness_blockers": blockers, "ready_for_midi": False}
 
 
 def main():

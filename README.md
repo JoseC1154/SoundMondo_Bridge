@@ -1,4 +1,4 @@
-<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v8 -->
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v9 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -125,3 +125,19 @@ also matched. These are only parts of the 1,229-packet reference; they do
 not cover effect routing, complete scenes, the remaining AWM2 parameters,
 external assets, or arpeggio behavior. MODX+ does not have an independent
 end-to-end test yet. This tool is not used by the Bridge's Sync button.
+
+Envelope and filter comparison extends the original 40-packet test: all 22
+independently generated pitch packets match too (62 total). The same offline
+run checks 12 Part insertion-routing fields. The amplitude and shared
+filter/EQ/LFO candidates expose level- and filter-scaling breakpoint differences rather
+than silently copying the reference. The captured filter block also has two
+unmapped bytes beyond the shared fields. A matching subset never enables
+MIDI output. The report lists uncovered reference addresses and other
+readiness blockers, including the unresolved arpeggio master difference.
+
+A separate comparison using the published Forge v1.74 breakpoint caps
+explains every observed scaling mismatch in this fixture. It is not applied
+to the generated packets; preserving the original breakpoint values and
+matching the imported Forge version are different policies. See the
+[upstream amplitude cap](https://github.com/YSFCforge/ysfc-forge/blob/d0dcf02242970ebaa0e6efca09c5248ffe064c31/tools/ysfc_forge_sysex_converter_v1_74.html#L3674-L3678)
+and [filter cap](https://github.com/YSFCforge/ysfc-forge/blob/d0dcf02242970ebaa0e6efca09c5248ffe064c31/tools/ysfc_forge_sysex_converter_v1_74.html#L3784-L3788).
