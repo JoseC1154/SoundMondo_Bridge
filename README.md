@@ -1,4 +1,4 @@
-<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v3 -->
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v4 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -60,10 +60,10 @@ input/output ports, and updates when devices reconnect. **Start capture** only l
 sound** sends one request for the current Performance (Device Number 1) when
 the selected MONTAGE M input and output are both Port 1. The response stays
 local; the app checks block boundaries, lengths and checksums before enabling
-`.syx` download. It never sends a Performance write or Store command. Port
+`.syx` download. The read command does not write a Performance or send Store. Port
 selection uses the OS port label, not hardware identity verification. See Yamaha's
 [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=212)
-for the M-generation message format. A legacy MODX dump is not a native
+for the M-generation message format. **Audition captured sound** is an experimental hardware test for one known factory CFX + FM EP capture only. It accepts the exact verified file by SHA-256, then asks before replaying those bytes to the temporary edit buffer. Select a different preset with no unsaved edits first. This function does not send Store or accept arbitrary files; verify the title and sound on the keyboard. A legacy MODX dump is not a native
 MONTAGE M dump. Before enabling Sync, verify the target model and temporary
 edit-buffer address with a native M6 capture, verify checksums and sequencing,
 then test one sound with no Store/User-bank operation. Library files are
