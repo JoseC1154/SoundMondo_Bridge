@@ -1,3 +1,4 @@
+# SoundMondo Bridge | regression checks | source signature: smbridge-tests-v2
 import unittest
 from unittest.mock import patch
 import json
@@ -29,6 +30,27 @@ class BridgeTests(unittest.TestCase):
             with patch("bridge.get",return_value=json.dumps({"id":1,"user":bridge.API+"users/8/","reface":"MODX"}).encode()):
                 with self.assertRaises(ValueError):
                     bridge.get_sound("7","1",1)
+
+    def test_lookup_follows_public_pagination(self):
+        detail={"id":12,"user":bridge.API+"users/7/","reface":"MODX","data":{"sysex":[1]}}
+        item={"id":12,"name":"Pad","model":"MODX","supported":True}
+        with patch("bridge.get",return_value=json.dumps(detail).encode()), patch(
+            "bridge.list_sounds",side_effect=[{"sounds":[],"more":True},{"sounds":[item],"more":False}]
+        ) as listing:
+            result=bridge.lookup_public_sound("12")
+        self.assertEqual(result,{"sound":item,"user":"7","page":2})
+        self.assertEqual(listing.call_count,2)
+
+    def test_detail_by_itself_does_not_authorize_lookup(self):
+        detail={"id":12,"user":bridge.API+"users/7/","reface":"MODX","data":{"sysex":[1]}}
+        with patch("bridge.get",return_value=json.dumps(detail).encode()), patch(
+            "bridge.list_sounds",return_value={"sounds":[],"more":False}
+        ), self.assertRaises(ValueError):
+            bridge.lookup_public_sound("12")
+
+    def test_merger_requires_exact_signature(self):
+        with patch("bridge.get",return_value=b"wrong version"), self.assertRaisesRegex(ValueError,"checksum"):
+            bridge.prepare_merger()
 
 if __name__ == "__main__":
     unittest.main()

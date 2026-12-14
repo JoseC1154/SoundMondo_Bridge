@@ -1,3 +1,4 @@
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v2 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -19,3 +20,58 @@ Copy the downloaded .Y2L to a USB drive and load it as a **Library File**, not a
 ## What runs where
 
 The server binds to localhost only and requests public Yamaha data without credentials. A checksum pins the exact [YSFC Forge v1.74 converter](https://github.com/YSFCforge/ysfc-forge/blob/main/tools/ysfc_forge_sysex_converter_v1_74.html) used for binary writing. The unmodified source is fetched at startup (or read from your local copy), and a small in-memory adapter runs the conversion in an isolated browser frame. The converter is not bundled or redistributed here; see [upstream licensing and attribution](https://github.com/YSFCforge/ysfc-forge/blob/main/NOTICE.md). No sound files are stored by the Bridge or included in this repo. This is an independent project, not a Yamaha product. If Yamaha changes its public listing interface, browsing may stop until the connector is updated.
+
+## Library Builder preview
+
+1. Run the Bridge locally as above. Search for a public Performance by ID or by its
+   `https://soundmondo.yamahasynth.com/voices/...` link, or browse by numeric user ID.
+2. Choose **Add to Library** for each Performance. You can also import several local
+   `.syx` files; they stay on your computer. Use the arrows to set the order.
+3. Name the library and choose **Export combined .Y2L**. The name is the download
+   filename. On your MONTAGE M, use **Utility → Contents → Load → Library File**.
+   Test in a free library slot and choose that library in Category Search.
+
+The preview limits a collection to 32 sources. It skips byte-identical SysEx,
+keeps same-named but different sounds, and stops the entire export if one
+conversion fails. Download SYX saves the unconverted stream. A successful
+conversion does not guarantee identical playback on hardware. This preview
+does not rename individual Performances internally or export User files.
+
+Upstream v1.74 converts one Performance per library; its bulk action returns a
+ZIP of individual libraries. Bridge passes those converted files to the upstream
+Library Builder v15.93, which is fetched only as needed, then checks the output
+names, count and order. Both HTML files are checksum-pinned and run in sandboxed
+frames; neither upstream tool is vendored or edited on disk. The standard
+upstream pages remain usable independently. See the
+[upstream license and notices](https://github.com/YSFCforge/ysfc-forge/blob/d0dcf02242970ebaa0e6efca09c5248ffe064c31/NOTICE.md)
+and the corresponding copies here. Use `--merger-html PATH` to supply a local
+copy of the verified Library Builder.
+
+Yamaha specifies 16 library locations and up to 10,240 additional Performances
+(640 per location). The [MONTAGE M manual](https://manual.yamaha.com/mi/synth/montage_m/en/om02screenparameters0320.html)
+distinguishes Library (.Y2L), User (.Y2U), and Backup (.Y2A) files. Don't rename
+a file to change its type or load a User file as a quick audition.
+
+## MIDI and private sounds
+
+The MIDI connection preview requests Web MIDI SysEx permission, lists available
+input/output ports, and updates when devices reconnect. It never opens a port
+to transmit or sends any message. Model detection uses the OS port label, not
+hardware identity verification. See Yamaha's
+[MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=212)
+for the M-generation message format. A legacy MODX dump is not a native
+MONTAGE M dump. Before enabling Sync, verify the target model and temporary
+edit-buffer address with a native M6 capture, verify checksums and sequencing,
+then test one sound with no Store/User-bank operation. Library files are
+not MIDI messages. The file conversion path does not generate native MIDI dumps.
+
+Only publicly listed sounds are available over the Bridge's browser. A
+performance found by ID must also appear in its owner's public list; that
+verification checks up to 10 pages. Broader name/username search, private
+authenticated browsing, per-Performance renaming, and diagnostic export are
+not included in this preview. GitHub Pages is an informational page, not a
+conversion host: the direct web request to Yamaha doesn't grant its origin CORS
+access. Keep private sounds local; no login or credentials are needed.
+
+App source signatures: see the `source signature` markers in the application
+files. Review exact changed lines against the previous version in Git.

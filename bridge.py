@@ -1,3 +1,4 @@
+# SoundMondo Bridge | local server | source signature: smbridge-server-v2
 """Local SoundMondo Bridge. Python 3.10+, no dependencies."""
 import argparse
 from hashlib import sha256
@@ -12,6 +13,10 @@ ROOT = Path(__file__).resolve().parent
 API = "https://backend.soundmondo.yamahasynth.com/api/v1/"
 FORGE = "https://raw.githubusercontent.com/YSFCforge/ysfc-forge/refs/heads/main/tools/ysfc_forge_sysex_converter_v1_74.html"
 FORGE_SHA = "94176747b836a7ad9448898a2ae9e2a7bdc226310fe97db06e2a3a8c8180dcea"
+MERGER = "https://raw.githubusercontent.com/YSFCforge/ysfc-forge/d0dcf02242970ebaa0e6efca09c5248ffe064c31/tools/ysfc_forge_library_builder_v15_93.html"
+MERGER_SHA = "bc71361c42be314e6de521b77bcb5a4e8f890f732c847bca5f5072cbaa002086"
+FORGE_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+             "img-src data:; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
 MODELS = {"MONTAGE", "MODX", "MODXPLUS", "MMONTAGEM", "MMODXM"}
 MAX = 5_000_000
 
@@ -67,6 +72,24 @@ def get_sound(uid, sid, page):
         raise ValueError("Sound ownership or keyboard model did not match.")
     return sysex((row.get("data") or {}).get("sysex"))
 
+def lookup_public_sound(sid):
+    # Detail does not contain a verified public flag. Return nothing unless the
+    # independently filtered public catalog confirms the exact ID and model.
+    row = json.loads(get(API + "voices/" + sid + "/"))
+    owner = row.get("user")
+    match = re.fullmatch(re.escape(API) + r"users/([1-9][0-9]{0,11})/", owner or "")
+    if str(row.get("id")) != sid or not match:
+        raise ValueError("No matching public SoundMondo performance.")
+    uid = match.group(1)
+    for page in range(1, 11):
+        result = list_sounds(uid, page)
+        item = next((s for s in result["sounds"] if str(s["id"]) == sid and s["model"] == row.get("reface")), None)
+        if item:
+            return dict(sound=item, user=uid, page=page)
+        if not result["more"]:
+            break
+    raise ValueError("Could not verify this performance on the first 10 public profile pages.")
+
 INJECT = """<script>
 window.addEventListener('message',e=>{
   if(e.source!==parent || e.data?.type!=='convert' || !(e.data.bytes instanceof ArrayBuffer)) return;
@@ -93,6 +116,17 @@ def prepare_forge(path):
     html = html.replace("<script>", "<script>const bridgeStorage={getItem:()=>null,setItem:()=>{}};", 1)
     return html.replace("</body>", INJECT + "</body>", 1).encode()
 
+def prepare_merger(path=None):
+    raw = path.read_bytes() if path else get(MERGER)
+    if sha256(raw).hexdigest() != MERGER_SHA:
+        raise ValueError("Library Builder checksum mismatch. Use the verified Forge v15.93 HTML.")
+    html = raw.decode("utf-8").replace("localStorage.", "bridgeStorage.")
+    html = html.replace("<script>", "<script>const bridgeStorage={getItem:()=>null,setItem:()=>{}};", 1)
+    anchor = "  window.__libRefresh = refreshAll;"
+    if html.count(anchor) != 1:
+        raise ValueError("Library Builder integration anchor not found.")
+    return html.replace(anchor, (ROOT/"merge_adapter.js").read_text() + "\n" + anchor, 1).encode()
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
@@ -104,8 +138,18 @@ class Handler(BaseHTTPRequestHandler):
             if p.path == "/":
                 self.reply(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
             elif p.path == "/forge":
-                self.reply(200,self.server.forge,"text/html; charset=utf-8",
-                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
+                self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
+            elif p.path in {"/builder.js", "/midi_preview.js"}:
+                self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
+            elif p.path == "/forge-merge":
+                try:
+                    if self.server.merger is None:
+                        self.server.merger = prepare_merger(self.server.merger_path)
+                    self.reply(200,self.server.merger,"text/html; charset=utf-8",FORGE_CSP)
+                except Exception:
+                    self.send_error(503, "Verified Library Builder is unavailable.")
+            elif p.path == "/api/performance":
+                self.reply(200,json.dumps(lookup_public_sound(ident(q.get("sound",[""])[0]))).encode(),"application/json")
             elif p.path in {"/api/sounds","/api/sysex"}:
                 uid = ident(q.get("user",[""])[0])
                 page = int(ident(q.get("page",["1"])[0]))
@@ -137,9 +181,12 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--forge-html",type=Path, help="Use an existing verified Forge v1.74 HTML file.")
+    p.add_argument("--merger-html",type=Path, help="Use an existing verified Forge Library Builder v15.93 HTML file.")
     p.add_argument("--port",type=int,default=8765)
     cfg=p.parse_args()
     with ThreadingHTTPServer(("127.0.0.1",cfg.port),Handler) as server:
         server.forge=prepare_forge(cfg.forge_html)
+        server.merger=None
+        server.merger_path=cfg.merger_html
         print(f"Open http://127.0.0.1:{server.server_port}",flush=True)
         server.serve_forever()

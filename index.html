@@ -1,8 +1,9 @@
 <!doctype html>
+<!-- SoundMondo Bridge | browser UI | source signature: smbridge-ui-v2 -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SoundMondo Bridge</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui;background:#151720;color:#eff1f7}
+[hidden]{display:none!important}:root{color-scheme:dark;font:16px system-ui;background:#151720;color:#eff1f7}
 body{margin:0}main{max-width:48rem;margin:5vh auto;padding:1.25rem}h1{font-size:clamp(1.8rem,6vw,3rem);margin:.3rem 0}
 p,small{color:#bec5d5}form,li,nav{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
 label{width:100%;font-weight:600}button,input{font:inherit;padding:.6rem .8rem;border:1px solid #67718c;border-radius:.45rem}
@@ -11,11 +12,28 @@ ol{list-style:none;padding:0}li{padding:.8rem 0;border-top:1px solid #3b435a;jus
 li span{display:grid;gap:.2rem;overflow-wrap:anywhere}iframe{display:none}a{color:#bdccff} .setup{list-style:decimal;padding-left:1.5rem}.setup li{display:list-item;border:0;padding:.25rem 0}#preview{border:1px solid #67718c;border-radius:.6rem;padding:1rem;margin-top:1rem}#preview h2{margin:0;font-size:1.1rem}
 </style>
 <main><h1>SoundMondo Bridge</h1><p>Find public sounds and export a library for your MONTAGE M.</p>
+<details id="midi-panel" hidden><summary>MIDI connection preview</summary>
+<p id="midi-status" role="status">Not connected. This check does not send anything to your keyboard.</p>
+<button type="button" id="midi-connect">Detect MIDI ports</button>
+<button type="button" id="midi-disconnect" disabled>Disconnect</button>
+<label for="midi-in">Input</label><select id="midi-in" disabled></select>
+<label for="midi-out">Output</label><select id="midi-out" disabled></select>
+</details>
 <form id="search"><label for="user-id">SoundMondo user ID</label><input id="user-id" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required placeholder="Profile number"><button id="find">Find sounds</button></form>
 <section id="preview" hidden aria-labelledby="preview-title"><h2 id="preview-title">Run the converter on your computer</h2><p>GitHub Pages can open a public SoundMondo profile, but it can’t run the Bridge’s sound lookup or .Y2L export.</p><ol class="setup"><li><a href="https://github.com/JoseC1154/SoundMondo_Bridge/archive/refs/heads/main.zip">Download the Bridge ZIP</a> and unzip it.</li><li>In Terminal, open the extracted folder and run <code>python3 bridge.py</code>.</li><li>Leave Terminal open and visit <a href="http://127.0.0.1:8765/">127.0.0.1:8765</a>.</li></ol></section>
+<form id="performance-search" hidden><label for="performance-id">Performance ID or SoundMondo link</label><input id="performance-id" required maxlength="300" placeholder="131049"><button>Find performance</button></form>
 <p role="status" id="status">Enter the number from the end of a SoundMondo profile link.</p>
 <ol id="sounds"></ol><nav aria-label="Sound pages"><button id="prev" hidden>Previous</button><button id="next" hidden>Next page</button></nav>
 <p><small>Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. The app does not write to your keyboard.</small></p>
+<section id="library-builder" hidden aria-labelledby="library-title">
+<h2 id="library-title">Library Builder</h2>
+<label for="collection-name">Library name</label><input id="collection-name" maxlength="60" placeholder="Jose Worship Collection">
+<label for="local-syx">Import local .syx files</label><input id="local-syx" type="file" accept=".syx" multiple>
+<p id="library-status" role="status"></p><ol id="collection"></ol>
+<button id="clear-library" type="button">Clear all</button>
+<button id="export-library" type="button">Export combined .Y2L</button>
+</section>
+<iframe id="merge-frame" title="Local library builder" sandbox="allow-scripts"></iframe>
 <iframe id="forge" title="Local conversion engine" sandbox="allow-scripts"></iframe>
 </main>
 <script>
@@ -26,10 +44,10 @@ async function request(url){
   if(!res.ok){const e=await res.json().catch(()=>null);throw Error(e?.error||'Request failed.');}
   return res;
 }
-function exportFile(bytes,name){
+function exportFile(bytes,name,extension=".Y2L"){
   const safe=name.replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,60)||'SoundMondo';
   const a=document.createElement('a'), url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
-  a.href=url;a.download=safe+'.Y2L';a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);
+  a.href=url;a.download=safe+extension;a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);
 }
 async function convert(sound,button){
   if(job)return;
@@ -53,6 +71,16 @@ addEventListener('message',e=>{
   if(e.data.bytes instanceof ArrayBuffer)finish(null,e.data.bytes);
   else finish(e.data.error||'Could not convert this sound.');
 });
+function renderSounds(sounds,uid,n){
+    for(const sound of sounds){
+      const li=document.createElement('li'),label=document.createElement('span'),title=document.createElement('strong'),model=document.createElement('small'),button=document.createElement('button');
+      title.textContent=sound.name;model.textContent=sound.model+' · sound #'+sound.id;
+      label.append(title,model);button.textContent=sound.supported?'Export .Y2L':'Unsupported keyboard';button.disabled=!sound.supported;
+      button.onclick=()=>convert(sound,button);li.append(label,button);
+      if (sound.supported && window.addBridgeActions) window.addBridgeActions(li,sound,uid,n);
+      $('sounds').append(li);
+    }
+}
 async function list(uid,n){
   if(job)return;
   const seq=++serial;
@@ -62,12 +90,7 @@ async function list(uid,n){
     const {sounds,more}=await (await request('/api/sounds?'+new URLSearchParams({user:uid,page:n}))).json();
     if(seq!==serial)return;
     activeUser=uid;page=n;
-    for(const sound of sounds){
-      const li=document.createElement('li'),label=document.createElement('span'),title=document.createElement('strong'),model=document.createElement('small'),button=document.createElement('button');
-      title.textContent=sound.name;model.textContent=sound.model+' · sound #'+sound.id;
-      label.append(title,model);button.textContent=sound.supported?'Export .Y2L':'Unsupported keyboard';button.disabled=!sound.supported;
-      button.onclick=()=>convert(sound,button);li.append(label,button);$('sounds').append(li);
-    }
+    renderSounds(sounds,uid,n);
     $('prev').hidden=n===1;$('next').hidden=!more;
     status.textContent=sounds.length?'Public sounds · page '+n:'No public sounds found on this page.';
   }catch(e){if(seq===serial)status.textContent=e.message}
@@ -75,6 +98,31 @@ async function list(uid,n){
 const isLocal=['127.0.0.1','localhost'].includes(location.hostname) && location.protocol==='http:';
 if(isLocal){
   frame.src='/forge';
+  $('performance-search').hidden=false;
+  $('performance-search').onsubmit=async e=>{
+    e.preventDefault();
+    if(job)return;
+    const value=$('performance-id').value.trim();
+    let sid=/^[1-9][0-9]{0,11}$/.test(value)?value:null;
+    if(!sid){
+      try {
+        const url=new URL(value);
+        if(url.origin==='https://soundmondo.yamahasynth.com' && !url.username && !url.password)
+          sid=url.pathname.match(/^\/voices\/([1-9][0-9]{0,11})\/?$/)?.[1];
+      }catch{}
+    }
+    if(!sid){status.textContent='Enter a Performance ID or a SoundMondo /voices/ link.';return}
+    const seq=++serial;
+    $('sounds').replaceChildren();$('prev').hidden=$('next').hidden=true;
+    status.textContent='Checking the public SoundMondo catalog…';
+    try {
+      const found=await (await request('/api/performance?'+new URLSearchParams({sound:sid}))).json();
+      if(seq!==serial)return;
+      activeUser=found.user;page=found.page;
+      renderSounds([found.sound],activeUser,page);
+      status.textContent='Public performance #' + sid;
+    }catch(err){if(seq===serial)status.textContent=err.message}
+  };
   $('search').onsubmit=e=>{e.preventDefault();list($('user-id').value.trim(),1)};
 }else{
   $('preview').hidden=false;$('find').textContent='Open SoundMondo profile';
@@ -86,4 +134,4 @@ if(isLocal){
   };
 }
 $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeUser,page+1);
-</script></html>
+</script><script src="builder.js"></script><script src="midi_preview.js"></script></html>
