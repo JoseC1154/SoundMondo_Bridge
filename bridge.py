@@ -1,0 +1,145 @@
+"""Local SoundMondo Bridge. Python 3.10+, no dependencies."""
+import argparse
+from hashlib import sha256
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import re
+from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.request import Request, build_opener, HTTPRedirectHandler
+
+ROOT = Path(__file__).resolve().parent
+API = "https://backend.soundmondo.yamahasynth.com/api/v1/"
+FORGE = "https://raw.githubusercontent.com/YSFCforge/ysfc-forge/refs/heads/main/tools/ysfc_forge_sysex_converter_v1_74.html"
+FORGE_SHA = "94176747b836a7ad9448898a2ae9e2a7bdc226310fe97db06e2a3a8c8180dcea"
+MODELS = {"MONTAGE", "MODX", "MODXPLUS", "MMONTAGEM", "MMODXM"}
+MAX = 5_000_000
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+def get(url):
+    req = Request(url, headers={"User-Agent":"SoundMondo-Bridge/0.1", "Accept":"*/*"})
+    with build_opener(NoRedirect).open(req, timeout=12) as response:
+        data = response.read(MAX + 1)
+    if len(data) > MAX:
+        raise ValueError("Source response exceeded the size limit.")
+    return data
+
+def ident(s):
+    if not isinstance(s, str) or not re.fullmatch(r"[1-9][0-9]{0,11}", s):
+        raise ValueError("Enter a numeric SoundMondo user or sound ID.")
+    return s
+
+def list_sounds(uid, page):
+    result = json.loads(get(API + "voices/?" + urlencode({
+        "user":uid,"private":"False","trashed":"False","page_size":20,"page":page})))
+    rows = [dict(id=x["id"], name=x["name"], model=x["reface"], supported=x["reface"] in MODELS)
+            for x in result["results"]
+            if str(x.get("user_id")) == uid and x.get("private") is False and x.get("trashed") is False]
+    return dict(sounds=rows, more=bool(result.get("next")))
+
+def sysex(messages):
+    if not isinstance(messages, list) or not 0 < len(messages) <= 10000:
+        raise ValueError("No supported SysEx messages in this sound.")
+    out = bytearray()
+    for m in messages:
+        if isinstance(m, dict):
+            try:
+                m = [m[str(i)] for i in range(len(m))]
+            except KeyError as exc:
+                raise ValueError("A SysEx message has missing bytes.") from exc
+        if not isinstance(m, list) or len(m) < 3 or len(m) > 65536:
+            raise ValueError("Invalid SysEx message.")
+        if m[:2] != [240, 67] or m[-1] != 247 or any(type(v) is not int or not 0 <= v <= 127 for v in m[1:-1]):
+            raise ValueError("Invalid Yamaha SysEx framing.")
+        out.extend(m)
+        if len(out) > MAX:
+            raise ValueError("SysEx data exceeded the size limit.")
+    return bytes(out)
+
+def get_sound(uid, sid, page):
+    if not any(str(row["id"]) == sid and row["supported"] for row in list_sounds(uid, page)["sounds"]):
+        raise ValueError("That sound is not in this public list or its keyboard model is not supported.")
+    row = json.loads(get(API + "voices/" + sid + "/"))
+    if str(row.get("id")) != sid or row.get("user") != API + "users/" + uid + "/" or row.get("reface") not in MODELS:
+        raise ValueError("Sound ownership or keyboard model did not match.")
+    return sysex((row.get("data") or {}).get("sysex"))
+
+INJECT = """<script>
+window.addEventListener('message',e=>{
+  if(e.source!==parent || e.data?.type!=='convert' || !(e.data.bytes instanceof ArrayBuffer)) return;
+  const {id,name,bytes}=e.data;
+  try {
+    const raw=new Uint8Array(bytes), analysis=parseSoundmondo(raw);
+    if(!analysis.bulk) throw Error('No Yamaha bulk dump found.');
+    const item={name,raw,analysis,size:raw.length}, gate=exportAssessment(item);
+    if(!gate.ok) throw Error(gate.reason || 'The converter blocked this sound.');
+    const built=buildY2LForItem(item,gate);
+    const out=Uint8Array.from(built);
+    if(out.length<32 || String.fromCharCode(...out.slice(0,11))!=='YAMAHA-YSFC') throw Error('The converter did not return a valid library header.');
+    parent.postMessage({type:'converted',id,bytes:out.buffer},'*',[out.buffer]);
+  } catch(err){ parent.postMessage({type:'converted',id,error:String(err.message||err)},'*'); }
+});
+</script>"""
+
+def prepare_forge(path):
+    raw = path.read_bytes() if path else get(FORGE)
+    if sha256(raw).hexdigest() != FORGE_SHA:
+        raise ValueError("Converter checksum mismatch. Use the verified YSFC Forge v1.74 HTML.")
+    # The isolated converter frame cannot use browser storage. Keep its settings in this frame only.
+    html = raw.decode("utf-8").replace("localStorage.", "bridgeStorage.")
+    html = html.replace("<script>", "<script>const bridgeStorage={getItem:()=>null,setItem:()=>{}};", 1)
+    return html.replace("</body>", INJECT + "</body>", 1).encode()
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        try:
+            if self.headers.get("Host") not in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}:
+                self.send_error(403)
+                return
+            p = urlsplit(self.path)
+            q = parse_qs(p.query)
+            if p.path == "/":
+                self.reply(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            elif p.path == "/forge":
+                self.reply(200,self.server.forge,"text/html; charset=utf-8",
+                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
+            elif p.path in {"/api/sounds","/api/sysex"}:
+                uid = ident(q.get("user",[""])[0])
+                page = int(ident(q.get("page",["1"])[0]))
+                if page > 1000:
+                    raise ValueError("Page is out of range.")
+                if p.path.endswith("sounds"):
+                    self.reply(200,json.dumps(list_sounds(uid,page)).encode(),"application/json")
+                else:
+                    self.reply(200,get_sound(uid,ident(q.get("sound",[""])[0]),page),"application/octet-stream")
+            else:
+                self.send_error(404)
+        except ValueError as exc:
+            self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
+        except Exception:
+            self.reply(502,b'{"error":"Could not read the public SoundMondo source. Try again in a moment."}',"application/json")
+
+    def reply(self,code,body,mime,csp=None):
+        self.send_response(code)
+        self.send_header("Content-Type",mime)
+        self.send_header("Content-Length",str(len(body)))
+        self.send_header("Cache-Control","no-store")
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Referrer-Policy","no-referrer")
+        if csp:
+            self.send_header("Content-Security-Policy",csp)
+        self.end_headers()
+        self.wfile.write(body)
+
+if __name__ == "__main__":
+    p=argparse.ArgumentParser()
+    p.add_argument("--forge-html",type=Path, help="Use an existing verified Forge v1.74 HTML file.")
+    p.add_argument("--port",type=int,default=8765)
+    cfg=p.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1",cfg.port),Handler) as server:
+        server.forge=prepare_forge(cfg.forge_html)
+        print(f"Open http://127.0.0.1:{server.server_port}",flush=True)
+        server.serve_forever()
