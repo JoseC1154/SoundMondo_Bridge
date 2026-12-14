@@ -1,4 +1,4 @@
-<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v2 -->
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v3 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -56,9 +56,12 @@ a file to change its type or load a User file as a quick audition.
 ## MIDI and private sounds
 
 The MIDI connection preview requests Web MIDI SysEx permission, lists available
-input/output ports, and updates when devices reconnect. It never opens a port
-to transmit or sends any message. Model detection uses the OS port label, not
-hardware identity verification. See Yamaha's
+input/output ports, and updates when devices reconnect. **Start capture** only listens. **Read current
+sound** sends one request for the current Performance (Device Number 1) when
+the selected MONTAGE M input and output are both Port 1. The response stays
+local; the app checks block boundaries, lengths and checksums before enabling
+`.syx` download. It never sends a Performance write or Store command. Port
+selection uses the OS port label, not hardware identity verification. See Yamaha's
 [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=212)
 for the M-generation message format. A legacy MODX dump is not a native
 MONTAGE M dump. Before enabling Sync, verify the target model and temporary
