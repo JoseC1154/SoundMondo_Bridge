@@ -1,4 +1,4 @@
-<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v5 -->
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v6 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -82,9 +82,9 @@ files. Review exact changed lines against the previous version in Git.
 
 ### Public Sync preview
 
-Find SoundMondo Performance **150280**, **NordLead2 Voice**. **Sync preview**
-checks the exact public native dump and stages it without sending. Select
-MONTAGE M Port 1 for both directions, choose a disposable factory preset with
-no unsaved edits, and confirm **Audition NL2 Voice**. That is the actual title
+Find SoundMondo Performance **150280**, **NordLead2 Voice**. **Sync** asks before replacing the temporary sound,
+verifies the exact public native dump, then sends it without a second app
+button. Select MONTAGE M Port 1 for both directions and choose a factory
+preset with no unsaved edits first. Look for **NL2 Voice** on your M6. That is the actual title
 embedded in the native Performance. One public sound is enabled for this
 experiment; legacy MODX/MONTAGE dumps still use the file conversion path.
