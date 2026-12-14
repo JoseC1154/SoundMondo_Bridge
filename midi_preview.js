@@ -1,4 +1,4 @@
-// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v6
+// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v7
 (() => {
   if (!isLocal) return;
   const status = $('midi-status'), connect = $('midi-connect'), disconnect = $('midi-disconnect');
@@ -119,10 +119,34 @@
     await stageExample(publicExample,getBytes);
     replayButton.scrollIntoView({block:'nearest'});
   };
+  function confirmTemporarySound(title) {
+    return confirm('Send ' + title + ' to MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound.');
+  }
+  window.bridgeSyncM6 = async (sound,owner,getBytes) => {
+    if (!window.bridgeCanStageM6(sound,owner)) return;
+    panel.open=true;
+    const pair=selectedPair();
+    if (!pair || active || replaying) {
+      replayStatus.textContent=pair ? 'Finish or stop the current MIDI operation before syncing.' :
+        'Connect MIDI and select MONTAGE M Port 1 for both input and output before syncing.';
+      return;
+    }
+    if (!confirmTemporarySound(publicExample.title)) return;
+    replayFile.value='';
+    if (!await stageExample(publicExample,getBytes)) return;
+    const current=selectedPair();
+    if (current?.source !== pair.source || current?.target !== pair.target || active || replaying) {
+      replayStatus.textContent='The MIDI connection or activity changed. No sound sent.';
+      return;
+    }
+    await sendVerifiedSound(pair,replayFrames,replayTitle);
+  };
   replayButton.onclick = async () => {
     const pair = selectedPair(), frames = replayFrames, title = replayTitle;
-    if (!pair || !frames || active || replaying) return;
-    if (!confirm('Audition ' + title + ' on MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound.')) return;
+    if (!pair || !frames || active || replaying || !confirmTemporarySound(title)) return;
+    await sendVerifiedSound(pair,frames,title);
+  };
+  async function sendVerifiedSound(pair,frames,title) {
     replaying = true;
     paintCapture();
     let sent = 0;
@@ -147,7 +171,7 @@
       replaying = false;
       paintCapture();
     }
-  };
+  }
 
   function paintCapture(message) {
     paintReplay();
