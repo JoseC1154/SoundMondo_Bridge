@@ -1,4 +1,4 @@
-<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v7 -->
+<!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v8 -->
 # SoundMondo Bridge
 
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
@@ -110,3 +110,18 @@ still need validation. Reference captures are not included.
 
 Field and packet references: [MODX Data List](https://data.yamaha.com/files/download/other_assets/2/1192592/modx_en_dl_d0.pdf#page=197)
 and [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=216).
+
+### Native packet generation (offline only)
+
+`python3 legacy_m6_blocks.py SOURCE-MODX.syx M6-READBACK.syx --forge-waveform-map PATH`
+generates individual native MIDI packets from the original MODX data and
+compares their wire bytes with an independent M6 capture. It prints a summary
+only. It does not build, export, or send an entire Performance.
+
+On the original Ruben Salsa pair, all **40 generated packets** matched:
+five names, 13 effect parameter blocks (including global effects), and 22
+active preset AWM2 oscillator blocks. All 80 checked common scene fields
+also matched. These are only parts of the 1,229-packet reference; they do
+not cover effect routing, complete scenes, the remaining AWM2 parameters,
+external assets, or arpeggio behavior. MODX+ does not have an independent
+end-to-end test yet. This tool is not used by the Bridge's Sync button.
