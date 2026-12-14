@@ -47,8 +47,9 @@ upstream pages remain usable independently. See the
 and the corresponding copies here. Use `--merger-html PATH` to supply a local
 copy of the verified Library Builder.
 
-Yamaha specifies 16 library locations and up to 10,240 additional Performances
-(640 per location). The [MONTAGE M manual](https://manual.yamaha.com/mi/synth/montage_m/en/om02screenparameters0320.html)
+[Yamaha's MONTAGE M OS v3.0 release notes](https://usa.yamaha.com/musical-instruments/keyboards/explore/montagem-update/update.html)
+confirm the installed library limit increased from 16 to 24 `.Y2L` files. That
+hardware limit is separate from the Bridge's 32-source preview limit. The [MONTAGE M manual](https://manual.yamaha.com/mi/synth/montage_m/en/om02screenparameters0320.html)
 distinguishes Library (.Y2L), User (.Y2U), and Backup (.Y2A) files. Don't rename
 a file to change its type or load a User file as a quick audition.
 
