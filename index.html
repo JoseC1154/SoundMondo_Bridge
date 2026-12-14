@@ -8,14 +8,15 @@ p,small{color:#bec5d5}form,li,nav{display:flex;flex-wrap:wrap;gap:.75rem;align-i
 label{width:100%;font-weight:600}button,input{font:inherit;padding:.6rem .8rem;border:1px solid #67718c;border-radius:.45rem}
 button{background:#b6caff;color:#152443;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:default}input{background:#222735;color:#fff;max-width:100%;width:14rem}
 ol{list-style:none;padding:0}li{padding:.8rem 0;border-top:1px solid #3b435a;justify-content:space-between}
-li span{display:grid;gap:.2rem;overflow-wrap:anywhere}iframe{display:none}a{color:#bdccff}
+li span{display:grid;gap:.2rem;overflow-wrap:anywhere}iframe{display:none}a{color:#bdccff} .setup{list-style:decimal;padding-left:1.5rem}.setup li{display:list-item;border:0;padding:.25rem 0}#preview{border:1px solid #67718c;border-radius:.6rem;padding:1rem;margin-top:1rem}#preview h2{margin:0;font-size:1.1rem}
 </style>
 <main><h1>SoundMondo Bridge</h1><p>Find public sounds and export a library for your MONTAGE M.</p>
-<form id="search"><label for="user-id">SoundMondo user ID</label><input id="user-id" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required placeholder="Profile number"><button>Find sounds</button></form>
+<form id="search"><label for="user-id">SoundMondo user ID</label><input id="user-id" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required placeholder="Profile number"><button id="find">Find sounds</button></form>
+<section id="preview" hidden aria-labelledby="preview-title"><h2 id="preview-title">Run the converter on your computer</h2><p>GitHub Pages can open a public SoundMondo profile, but it can’t run the Bridge’s sound lookup or .Y2L export.</p><ol class="setup"><li><a href="https://github.com/JoseC1154/SoundMondo_Bridge/archive/refs/heads/main.zip">Download the Bridge ZIP</a> and unzip it.</li><li>In Terminal, open the extracted folder and run <code>python3 bridge.py</code>.</li><li>Leave Terminal open and visit <a href="http://127.0.0.1:8765/">127.0.0.1:8765</a>.</li></ol></section>
 <p role="status" id="status">Enter the number from the end of a SoundMondo profile link.</p>
 <ol id="sounds"></ol><nav aria-label="Sound pages"><button id="prev" hidden>Previous</button><button id="next" hidden>Next page</button></nav>
 <p><small>Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. The app does not write to your keyboard.</small></p>
-<iframe id="forge" title="Local conversion engine" sandbox="allow-scripts" src="/forge"></iframe>
+<iframe id="forge" title="Local conversion engine" sandbox="allow-scripts"></iframe>
 </main>
 <script>
 const $=id=>document.getElementById(id),frame=$('forge'), status=$('status');
@@ -71,6 +72,18 @@ async function list(uid,n){
     status.textContent=sounds.length?'Public sounds · page '+n:'No public sounds found on this page.';
   }catch(e){if(seq===serial)status.textContent=e.message}
 }
-$('search').onsubmit=e=>{e.preventDefault();list($('user-id').value.trim(),1)};
+const isLocal=['127.0.0.1','localhost'].includes(location.hostname) && location.protocol==='http:';
+if(isLocal){
+  frame.src='/forge';
+  $('search').onsubmit=e=>{e.preventDefault();list($('user-id').value.trim(),1)};
+}else{
+  $('preview').hidden=false;$('find').textContent='Open SoundMondo profile';
+  status.textContent='Use the local Bridge to export .Y2L files.';
+  $('search').onsubmit=e=>{
+    e.preventDefault();
+    const uid=$('user-id').value.trim();
+    if(/^[1-9][0-9]{0,11}$/.test(uid))window.location.href='https://soundmondo.yamahasynth.com/user/'+uid;
+  };
+}
 $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeUser,page+1);
 </script></html>
