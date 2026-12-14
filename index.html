@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SoundMondo Bridge</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#151720;color:#eff1f7}
+body{margin:0}main{max-width:48rem;margin:5vh auto;padding:1.25rem}h1{font-size:clamp(1.8rem,6vw,3rem);margin:.3rem 0}
+p,small{color:#bec5d5}form,li,nav{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+label{width:100%;font-weight:600}button,input{font:inherit;padding:.6rem .8rem;border:1px solid #67718c;border-radius:.45rem}
+button{background:#b6caff;color:#152443;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:default}input{background:#222735;color:#fff;max-width:100%;width:14rem}
+ol{list-style:none;padding:0}li{padding:.8rem 0;border-top:1px solid #3b435a;justify-content:space-between}
+li span{display:grid;gap:.2rem;overflow-wrap:anywhere}iframe{display:none}a{color:#bdccff}
+</style>
+<main><h1>SoundMondo Bridge</h1><p>Find public sounds and export a library for your MONTAGE M.</p>
+<form id="search"><label for="user-id">SoundMondo user ID</label><input id="user-id" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required placeholder="Profile number"><button>Find sounds</button></form>
+<p role="status" id="status">Enter the number from the end of a SoundMondo profile link.</p>
+<ol id="sounds"></ol><nav aria-label="Sound pages"><button id="prev" hidden>Previous</button><button id="next" hidden>Next page</button></nav>
+<p><small>Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. The app does not write to your keyboard.</small></p>
+<iframe id="forge" title="Local conversion engine" sandbox="allow-scripts" src="/forge"></iframe>
+</main>
+<script>
+const $=id=>document.getElementById(id),frame=$('forge'), status=$('status');
+let activeUser='',page=1,serial=0,job=null;
+async function request(url){
+  const res=await fetch(url,{cache:'no-store'});
+  if(!res.ok){const e=await res.json().catch(()=>null);throw Error(e?.error||'Request failed.');}
+  return res;
+}
+function exportFile(bytes,name){
+  const safe=name.replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,60)||'SoundMondo';
+  const a=document.createElement('a'), url=URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+  a.href=url;a.download=safe+'.Y2L';a.click();setTimeout(()=>URL.revokeObjectURL(url),15000);
+}
+async function convert(sound,button){
+  if(job)return;
+  job={id:++serial,sound,button};const id=job.id;
+  button.disabled=true;status.textContent='Converting '+sound.name+'…';
+  try{
+    const q=new URLSearchParams({user:activeUser,sound:sound.id,page});
+    const bytes=await (await request('/api/sysex?'+q)).arrayBuffer();
+    job.timer=setTimeout(()=>finish('Converter did not respond. Reload and try again.'),20000);
+    frame.contentWindow.postMessage({type:'convert',id,name:sound.name,bytes},'*',[bytes]);
+  }catch(e){finish(e.message)}
+}
+function finish(error,bytes){
+  if(!job)return; const {button,sound,timer}=job; clearTimeout(timer);job=null;button.disabled=false;
+  if(error){status.textContent=error;return}
+  exportFile(bytes,sound.name);
+  status.textContent='Downloaded '+sound.name+' as a .Y2L library.';
+}
+addEventListener('message',e=>{
+  if(e.source!==frame.contentWindow || e.data?.type!=='converted'||!job||e.data.id!==job.id)return;
+  if(e.data.bytes instanceof ArrayBuffer)finish(null,e.data.bytes);
+  else finish(e.data.error||'Could not convert this sound.');
+});
+async function list(uid,n){
+  if(job)return;
+  const seq=++serial;
+  $('sounds').replaceChildren();$('prev').hidden=$('next').hidden=true;
+  status.textContent='Looking up public sounds…';
+  try{
+    const {sounds,more}=await (await request('/api/sounds?'+new URLSearchParams({user:uid,page:n}))).json();
+    if(seq!==serial)return;
+    activeUser=uid;page=n;
+    for(const sound of sounds){
+      const li=document.createElement('li'),label=document.createElement('span'),title=document.createElement('strong'),model=document.createElement('small'),button=document.createElement('button');
+      title.textContent=sound.name;model.textContent=sound.model+' · sound #'+sound.id;
+      label.append(title,model);button.textContent=sound.supported?'Export .Y2L':'Unsupported keyboard';button.disabled=!sound.supported;
+      button.onclick=()=>convert(sound,button);li.append(label,button);$('sounds').append(li);
+    }
+    $('prev').hidden=n===1;$('next').hidden=!more;
+    status.textContent=sounds.length?'Public sounds · page '+n:'No public sounds found on this page.';
+  }catch(e){if(seq===serial)status.textContent=e.message}
+}
+$('search').onsubmit=e=>{e.preventDefault();list($('user-id').value.trim(),1)};
+$('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeUser,page+1);
+</script></html>
