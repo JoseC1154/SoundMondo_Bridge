@@ -1,4 +1,4 @@
-// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v3
+// SoundMondo Bridge | MIDI port preview | source signature: smbridge-midi-preview-v4
 (() => {
   if (!isLocal) return;
   const status = $('midi-status'), connect = $('midi-connect'), disconnect = $('midi-disconnect');
@@ -27,9 +27,85 @@
     const source = access?.inputs.get(input.value), target = access?.outputs.get(output.value);
     return montagePortOne(source) && montagePortOne(target) ? {source,target} : null;
   }
+
+  // First hardware audition: only the exact verified factory Performance dump.
+  const verifiedFactoryHash = 'e51069af3e959f5c4997ecefb1e242f4e890412d92b91ef75bb3f12cc1e76524';
+  const replayLabel = document.createElement('label'), replayFile = document.createElement('input');
+  const replayButton = document.createElement('button'), replayStatus = document.createElement('p');
+  replayFile.type = 'file';
+  replayFile.accept = '.syx';
+  replayLabel.textContent = 'Verified capture for audition ';
+  replayLabel.append(replayFile);
+  replayButton.type = 'button';
+  replayButton.textContent = 'Audition captured sound';
+  replayStatus.setAttribute('role','status');
+  panel.append(replayLabel,replayButton,replayStatus);
+  let replayFrames = null, replaying = false, replayEpoch = 0;
+  function paintReplay() {
+    replayFile.disabled = replaying || !!active;
+    replayButton.disabled = replaying || !!active || !replayFrames || !selectedPair();
+  }
+  replayFile.onchange = async () => {
+    const seq = ++replayEpoch;
+    const file = replayFile.files[0];
+    replayFrames = null;
+    paintReplay();
+    if (!file) return;
+    try {
+      if (file.size !== 29171) throw Error('This preview accepts only the verified CFX + FM EP capture.');
+      const data = new Uint8Array(await file.arrayBuffer());
+      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
+        n=>n.toString(16).padStart(2,'0')).join('');
+      if (seq !== replayEpoch) return;
+      if (hash !== verifiedFactoryHash) throw Error('This preview accepts only the verified CFX + FM EP capture.');
+      const frames = [];
+      for (let start=0,end;start<data.length;start=end+1) {
+        end = data.indexOf(0xf7,start);
+        if (end<0 || data[start]!==0xf0) throw Error('Invalid MIDI framing.');
+        frames.push(data.slice(start,end+1));
+      }
+      if (frames.length!==429) throw Error('Unexpected packet count.');
+      replayFrames = frames;
+      replayStatus.textContent = 'Verified CFX + FM EP. Select a different preset on the M6 before auditioning.';
+    } catch (error) {
+      if (seq === replayEpoch) replayStatus.textContent = error.message;
+    }
+    paintReplay();
+  };
+  replayButton.onclick = async () => {
+    const pair = selectedPair(), frames = replayFrames;
+    if (!pair || !frames || active || replaying) return;
+    if (!confirm('Audition CFX + FM EP on MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound.')) return;
+    replaying = true;
+    paintCapture();
+    let sent = 0;
+    const epoch = replayEpoch;
+    const samePair = () => {
+      const current=selectedPair();
+      return epoch===replayEpoch && current?.source===pair.source && current?.target===pair.target;
+    };
+    try {
+      await pair.target.open();
+      for (const frame of frames) {
+        if (!samePair()) throw Error('The MIDI connection changed.');
+        pair.target.send(frame);
+        sent++;
+        if (sent % 24 === 1) replayStatus.textContent = 'Sending ' + sent + ' / ' + frames.length + ' packets…';
+        await new Promise(done=>setTimeout(done,3));
+      }
+      replayStatus.textContent = 'Sent 429 packets. Check the M6 for CFX + FM EP and play a few keys. No Store command sent.';
+    } catch (error) {
+      replayStatus.textContent = error.message + ' Stopped after ' + sent + ' packets. Select a preset on the keyboard to clear the temporary edit buffer.';
+    } finally {
+      replaying = false;
+      paintCapture();
+    }
+  };
+
   function paintCapture(message) {
-    readCurrent.disabled = !!active || !selectedPair();
-    capture.disabled = !active && !input.value;
+    paintReplay();
+    readCurrent.disabled = replaying || !!active || !selectedPair();
+    capture.disabled = replaying || (!active && !input.value);
     capture.textContent = active ? 'Stop capture' : 'Start capture';
     download.disabled = !!active || !messages.length;
     captureStatus.textContent = message || (active ?
@@ -82,6 +158,7 @@
     paintCapture();
   }
   capture.onclick = async () => {
+    if (replaying) return;
     if (active) { stopCapture('Capture stopped.'); return; }
     const port = access?.inputs.get(input.value);
     if (!port || port.state !== 'connected') return;
@@ -97,7 +174,7 @@
     }
   };
   readCurrent.onclick = async () => {
-    if (active) return;
+    if (active || replaying) return;
     const pair = selectedPair();
     if (!pair) return;
     const attempt = {port:pair.source,target:pair.target,read:true,framed:false,hasCommon:false};
@@ -143,12 +220,13 @@
     } else if (!active && !messages.length) {
       paintCapture();
     } else {
-      capture.disabled = !active && !input.value;
-      readCurrent.disabled = !!active || !selectedPair();
+      capture.disabled = replaying || (!active && !input.value);
+      readCurrent.disabled = replaying || !!active || !selectedPair();
+      paintReplay();
     }
-    status.textContent = !access ? 'Not connected. No sound data written.' :
-      input.value && output.value ? 'Input and output detected. No sound data written.' :
-      'MIDI access granted. Connect your keyboard and select its ports. No sound data written.';
+    status.textContent = !access ? 'Not connected.' :
+      input.value && output.value ? 'Input and output detected.' :
+      'MIDI access granted. Connect your keyboard and select its ports.';
   }
   connect.onclick=async()=>{
     if (typeof navigator.requestMIDIAccess !== 'function') {
@@ -161,11 +239,12 @@
       disconnect.disabled=false;
       renderPorts();
     } catch (err) {
-      status.textContent='MIDI or SysEx permission was not granted. No sound data written.';
+      status.textContent='MIDI or SysEx permission was not granted.';
       connect.disabled=false;
     }
   };
   disconnect.onclick=()=>{
+    ++replayEpoch;
     stopCapture('MIDI disconnected.');
     access?.removeEventListener('statechange',renderPorts);
     access=null;
