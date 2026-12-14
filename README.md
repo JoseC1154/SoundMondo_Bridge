@@ -141,3 +141,14 @@ to the generated packets; preserving the original breakpoint values and
 matching the imported Forge version are different policies. See the
 [upstream amplitude cap](https://github.com/YSFCforge/ysfc-forge/blob/d0dcf02242970ebaa0e6efca09c5248ffe064c31/tools/ysfc_forge_sysex_converter_v1_74.html#L3674-L3678)
 and [filter cap](https://github.com/YSFCforge/ysfc-forge/blob/d0dcf02242970ebaa0e6efca09c5248ffe064c31/tools/ysfc_forge_sysex_converter_v1_74.html#L3784-L3788).
+
+Add `--layout` to the offline block comparison to check source-derived Performance
+common and per-Part switches, keyboard ranges, mix and pitch fields. This mode
+does not synthesize missing native bytes. On the Ruben Salsa reference, 105 of
+110 fields match. The five differences are the Performance and four active
+Part Arp switches: the source has global on / Parts off; the M6 readback has
+global off / Parts on. Neither enables Arp on those Parts as captured. That does
+not establish how later Arp toggles or changes to Scenes will behave; the probe
+does not change the switches or choose a conversion policy. Readback packet
+counts are grouped by role; absence of a matching legacy Part is not evidence
+that an M6 block is safe to omit. No export or Sync is enabled by this diagnostic.

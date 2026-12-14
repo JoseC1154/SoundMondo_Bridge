@@ -10,6 +10,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
+from legacy_m6_layout import inspect_layout
 from legacy_m6_awm2 import amplitude, filter_fields, forge_v174_breakpoint_comparison, pitch
 from legacy_sync_probe import at, native_name, parse_dump, read_bounded, read_forge_wave_map
 
@@ -173,7 +174,7 @@ def _candidate_fields(classic: dict[bytes, bytes], modern: dict[bytes, bytes],
     return result
 
 
-def compare_generated(source: bytes, target: bytes, wave_map: dict[int, int] | None = None) -> dict:
+def compare_generated(source: bytes, target: bytes, wave_map: dict[int, int] | None = None, *, layout: bool = False) -> dict:
     classic = parse_dump(source, 0x07)
     generated = _encode_blocks(classic, wave_map)
     modern = parse_dump(target, 0x0D)
@@ -220,7 +221,9 @@ def compare_generated(source: bytes, target: bytes, wave_map: dict[int, int] | N
             "reference_addresses_not_generated": len(uncovered),
             "reference_group_counts_not_generated": dict(sorted(Counter(
                 f"{address[0]:02x}" for address in uncovered).items())),
-            "readiness_blockers": blockers, "ready_for_midi": False}
+            "readiness_blockers": blockers, "ready_for_midi": False,
+            **({"layout": inspect_layout(classic, modern, _part_flags(classic), set(generated))}
+               if layout else {})}
 
 
 def main():
@@ -228,10 +231,11 @@ def main():
     parser.add_argument("modx", type=Path)
     parser.add_argument("montage_m", type=Path)
     parser.add_argument("--forge-waveform-map", type=Path)
+    parser.add_argument("--layout", action="store_true", help="Compare recurring Performance and Part fields.")
     args = parser.parse_args()
     try:
         wave_map = read_forge_wave_map(args.forge_waveform_map) if args.forge_waveform_map else None
-        report = compare_generated(read_bounded(args.modx), read_bounded(args.montage_m), wave_map)
+        report = compare_generated(read_bounded(args.modx), read_bounded(args.montage_m), wave_map, layout=args.layout)
     except (OSError, ValueError) as exc:
         parser.exit(1, f"Capture rejected: {exc}\n")
     print(json.dumps(report, indent=2))
