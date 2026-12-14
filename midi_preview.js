@@ -9,7 +9,7 @@
       const list = Array.from(ports?.values() || []).filter(port => port.state === 'connected');
       const options = list.map(port => new Option(port.name || 'Unnamed MIDI port',port.id));
       select.replaceChildren(new Option('Select a port',''),...options);
-      const montagePorts = list.filter(port => /montage[ -]?m\b/i.test(port.name || ''));
+      const montagePorts = list.filter(port => /montage[ -]?m(?:6|7|8x)?\b/i.test(port.name || ''));
       if (list.some(port=>port.id===preferred[kind])) select.value=preferred[kind];
       else if (!preferred[kind] && montagePorts.length===1) select.value=preferred[kind]=montagePorts[0].id;
       select.disabled=!list.length;
