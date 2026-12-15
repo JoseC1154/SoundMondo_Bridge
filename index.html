@@ -78,6 +78,16 @@ function renderSounds(sounds,uid,n){
       label.append(title,model);button.textContent=sound.supported?'Export .Y2L':'Unsupported keyboard';button.disabled=!sound.supported;
       button.onclick=()=>convert(sound,button);li.append(label,button);
       if (sound.supported && window.addBridgeActions) window.addBridgeActions(li,sound,uid,n);
+      if (!sound.supported || !window.addBridgeActions || !window.bridgeCanStageM6?.(sound,uid)){
+        const sync=document.createElement('button'), hint=document.createElement('small');
+        sync.type='button';sync.disabled=true;sync.textContent='Sync';
+        hint.textContent=sound.model==='MMONTAGEM'
+          ?'Live Sync hasn’t been verified for this MONTAGE M sound yet.'
+          :sound.supported
+            ?'Live Sync isn’t available for this model yet. Use Export .Y2L.'
+            :'Live Sync isn’t available for this keyboard model.';
+        sync.title=hint.textContent;label.append(hint);li.append(sync);
+      }
       $('sounds').append(li);
     }
 }
