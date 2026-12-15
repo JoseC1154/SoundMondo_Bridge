@@ -65,7 +65,17 @@
     const entry = {name:sound.name,uid,sid:sound.id,page,key:'sound:' + sound.id};
     const addButton = action('Add to Library', () => {
       if (busy) return;
-      render(add(entry) ? undefined : entry.name + ' is already queued, or the ' + limit + '-item limit was reached.');
+      if (!add(entry)) {
+        render(entry.name + ' is already queued, or the ' + limit + '-item limit was reached.');
+        return;
+      }
+      render(entry.name + ' added · ' + entries.length + ' in library');
+      addButton.textContent = '✓ Added +1';
+      if (!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        addButton.animate?.([{opacity:0.55,transform:'scale(.96)'},{opacity:1,transform:'scale(1)'}],
+          {duration:180,easing:'ease-out'});
+      }
+      setTimeout(() => { addButton.textContent = 'Add to Library'; }, 1100);
     });
     const syx = action('Download SYX', async () => {
       syx.disabled = true;
@@ -129,6 +139,20 @@
     render('Preparing collection…');
     let current = '';
     try {
+      let destination = null;
+      if (typeof window.showSaveFilePicker === 'function') {
+        // Open the picker before awaiting conversion so the browser still recognizes the click.
+        const safe = name.replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,60) || 'SoundMondo Collection';
+        try {
+          destination = await window.showSaveFilePicker({
+            suggestedName:safe + '.Y2L',
+            types:[{description:'Yamaha MONTAGE M Library',accept:{'application/octet-stream':['.Y2L']}}],
+          });
+        } catch (err) {
+          if (err.name === 'AbortError') { notice.textContent = 'Save cancelled.'; return; }
+          if (err.name !== 'SecurityError') throw err;
+        }
+      }
       const inputs = [], seen = new Set();
       for (const [index, entry] of entries.entries()) {
         current = entry.name;
@@ -145,10 +169,22 @@
       notice.textContent = 'Building one library…';
       await loadMerger();
       const result = await callFrame(mergeFrame,'merge','merged',{inputs},inputs.map(x => x.bytes));
-      exportFile(result.bytes,name);
-      notice.textContent = 'Downloaded one .Y2L library with ' + result.names.length + ' performance(s)' +
+      if (destination) {
+        const writable = await destination.createWritable();
+        try {
+          await writable.write(result.bytes);
+          await writable.close();
+        } catch (error) {
+          try { await writable.abort(); } catch {}
+          throw error;
+        }
+      } else {
+        exportFile(result.bytes,name);
+      }
+      notice.textContent = (destination ? 'Saved ' + destination.name : 'Started the browser download') +
+        ' with ' + result.names.length + ' performance(s)' +
         (result.names.length < entries.length ? ' (duplicate SysEx skipped).' : '.');
-    } catch (err) { notice.textContent = (current ? current + ': ' : '') + err.message + ' No library was downloaded.'; }
+    } catch (err) { notice.textContent = (current ? current + ': ' : '') + err.message + ' The library could not be saved.'; }
     finally { busy = false; mergeFrame.src = 'about:blank'; render(notice.textContent); }
   };
   $('library-builder').hidden = false;
