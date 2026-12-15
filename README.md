@@ -168,3 +168,11 @@ Arp flag is on while the M6 readback flag is off; Part Arp flags for initialized
 slots 4–7 also disagree. Do not send either set of values on the strength of
 this result. Oscillators, remaining Part/common/scene blocks, dependencies and
 full framing are outside this diagnostic; no export or Sync behavior changes.
+
+The expanded experiment also reconstructs 64 preset oscillator packets and
+256 Part controller packets: all 320 additional packets match the same M6
+readback. The diagnostic separately checks 16 insertion side-chain values and
+576 documented Part Scene words; all match, but the Scene checks do not
+establish memorization behavior or cover the full Scene packet. This supersedes
+the earlier exclusion of oscillators and Part controllers from the diagnostic,
+not the no-Sync guard. No oscillator using an external waveform is accepted.

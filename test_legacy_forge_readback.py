@@ -1,7 +1,7 @@
 # SoundMondo Bridge | Forge DPFM diagnostic tests | source signature: smbridge-forge-readback-tests-v1
 import unittest
 
-from legacy_forge_readback import _from_element, element_candidates
+from legacy_forge_readback import _controller, _from_element, _oscillator, element_candidates
 
 
 class ForgeReadbackTest(unittest.TestCase):
@@ -46,3 +46,29 @@ class ForgeReadbackTest(unittest.TestCase):
         b[6700] = 2
         with self.assertRaisesRegex(ValueError, "AWM2"):
             element_candidates(b)
+
+    def test_oscillator_group_and_unsigned_14_bit_wave(self):
+        element = bytearray(309)
+        element[51:53] = (257).to_bytes(2, "little")
+        element[53], element[55] = 1, 8
+        element[73], element[75], element[85] = 1, 127, 11
+        wire = _oscillator(element)
+        self.assertEqual(len(wire), 40)
+        self.assertEqual(wire[:8], bytes((0, 0, 0, 7, 2, 1, 0, 1)))
+        self.assertEqual(wire[-2:], bytes((0, 11)))
+        element[47] = 1
+        with self.assertRaisesRegex(ValueError, "non-preset"):
+            _oscillator(element)
+
+    def test_controller_stride_and_centered_depth(self):
+        part = bytearray(5765)
+        start = 1519 + 31 * 22 + 1
+        part[start] = 1
+        part[start + 4:start + 6] = (340).to_bytes(2, "little")
+        part[start + 16:start + 18] = (128).to_bytes(2, "little")
+        wire = _controller(part, 31)
+        self.assertEqual(len(wire), 18)
+        self.assertEqual(wire[:2], bytes((0, 1)))
+        self.assertEqual(wire[4:6], bytes((2, 84)))
+        self.assertEqual(wire[-2:], bytes((1, 0)))
+        self.assertEqual(_controller(part, 30), bytes(18))
