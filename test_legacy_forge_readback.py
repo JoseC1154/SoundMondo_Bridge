@@ -3,7 +3,7 @@ import unittest
 
 from legacy_forge_readback import (
     _controller, _from_element, _oscillator, arpeggio_policy,
-    common_part_fields, element_candidates,
+    common_part_fields, element_candidates, part_candidates,
 )
 
 
@@ -105,3 +105,25 @@ class ForgeReadbackTest(unittest.TestCase):
         evidence = arpeggio_policy(original, b, target)
         self.assertEqual(evidence["effectively_enabled"], {"source": [], "forge": [1], "readback": []})
         self.assertEqual(evidence["status"], "unresolved_do_not_send")
+
+
+    def test_motion_packet_address_and_source_stride(self):
+        b = self.fixture()
+        part = 6701
+        lane = part + 2228 + 3 * 884
+        seq = lane + 36 + 7 * 106
+        b[part + 1348 + 7 * 21:part + 1348 + 7 * 21 + 4] = b"Cut!"
+        b[lane:lane + 4] = bytes((1, 0, 1, 0))
+        b[lane + 8:lane + 10] = bytes((3, 0))
+        b[seq:seq + 2] = bytes((103, 0))
+        packets = part_candidates(b)
+        self.assertEqual(len(packets), 80)
+        self.assertEqual(packets[bytes.fromhex("10040700")][12:16], b"Cut!")
+        self.assertEqual(packets[bytes.fromhex("10063000")][12:16], bytes((1, 0, 1, 0)))
+        self.assertEqual(packets[bytes.fromhex("10073000")][12:14], bytes((0, 3)))
+        self.assertEqual(packets[bytes.fromhex("10083700")][12:14], bytes((0, 103)))
+        self.assertEqual(len(packets[bytes.fromhex("10083700")]), 116)
+        self.assertTrue(all(sum(packet[7:-1]) % 128 == 0 for packet in packets.values()))
+        b[seq + 0x4E] = 1
+        with self.assertRaisesRegex(ValueError, "non-preset"):
+            part_candidates(b)

@@ -62,6 +62,37 @@ def _controller(part, index):
                     for i in range(9))
 
 
+def _part_knob_name(part, index):
+    # Yamaha p. 246 and Forge writeLegacyPartAssignableKnobNames.
+    name = at(part, 1348 + index * 21, 16)
+    if any(v and not 32 <= v <= 126 for v in name):
+        raise ValueError("Invalid Part assignable knob name.")
+    return name
+
+
+def _part_motion_lane(part, lane):
+    # Forge writeLegacyMotionLaneCore and Yamaha p. 246.
+    # Invert persisted LE cells, including M-only initialized lane parameters.
+    offset = 2228 + lane * 884
+    switches = bytes(_switch(v) for v in at(part, offset, 4))
+    settings = b"".join(_word(part, offset + 8 + i * 2, 127) for i in range(10))
+    return switches, settings
+
+
+def _part_motion_sequence(part, lane, seq):
+    # The 102-byte semantic row is inside a 106-byte stride. The
+    # two modern controls (grid, loop start) come from the Forge output.
+    offset = 2228 + lane * 884 + 36 + seq * 106
+    for index in (0x4E, 0x5A):
+        if _word(part, offset + index) != bytes(2):
+            raise ValueError("Cannot encode a non-preset Motion Sequence curve.")
+    if _word(part, offset + 0x0C) != bytes(2):
+        raise ValueError("Unexpected reserved Motion Sequence field.")
+    limits = {4: 15, 6: 1, 8: 7, 10: 15, 0x56: 1, 0x58: 1, 0x62: 1, 0x64: 1}
+    limits.update((i, 3) for i in range(0x2E, 0x4E, 2))
+    return b"".join(_word(part, offset + i, limits.get(i, 127)) for i in range(0, 102, 2))
+
+
 def _from_element(element, family):
     if family == 1:
         return _oscillator(element)
@@ -149,6 +180,13 @@ def common_part_fields(blob):
         switches("part_switch", bytes((head, 0, 1, 0)), base, _PART_SWITCH)
         words("part_mix", bytes((head, 0, 2, 0)), base, _PART_MIX)
         words("part_pitch_routing", bytes((head, 0, 3, 0)), base, _PART_ROUTING)
+        # Non-overlapping remainder of explicit SHARED_SCENE_WRITER_FIELDS
+        # (the first nine mix words already have a separate check).
+        for scene in range(8):
+            words("part_scene_extra", bytes((head, 3, scene, 0)), base + 674 + scene * 84,
+                  ((-2, 0, 1), (18, 20, 127), (20, 22, 127), (22, 24, 127), (44, 46, 1),
+                   (46, 48, 248), (48, 50, 10), (50, 52, 200), (52, 54, 200)))
+
     return out
 
 
@@ -192,13 +230,31 @@ def _packet_family(address):
     return "other_address_family"
 
 
-def compare(blob, capture, original=None):
-    packets = element_candidates(blob, oscillator=True)
+def part_candidates(blob):
+    """Generate isolated Part packets from documented record offsets."""
+    packets = {}
     for slot in range(blob[6695]):
         part = at(blob, _COMMON + slot * _PART, _PART)
+        head = 0x10 + slot
         for index in range(32):
-            addr = bytes((0x10 + slot, 5, index, 0))
+            addr = bytes((head, 5, index, 0))
             packets[addr] = _bulk_packet(addr, _controller(part, index))
+        for index in range(8):
+            addr = bytes((head, 4, index, 0))
+            packets[addr] = _bulk_packet(addr, _part_knob_name(part, index))
+        for lane in range(4):
+            for family, payload in zip((6, 7), _part_motion_lane(part, lane), strict=True):
+                addr = bytes((head, family, lane << 4, 0))
+                packets[addr] = _bulk_packet(addr, payload)
+            for seq in range(8):
+                addr = bytes((head, 8, (lane << 4) | seq, 0))
+                packets[addr] = _bulk_packet(addr, _part_motion_sequence(part, lane, seq))
+    return packets
+
+
+def compare(blob, capture, original=None):
+    packets = element_candidates(blob, oscillator=True)
+    packets.update(part_candidates(blob))
     modern = parse_dump(capture, 0x0D)
     expected = {}
     cursor = 0
@@ -208,7 +264,9 @@ def compare(blob, capture, original=None):
         cursor = end
     by_family = {}
     for address, payload in packets.items():
-        family = "part_controller" if address[0] < 0x20 else address[1]
+        part_families = {4: "part_knob_name", 5: "part_controller", 6: "part_motion_switches",
+                         7: "part_motion_lane", 8: "part_motion_sequence"}
+        family = part_families[address[1]] if address[0] < 0x20 else address[1]
         stats = by_family.setdefault(family, Counter(checked=0, matched=0, missing=0))
         stats["checked"] += 1
         stats["matched"] += expected.get(address) == payload
