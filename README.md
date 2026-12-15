@@ -152,3 +152,19 @@ not establish how later Arp toggles or changes to Scenes will behave; the probe
 does not change the switches or choose a conversion policy. Readback packet
 counts are grouped by role; absence of a matching legacy Part is not evidence
 that an M6 block is safe to omit. No export or Sync is enabled by this diagnostic.
+
+### Forge intermediate experiment (offline only)
+
+`python -B legacy_forge_readback.py path/to/forge-dpfm-record.bin path/to/m6-readback.syx`
+checks the first DPFM Performance record extracted with the pinned Forge v1.74
+`firstDpfmBlob(buildY2LForItem(item, gate))`. The tool expects the exact legacy
+pure-AWM2 layout, not a full Y2L file. For Ruben Salsa, the original MODX bytes
+were passed through Forge without giving Forge the M6 reference. Converting
+the resulting element state, amplitude, pitch and filter/EQ/LFO rows into MIDI
+packets matched all 256 corresponding readback packets, including disabled
+elements and the 108-byte native filter rows. This is evidence for a shared
+conversion path, not a complete transmit payload. The Forge record's global
+Arp flag is on while the M6 readback flag is off; Part Arp flags for initialized
+slots 4–7 also disagree. Do not send either set of values on the strength of
+this result. Oscillators, remaining Part/common/scene blocks, dependencies and
+full framing are outside this diagnostic; no export or Sync behavior changes.
