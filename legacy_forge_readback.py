@@ -110,7 +110,89 @@ def element_candidates(blob, *, oscillator=False):
     return packets
 
 
-def compare(blob, capture):
+
+# Each pair is an explicit (Forge record offset, native payload offset).
+# Values are read from the intermediate only, never filled from the capture.
+_GLOBAL_SWITCH = ((30, 1), (31, 2), (34, 5), (35, 6), (37, 8), (38, 9), (39, 10))
+_GLOBAL_WORD = ((68, 6, 127), (70, 8, 127), (92, 30, 300), (104, 42, 7),
+                (112, 50, 127), (114, 52, 127), (118, 56, 127), (120, 58, 127),
+                (122, 60, 127)) + tuple((72 + k * 2, 10 + k * 2, 127) for k in range(10))
+_PART_SWITCH = ((31, 2), (33, 4), (34, 5), (37, 8), (38, 9),
+                (40, 11), (41, 12), *tuple((i, i - 29) for i in range(43, 63)))
+_PART_MIX = tuple((114 + i * 2, i * 2, limit) for i, limit in enumerate(
+    (16, 7, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127)))
+_PART_ROUTING = ((212, 0, 127), (214, 2, 127), (216, 4, 255), (218, 6, 127),
+                 (270, 58, 127), (272, 60, 127))
+
+
+def common_part_fields(blob):
+    """Independent field candidates, not complete packets or a send list."""
+    out = []
+    def switches(group, addr, base, schema):
+        for src, dst in schema:
+            out.append((group, addr, dst, bytes((_switch(at(blob, base + src, 1)[0]),))))
+    def words(group, addr, base, schema):
+        for src, dst, limit in schema:
+            out.append((group, addr, dst, _word(blob, base + src, limit)))
+
+    switches("performance_switch", bytes.fromhex("06000100"), 0, _GLOBAL_SWITCH)
+    words("performance_mix", bytes.fromhex("06000200"), 0, _GLOBAL_WORD)
+    for scene in range(8):
+        base = 1710 + scene * 71
+        switches("scene_common_switch", bytes((6, 2, scene, 0)), base,
+                 ((-2, 0), (-1, 1), *tuple((i, i + 2) for i in range(7)), (15, 17)))
+        words("scene_common_select", bytes((6, 3, scene, 0)), base,
+              ((21, 0, 7), (23, 2, 7), (25, 4, 1023)))
+    for slot in range(at(blob, 6695, 1)[0]):
+        base = _COMMON + slot * _PART
+        head = 0x10 + slot
+        switches("part_switch", bytes((head, 0, 1, 0)), base, _PART_SWITCH)
+        words("part_mix", bytes((head, 0, 2, 0)), base, _PART_MIX)
+        words("part_pitch_routing", bytes((head, 0, 3, 0)), base, _PART_ROUTING)
+    return out
+
+
+def arpeggio_policy(legacy, forge, native):
+    """Compare master/Part switches separately; a matching audible OFF isn't equivalence."""
+    original_master = _switch(at(legacy.get(bytes.fromhex("304700"), b""), 3, 1)[0])
+    scene_source = legacy.get(bytes.fromhex("304c00"), b"")
+    memorize = [_switch(at(scene_source, 5 + scene * 16, 1)[0]) for scene in range(8)]
+    rows = []
+    for slot in range(at(forge, 6695, 1)[0]):
+        part = legacy.get(bytes((0x31, slot, 0)), b"")
+        if not part or not _switch(at(part, 0x16, 1)[0]):
+            continue
+        orig = legacy.get(bytes((0x31, 0x60 | slot, 0)), b"")
+        observed = native.get(bytes((0x10 + slot, 0, 1, 0)), b"")
+        rows.append({"part": slot + 1, "source": _switch(at(orig, 0, 1)[0]),
+                     "forge": _switch(at(forge, _COMMON + slot * _PART + 100, 1)[0]),
+                     "readback": _switch(at(observed, 0x47, 1)[0])})
+    masters = {"source": original_master, "forge": _switch(forge[38]),
+               "readback": _switch(at(native.get(bytes.fromhex("06000100"), b""), 9, 1)[0])}
+    return {"masters": masters, "active_parts": rows, "scene_memorize": memorize,
+            "effectively_enabled": {version: [r["part"] for r in rows if r[version] and master]
+                                    for version, master in masters.items()},
+            "status": "unresolved_do_not_send" if (len(set(masters.values())) != 1 or
+                      any(len({r[k] for k in masters}) != 1 for r in rows)) else
+                      "switches_match_other_arp_data_not_verified"}
+
+
+def _packet_family(address):
+    top, family, _, _ = address
+    if top in (4, 5):
+        return "performance_framing"
+    if top == 0:
+        return "format_metadata"
+    if top == 6:
+        return "performance_common_or_scene"
+    if 0x10 <= top <= 0x1f:
+        return "part_family_%02x" % family
+    if 0x20 <= top <= 0x2f:
+        return "awm2_element_family_%02x" % family
+    return "other_address_family"
+
+
+def compare(blob, capture, original=None):
     packets = element_candidates(blob, oscillator=True)
     for slot in range(blob[6695]):
         part = at(blob, _COMMON + slot * _PART, _PART)
@@ -131,6 +213,14 @@ def compare(blob, capture):
         stats["checked"] += 1
         stats["matched"] += expected.get(address) == payload
         stats["missing"] += address not in expected
+    field_stats = {}
+    for group, address, dst, value in common_part_fields(blob):
+        row = field_stats.setdefault(group, Counter(checked=0, matched=0, missing=0))
+        row["checked"] += 1
+        row["missing"] += address not in modern
+        row["matched"] += modern.get(address, b"")[dst:dst + len(value)] == value
+    ungenerated = Counter(_packet_family(addr) for addr in modern if addr not in packets)
+    policy = arpeggio_policy(parse_dump(original, 0x07), blob, modern) if original is not None else None
     global_arp = _switch(blob[38])
     capture_global = _switch(at(modern.get(bytes.fromhex("06000100"), b""), 9, 1)[0])
     part_names_matched, part_arp_mismatches = 0, []
@@ -162,6 +252,14 @@ def compare(blob, capture):
         "part_arp_mismatch_slots": part_arp_mismatches,
         "sidechains_matched": sidechains_matched, "sidechains_checked": blob[6695] * 2,
         "scene_words_matched": scene_words_matched, "scene_words_checked": blob[6695] * 72,
+        "common_part_fields": field_stats, "ungenerated_readback_packets": ungenerated,
+        "arpeggio_three_way": policy,
+        "unverified_for_transmission": [
+            "framing/metadata writes and minimum complete temporary-buffer sequence",
+            "full Performance/Part/Scene state and initialized slots",
+            "arpeggio, motion-sequence and controller behavior",
+            "non-preset dependencies and other engines/models",
+        ],
         "safe_to_send": False,
     }
 
@@ -170,9 +268,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("forge_dpfm", type=Path)
     ap.add_argument("m6_capture", type=Path)
+    ap.add_argument("--original", type=Path, help="Compare original MODX Arp switches.")
     args = ap.parse_args()
     try:
-        result = compare(read_bounded(args.forge_dpfm), read_bounded(args.m6_capture))
+        result = compare(read_bounded(args.forge_dpfm), read_bounded(args.m6_capture),
+                         read_bounded(args.original) if args.original else None)
     except (ValueError, OSError) as exc:
         ap.exit(1, f"Input rejected: {exc}\n")
     print(json.dumps(result, indent=2))

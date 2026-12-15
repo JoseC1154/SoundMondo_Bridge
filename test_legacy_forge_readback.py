@@ -1,7 +1,10 @@
 # SoundMondo Bridge | Forge DPFM diagnostic tests | source signature: smbridge-forge-readback-tests-v1
 import unittest
 
-from legacy_forge_readback import _controller, _from_element, _oscillator, element_candidates
+from legacy_forge_readback import (
+    _controller, _from_element, _oscillator, arpeggio_policy,
+    common_part_fields, element_candidates,
+)
 
 
 class ForgeReadbackTest(unittest.TestCase):
@@ -72,3 +75,33 @@ class ForgeReadbackTest(unittest.TestCase):
         self.assertEqual(wire[4:6], bytes((2, 84)))
         self.assertEqual(wire[-2:], bytes((1, 0)))
         self.assertEqual(_controller(part, 30), bytes(18))
+
+
+    def test_common_part_and_scene_fields_come_from_forge(self):
+        b = self.fixture()
+        b[68:70] = (104).to_bytes(2, "little")
+        b[1735:1737] = (777).to_bytes(2, "little")
+        b[6701 + 31] = 1
+        fields = {(addr.hex(), dst): value for _, addr, dst, value in common_part_fields(b)}
+        self.assertEqual(fields["06000200", 6], bytes((0, 104)))
+        self.assertEqual(fields["06030000", 4], bytes(divmod(777, 128)))
+        self.assertEqual(fields["10000100", 2], bytes((1,)))
+        b[6701 + 31] = 2
+        with self.assertRaisesRegex(ValueError, "switch"):
+            common_part_fields(b)
+
+    def test_matching_effective_arp_is_not_matching_switch_state(self):
+        b = self.fixture()
+        b[38] = b[6701 + 100] = 1
+        part = bytearray(0x17)
+        part[0x16] = 1
+        native_part = bytearray(0x48)
+        native_part[0x47] = 1
+        original = {bytes.fromhex("304700"): bytes((0, 0, 0, 1)),
+                    bytes.fromhex("304c00"): bytes(129),
+                    bytes.fromhex("310000"): part,
+                    bytes.fromhex("316000"): bytes(1)}
+        target = {bytes.fromhex("06000100"): bytes(10), bytes.fromhex("10000100"): native_part}
+        evidence = arpeggio_policy(original, b, target)
+        self.assertEqual(evidence["effectively_enabled"], {"source": [], "forge": [1], "readback": []})
+        self.assertEqual(evidence["status"], "unresolved_do_not_send")
