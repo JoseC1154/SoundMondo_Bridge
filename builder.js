@@ -3,7 +3,7 @@
   if (!isLocal) return;
   const entries = [], collection = $('collection'), notice = $('library-status');
   const mergeFrame = $('merge-frame'), limit = 32, maxBytes = 5_000_000;
-  let busy = false, nextId = 0;
+  let busy = false, nextId = 0, prepared = null;
   function action(label, run) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -11,7 +11,16 @@
     button.onclick = run;
     return button;
   }
+  function libraryName() {
+    return $('collection-name').value.trim().replace(/\.y2l$/i,'') || 'SoundMondo Collection';
+  }
+  function updateExportButton() {
+    if (prepared && (prepared.name !== libraryName() || prepared.order.length !== entries.length ||
+        prepared.order.some((entry,index) => entry !== entries[index]))) prepared = null;
+    $('export-library').textContent = prepared ? 'Save combined .Y2L' : 'Export combined .Y2L';
+  }
   function render(message) {
+    updateExportButton();
     collection.replaceChildren();
     entries.forEach((entry, index) => {
       const li = document.createElement('li'), label = document.createElement('span');
@@ -182,12 +191,10 @@
       mergeFrame.src = '/forge-merge';
     });
   }
-  $('export-library').onclick = async () => {
-    if (busy || !entries.length) return;
+  async function savePrepared(result) {
     busy = true;
-    const name = $('collection-name').value.trim().replace(/\.y2l$/i,'') || 'SoundMondo Collection';
-    render('Preparing collection…');
-    let current = '';
+    render('Choose where to save your library…');
+    const {name} = result;
     try {
       let destination = null;
       if (typeof window.showSaveFilePicker === 'function') {
@@ -203,6 +210,37 @@
           if (err.name !== 'SecurityError') throw err;
         }
       }
+      if (destination) {
+        const writable = await destination.createWritable();
+        try {
+          await writable.write(result.bytes);
+          await writable.close();
+        } catch (error) {
+          try { await writable.abort(); } catch {}
+          throw error;
+        }
+      } else {
+        exportFile(result.bytes,name);
+      }
+      notice.textContent = (destination ? 'Saved ' + destination.name : 'Started the browser download') +
+        ' · ' + result.names.length + ' performance(s) · ' + result.bytes.byteLength.toLocaleString() + ' bytes.';
+    } catch (err) {
+      notice.textContent = err.message + ' The library was not saved.';
+    } finally {
+      busy = false;
+      render(notice.textContent);
+    }
+  }
+  $('collection-name').oninput = updateExportButton;
+  $('export-library').onclick = async () => {
+    if (busy || !entries.length) return;
+    updateExportButton();
+    if (prepared) { await savePrepared(prepared); return; }
+    busy = true;
+    const name = libraryName(), order = entries.slice();
+    render('Preparing collection…');
+    let current = '';
+    try {
       const inputs = [], seen = new Set();
       for (const [index, entry] of entries.entries()) {
         current = entry.name;
@@ -219,23 +257,23 @@
       notice.textContent = 'Building one library…';
       await loadMerger();
       const result = await callFrame(mergeFrame,'merge','merged',{inputs},inputs.map(x => x.bytes));
-      if (destination) {
-        const writable = await destination.createWritable();
-        try {
-          await writable.write(result.bytes);
-          await writable.close();
-        } catch (error) {
-          try { await writable.abort(); } catch {}
-          throw error;
-        }
-      } else {
-        exportFile(result.bytes,name);
+      const header = new Uint8Array(result.bytes,0,Math.min(4,result.bytes.byteLength));
+      if (header.length !== 4 || String.fromCharCode(...header) !== 'YSFC' ||
+          result.bytes.byteLength <= 16 || !Array.isArray(result.names) || result.names.length !== inputs.length ||
+          !result.names.length || result.names.some(name => typeof name !== 'string')) {
+        throw Error('The converter returned an empty or invalid library.');
       }
-      notice.textContent = (destination ? 'Saved ' + destination.name : 'Started the browser download') +
-        ' with ' + result.names.length + ' performance(s)' +
-        (result.names.length < entries.length ? ' (duplicate SysEx skipped).' : '.');
-    } catch (err) { notice.textContent = (current ? current + ': ' : '') + err.message + ' The library could not be saved.'; }
-    finally { busy = false; mergeFrame.src = 'about:blank'; render(notice.textContent); }
+      prepared = {bytes:result.bytes,names:result.names,name,order};
+      notice.textContent = 'Ready: ' + result.names.length + ' performance(s) · ' +
+        result.bytes.byteLength.toLocaleString() + ' bytes. Click Save combined .Y2L.' +
+        (result.names.length < order.length ? ' Duplicate SysEx skipped.' : '');
+    } catch (err) {
+      notice.textContent = (current ? current + ': ' : '') + err.message + ' No file was created.';
+    } finally {
+      busy = false;
+      mergeFrame.src = 'about:blank';
+      render(notice.textContent);
+    }
   };
   $('library-builder').hidden = false;
   render();
