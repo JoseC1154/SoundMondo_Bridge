@@ -3,7 +3,7 @@ import unittest
 
 from legacy_forge_readback import (
     _controller, _from_element, _oscillator, arpeggio_policy,
-    common_part_fields, element_candidates, part_candidates,
+    common_part_fields, element_candidates, part_candidates, state_candidates,
 )
 
 
@@ -127,3 +127,51 @@ class ForgeReadbackTest(unittest.TestCase):
         b[seq + 0x4E] = 1
         with self.assertRaisesRegex(ValueError, "non-preset"):
             part_candidates(b)
+
+    def state_fixture(self):
+        b = self.fixture()
+        b[4:8] = b"Test"
+        b[6705:6711] = b"Part 1"
+        for scene in range(8):
+            base = 6701 + 672 + scene * 84
+            for i, value in enumerate((1023, 10, 104, 1023, 0, 256, 0, 160, 511, 160)):
+                start = base + 0x1A + 2 * i
+                b[start:start+2] = value.to_bytes(2, "little")
+        return b
+
+    def test_state_rows_use_model_offsets_and_no_scene_trailer(self):
+        b = self.state_fixture()
+        b[6701 + 114 + 0x38:6701 + 114 + 0x3A] = (1000).to_bytes(2, "little")
+        b[6701 + 212 + 0x3A] = 16
+        b[6701 + 672 + 7 * 84 + 6] = 79
+        b[2452 + 31 * 22 + 16:2452 + 31 * 22 + 18] = (210).to_bytes(2, "little")
+        packets = state_candidates(b)
+        self.assertEqual(len(packets), 52)
+        def payload(key):
+            return packets[bytes.fromhex(key)][12:-2]
+        self.assertEqual(payload("06000000"), b"Test".ljust(20, b"\0"))
+        self.assertEqual(payload("10000000"), b"Part 1".ljust(20, b"\0"))
+        self.assertEqual(len(payload("10000200")), 94)
+        self.assertEqual(payload("10000200")[0x38:0x3A], bytes(divmod(1000, 128)))
+        self.assertEqual(len(payload("10000300")), 62)
+        self.assertEqual(payload("10000300")[0x3A:0x3C], bytes((0, 16)))
+        self.assertEqual(len(payload("10030700")), 80)
+        self.assertEqual(payload("10030700")[6:8], bytes((0, 79)))
+        self.assertEqual(payload("10030600")[6:8], bytes(2))
+        self.assertEqual(payload("06051f00")[-2:], bytes(divmod(210, 128)))
+        self.assertTrue(all(sum(p[7:-1]) % 128 == 0 for p in packets.values()))
+
+    def test_fail_closed_on_non_awm2_scene_and_external_dependencies(self):
+        b = self.state_fixture()
+        bad = b.copy()
+        bad[6701 + 672 + 0x1C] = 42
+        with self.assertRaisesRegex(ValueError, "Scene state"):
+            state_candidates(bad)
+        bad = b.copy()
+        bad[6701 + 212 + 0x0E] = 13
+        with self.assertRaisesRegex(ValueError, "width"):
+            state_candidates(bad)
+        bad = b.copy()
+        bad[2452 + 6] = 1
+        with self.assertRaisesRegex(ValueError, "width"):
+            state_candidates(bad)

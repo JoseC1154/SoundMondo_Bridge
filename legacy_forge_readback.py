@@ -10,7 +10,7 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from legacy_m6_blocks import _bulk_packet
+from legacy_m6_blocks import _bulk_packet, _encode_blocks
 from legacy_sync_probe import at, native_name, parse_dump, read_bounded
 
 # Layout described by Forge v1.74 at buildLegacyAwm2Y2L and
@@ -62,11 +62,11 @@ def _controller(part, index):
                     for i in range(9))
 
 
-def _part_knob_name(part, index):
-    # Yamaha p. 246 and Forge writeLegacyPartAssignableKnobNames.
-    name = at(part, 1348 + index * 21, 16)
+def _knob_name(record, base, index):
+    # Yamaha pp. 235, 246; Forge writeLegacy{Common,Part}AssignableKnobNames.
+    name = at(record, base + index * 21, 16)
     if any(v and not 32 <= v <= 126 for v in name):
-        raise ValueError("Invalid Part assignable knob name.")
+        raise ValueError("Invalid assignable knob name.")
     return name
 
 
@@ -241,7 +241,7 @@ def part_candidates(blob):
             packets[addr] = _bulk_packet(addr, _controller(part, index))
         for index in range(8):
             addr = bytes((head, 4, index, 0))
-            packets[addr] = _bulk_packet(addr, _part_knob_name(part, index))
+            packets[addr] = _bulk_packet(addr, _knob_name(part, 1348, index))
         for lane in range(4):
             for family, payload in zip((6, 7), _part_motion_lane(part, lane), strict=True):
                 addr = bytes((head, family, lane << 4, 0))
@@ -252,10 +252,108 @@ def part_candidates(blob):
     return packets
 
 
+
+# Native bulk parameter tables, Yamaha MONTAGE M Data List pp. 240–245.
+# Forge serializes these rows as contiguous LE words. The byte ranges below
+# are in the *record*, not in MIDI. Do not copy them directly to the wire.
+# The Scene row starts with its mute cell at rel 672, ahead of mix at 674.
+_SCENE_LIMITS = (
+    1, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127, 127,
+    1023, 127, 127, 1023, 255, 448, 255, 255, 511, 255,
+    1, 248, 10, 200, 200, 255, 114, 255, 127, 127, 127, 127, 127,
+    112, 127, 127, 111,
+)
+_MIX_LIMITS = (
+    16, 7, *([127] * 12), 16, 7, 127, *([127] * 11),
+    *([1023] * 8), 248, 255, 114, 255, 127, 3, 1, 128, 16, 16, 15,
+)
+_PITCH_EQ_LIMITS = (
+    88, 88, 255, 112, 127, 1, 3, 12, 11, 7, 2, 127, 127,
+    182, 96, 241, 96, 31, 255, 96, 5, 244, 88, 120, 5, 244, 88, 120,
+    127, 127, 127,
+)
+
+
+def _native_words(record, offset, limits):
+    return b"".join(_word(record, offset + i * 2, limit)
+                    for i, limit in enumerate(limits))
+
+
+def _part_scene(record, slot, scene):
+    offset = 672 + 84 * scene
+    row = _native_words(record, offset, _SCENE_LIMITS)
+    # Model-only fields absent in legacy must remain the documented AWM2
+    # initialization for the FM-X and AN-X absolute-envelope cells.
+    if row[0x1A:0x2E] != bytes.fromhex("077f000a0068077f0000020000000120037f0120"):
+        raise ValueError("Unexpected FM-X or AN-X Scene state in legacy AWM2.")
+    if slot >= 8 and row[0x2F]:
+        raise ValueError("Keyboard Control must be off in Scene Parts 9–16.")
+    return row
+
+
+def _performance_controller(record, index):
+    offset = 2452 + index * 22
+    row = _native_words(record, offset, (1, 39, 393, 0, 31, 127, 127, 1, 255))
+    if row[1] and (not (8 <= row[3] <= 15 or 18 <= row[3] <= 39) or row[4:6] == bytes(2)):
+        raise ValueError("Unsupported Common controller assignment.")
+    # Docs show the 18-byte table including Ratio; this native readback
+    # uses that form even though some bulk summary tables list 16 bytes.
+    return row
+
+
+def state_candidates(blob):
+    """Independently encode additional isolated state rows, never a send list."""
+    result = {bytes.fromhex("06000000"): native_name(at(blob, 4, 20))}
+    for i in range(8):
+        result[bytes((6, 4, i, 0))] = _knob_name(blob, 2280, i)
+    for i in range(32):
+        result[bytes((6, 5, i, 0))] = _performance_controller(blob, i)
+    for slot in range(blob[6695]):
+        part = at(blob, _COMMON + _PART * slot, _PART)
+        head = 0x10 + slot
+        result[bytes((head, 0, 0, 0))] = native_name(at(part, 4, 20))
+        result[bytes((head, 0, 2, 0))] = _native_words(part, 114, _MIX_LIMITS)
+        result[bytes((head, 0, 3, 0))] = _native_words(part, 212, _PITCH_EQ_LIMITS)
+        for scene in range(8):
+            result[bytes((head, 3, scene, 0))] = _part_scene(part, slot, scene)
+    return {addr: _bulk_packet(addr, data) for addr, data in result.items()}
+
+
+def _stats_family(address):
+    head, family, section, _ = address
+    if head == 6:
+        if family == 0:
+            return "performance_name" if section == 0 else "performance_effect"
+        return {4: "performance_knob_name", 5: "performance_controller"}[family]
+    if head >= 0x20:
+        return family
+    if family == 0:
+        return {0: "part_name", 2: "part_mix", 3: "part_pitch_eq",
+                4: "part_insertion", 5: "part_insertion"}[section]
+    return {3: "part_scene", 4: "part_knob_name", 5: "part_controller",
+            6: "part_motion_switches", 7: "part_motion_lane",
+            8: "part_motion_sequence"}[family]
+
 def compare(blob, capture, original=None):
     packets = element_candidates(blob, oscillator=True)
     packets.update(part_candidates(blob))
+    packets.update(state_candidates(blob))
     modern = parse_dump(capture, 0x0D)
+    legacy = parse_dump(original, 0x07) if original is not None else None
+    source_effects = "not_checked"
+    if legacy is not None:
+        # Reuse the existing strict original-source effect encoder. These
+        # packets were tested in isolation earlier; count them only once.
+        try:
+            source_blocks = _encode_blocks(legacy, None)
+        except ValueError as exc:
+            source_effects = f"not_covered: {exc}"
+        else:
+            for addr in source_blocks.keys() & packets.keys():
+                if source_blocks[addr] != packets[addr]:
+                    raise ValueError("Original and Forge disagree on a shared title block.")
+            packets.update(source_blocks)
+            source_effects = "encoded_and_compared"
     expected = {}
     cursor = 0
     for address in modern:
@@ -264,9 +362,7 @@ def compare(blob, capture, original=None):
         cursor = end
     by_family = {}
     for address, payload in packets.items():
-        part_families = {4: "part_knob_name", 5: "part_controller", 6: "part_motion_switches",
-                         7: "part_motion_lane", 8: "part_motion_sequence"}
-        family = part_families[address[1]] if address[0] < 0x20 else address[1]
+        family = _stats_family(address)
         stats = by_family.setdefault(family, Counter(checked=0, matched=0, missing=0))
         stats["checked"] += 1
         stats["matched"] += expected.get(address) == payload
@@ -277,8 +373,16 @@ def compare(blob, capture, original=None):
         row["checked"] += 1
         row["missing"] += address not in modern
         row["matched"] += modern.get(address, b"")[dst:dst + len(value)] == value
-    ungenerated = Counter(_packet_family(addr) for addr in modern if addr not in packets)
-    policy = arpeggio_policy(parse_dump(original, 0x07), blob, modern) if original is not None else None
+    uncovered = [addr for addr in modern if addr not in packets]
+    ungenerated = Counter(map(_packet_family, uncovered))
+    remaining = Counter(
+        f"06 {addr[1]:02x} {addr[2]:02x}" if addr[:2] == bytes((6, 0))
+        else f"06 {addr[1]:02x} *" if addr[0] == 6
+        else f"1p 00 {addr[2]:02x}" if 0x10 <= addr[0] < 0x20 and addr[1] == 0
+        else _packet_family(addr)
+        for addr in uncovered
+    )
+    policy = arpeggio_policy(legacy, blob, modern) if legacy is not None else None
     global_arp = _switch(blob[38])
     capture_global = _switch(at(modern.get(bytes.fromhex("06000100"), b""), 9, 1)[0])
     part_names_matched, part_arp_mismatches = 0, []
@@ -311,6 +415,8 @@ def compare(blob, capture, original=None):
         "sidechains_matched": sidechains_matched, "sidechains_checked": blob[6695] * 2,
         "scene_words_matched": scene_words_matched, "scene_words_checked": blob[6695] * 72,
         "common_part_fields": field_stats, "ungenerated_readback_packets": ungenerated,
+        "ungenerated_address_groups": dict(sorted(remaining.items())),
+        "original_source_effect_packets": source_effects,
         "arpeggio_three_way": policy,
         "unverified_for_transmission": [
             "framing/metadata writes and minimum complete temporary-buffer sequence",
