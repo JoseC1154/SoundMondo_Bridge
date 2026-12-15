@@ -97,6 +97,56 @@
       row.append(sync);
     }
   };
+  const bulkButton = action('Add all to Library', async () => {
+    if (busy) return;
+    const uid = $('user-id').value.trim();
+    if (!/^[1-9][0-9]{0,11}$/.test(uid)) {
+      status.textContent = 'Enter a numeric SoundMondo user ID first.';
+      $('user-id').focus();
+      return;
+    }
+    if (entries.length >= limit) {
+      status.textContent = 'The library is full (' + limit + ' sounds). Remove a sound to make room.';
+      return;
+    }
+    busy = bulkButton.disabled = true;
+    render('Checking public sounds for user ' + uid + '…');
+    status.textContent = 'Finding sounds to add…';
+    const pending = [], seen = new Set(entries.map(entry => entry.key));
+    let duplicates = 0, unsupported = 0, capped = false;
+    try {
+      for (let page = 1; ; page++) {
+        const query = new URLSearchParams({user:uid,page});
+        const {sounds,more} = await (await request('/api/sounds?' + query)).json();
+        for (const sound of sounds) {
+          if (!sound.supported) { unsupported++; continue; }
+          const key = 'sound:' + sound.id;
+          if (seen.has(key)) { duplicates++; continue; }
+          if (entries.length + pending.length >= limit) { capped = true; break; }
+          seen.add(key);
+          pending.push({key,name:sound.name,uid,sid:sound.id,page});
+        }
+        if (capped || !more) break;
+        if (page >= 100) throw Error('Could not finish checking every page.');
+      }
+      entries.push(...pending);
+      const detail = [];
+      if (duplicates) detail.push(duplicates + ' duplicate(s) skipped');
+      if (unsupported) detail.push(unsupported + ' unsupported sound(s) skipped');
+      if (capped) detail.push('library limit of ' + limit + ' reached; more sounds were not added');
+      status.textContent = 'Added ' + pending.length + ' to Library' +
+        (detail.length ? ' · ' + detail.join(' · ') : '.');
+      notice.textContent = entries.length + ' in library · ' + status.textContent;
+    } catch (error) {
+      status.textContent = error.message + ' No sounds added.';
+      notice.textContent = status.textContent;
+    } finally {
+      busy = bulkButton.disabled = false;
+      render(notice.textContent);
+    }
+  });
+  bulkButton.title = 'Add compatible public sounds from all pages for this user ID, up to the library limit.';
+  $('search').append(bulkButton);
   $('local-syx').onchange = async e => {
     if (busy) return;
     const files = Array.from(e.target.files); e.target.value = '';
