@@ -191,6 +191,9 @@
       mergeFrame.src = '/forge-merge';
     });
   }
+  function skippedWaveforms(names) {
+    return names.length ? ' Skipped (external waveforms required): ' + names.join(', ') + '.' : '';
+  }
   async function savePrepared(result) {
     busy = true;
     render('Choose where to save your library…');
@@ -223,7 +226,7 @@
         exportFile(result.bytes,name);
       }
       notice.textContent = (destination ? 'Saved ' + destination.name : 'Started the browser download') +
-        ' · ' + result.names.length + ' performance(s) · ' + result.bytes.byteLength.toLocaleString() + ' bytes.';
+        ' · ' + result.names.length + ' performance(s) · ' + result.bytes.byteLength.toLocaleString() + ' bytes.' + skippedWaveforms(result.skipped);
     } catch (err) {
       notice.textContent = err.message + ' The library was not saved.';
     } finally {
@@ -241,32 +244,43 @@
     render('Preparing collection…');
     let current = '';
     try {
-      const inputs = [], seen = new Set();
+      const inputs = [], seen = new Set(), skipped = [];
+      let duplicates = 0;
       for (const [index, entry] of entries.entries()) {
         current = entry.name;
         notice.textContent = 'Converting ' + (index+1) + ' / ' + entries.length + ': ' + current;
         const bytes = entry.bytes ? entry.bytes.slice(0) : await fetchSound(entry);
         const digest = await crypto.subtle.digest('SHA-256', bytes);
         const key = Array.from(new Uint8Array(digest)).join(',');
-        if (seen.has(key)) continue;
+        if (seen.has(key)) { duplicates++; continue; }
         seen.add(key);
-        const converted = await callFrame(frame,'convert','converted',{name:entry.name,bytes},[bytes]);
-        inputs.push({bytes:converted.bytes});
+        try {
+          const converted = await callFrame(frame,'convert','converted',{name:entry.name,bytes},[bytes]);
+          inputs.push({bytes:converted.bytes});
+        } catch (error) {
+          // Match Forge's dependency diagnostic only; transport and unrelated failures must still stop.
+          if (!/\bexternal waveform (?:references?|dependenc(?:y|ies))\b/i.test(error.message)) throw error;
+          skipped.push(entry.name);
+        }
       }
       current = '';
+      if (!inputs.length) {
+        notice.textContent = 'No playable sounds to export. No file was created.' + skippedWaveforms(skipped);
+        return;
+      }
       notice.textContent = 'Building one library…';
       await loadMerger();
       const result = await callFrame(mergeFrame,'merge','merged',{inputs},inputs.map(x => x.bytes));
-      const header = new Uint8Array(result.bytes,0,Math.min(4,result.bytes.byteLength));
-      if (header.length !== 4 || String.fromCharCode(...header) !== 'YSFC' ||
-          result.bytes.byteLength <= 16 || !Array.isArray(result.names) || result.names.length !== inputs.length ||
+      const header = new Uint8Array(result.bytes,0,Math.min(11,result.bytes.byteLength));
+      if (String.fromCharCode(...header) !== 'YAMAHA-YSFC' ||
+          result.bytes.byteLength < 32 || !Array.isArray(result.names) || result.names.length !== inputs.length ||
           !result.names.length || result.names.some(name => typeof name !== 'string')) {
         throw Error('The converter returned an empty or invalid library.');
       }
-      prepared = {bytes:result.bytes,names:result.names,name,order};
+      prepared = {bytes:result.bytes,names:result.names,name,order,skipped};
       notice.textContent = 'Ready: ' + result.names.length + ' performance(s) · ' +
         result.bytes.byteLength.toLocaleString() + ' bytes. Click Save combined .Y2L.' +
-        (result.names.length < order.length ? ' Duplicate SysEx skipped.' : '');
+        (duplicates ? ' Duplicate SysEx skipped.' : '') + skippedWaveforms(skipped);
     } catch (err) {
       notice.textContent = (current ? current + ': ' : '') + err.message + ' No file was created.';
     } finally {
