@@ -319,17 +319,96 @@ def state_candidates(blob):
     return {addr: _bulk_packet(addr, data) for addr, data in result.items()}
 
 
+
+# Yamaha MONTAGE M Data List pp. 235–245; these are DPFM rows, not
+# hardware-write instructions. Keep global/Part switches observable even
+# where they differ; a complete packet comparison isn't a send approval.
+_SCENE_COMMON_LIMITS = (7, 7, 1023, 0, *([127] * 10), 248, 9, *([228] * 2), 255, 114, 255, 255)
+_ARP_PART_LIMITS = (2, 10, 127, 127, 127, 127, 4, 1, 1, 7, 100, 200, 200,
+                    127, 67, 74, 1, 127, *([228] * 16), *([10239] * 8), *([0] * 8))
+
+
+def _extended_state_candidates(blob):
+    out = {bytes.fromhex("06000100"): bytes(_switch(v) for v in at(blob, 29, 29))}
+    for scene in range(8):
+        start = 1708 + scene * 71
+        out[bytes((6, 2, scene, 0))] = bytes(_switch(v) for v in at(blob, start, 19))
+        out[bytes((6, 3, scene, 0))] = _native_words(blob, start + 23, _SCENE_COMMON_LIMITS)
+    for slot in range(blob[6695]):
+        part = at(blob, _COMMON + _PART * slot, _PART)
+        head = 0x10 + slot
+        switches = bytes(_switch(v) for v in at(part, 29, 81))
+        if switches[1] or switches[0x43] or switches[0x50]:
+            raise ValueError("Unsupported external Part, reserved switch or extended AWM2 elements.")
+        out[bytes((head, 0, 1, 0))] = switches
+        out[bytes((head, 0, 6, 0))] = _native_words(part, 394, _ARP_PART_LIMITS)
+        # Forge writeLegacyPartLfoWaveSpeed. Phase, waveform, speed, tempo
+        # and LFO settings through Random Speed; the switches live separately.
+        out[bytes((head, 0, 7, 0))] = _native_words(part, 498, (5, 12, 63, 24, *([127] * 4),
+            2, 69, 127, 69, 127, 69, 127, 15, 1, *([127] * 17)))
+        zone = _native_words(part, 570, (15, 127, 67, 75, *([127] * 9)))
+        if zone[3] not in (*range(16), 127):
+            raise ValueError("Unsupported internal MIDI channel.")
+        out[bytes((head, 0, 8, 0))] = zone
+        out[bytes((head, 0, 9, 0))] = _native_words(part, 600, (1, 58, 0, 17, 127, 127, 1, 255) * 4)
+    return {addr: _bulk_packet(addr, data) for addr, data in out.items()}
+
+
+def original_arp_fields(legacy, forge):
+    """Compare behavior-bearing MODX fields with the independent Forge rows."""
+    rows = []
+    for slot in range(at(forge, 6695, 1)[0]):
+        part = legacy.get(bytes((0x31, slot, 0)), b"")
+        if not part or not _switch(at(part, 0x16, 1)[0]):
+            continue
+        source = at(legacy.get(bytes((0x31, 0x60 | slot, 0)), b""), 0, 92)
+        base = _COMMON + _PART * slot
+        observed = _native_words(forge, base + 394, _ARP_PART_LIMITS)
+        differences = []
+        def equal(name, dst, value):
+            if observed[dst:dst+2] != value:
+                differences.append(name)
+        names = ("hold", "unit_multiply", "note_low", "note_high", "velocity_low",
+                 "velocity_high", "key_mode", "velocity_mode", "change_timing",
+                 "quantize_grid", "quantize_strength")
+        for i, label in enumerate(names):
+            equal(label, i * 2, b"\0" + source[i + 7:i + 8])
+        equal("velocity_rate", 0x16, source[0x12:0x14])
+        equal("gate_time_rate", 0x18, source[0x14:0x16])
+        for dst, src, label in ((0x1A, 0x1C, "accent_velocity"), (0x1C, 0x1E, "octave_range"),
+                                (0x1E, 0x1F, "out_octave_shift"), (0x20, 0x20, "trigger_mode"),
+                                (0x22, 0x23, "random_sfx_velocity")):
+            equal(label, dst, b"\0" + source[src:src+1])
+        for i in range(16):
+            equal(f"rate_offset_{i + 1}", 0x24 + i * 2, at(source, 0x24 + i * 2, 2))
+        for scene in range(8):
+            preset = at(source, 0x45 + scene * 3, 2)
+            if preset[0] * 128 + preset[1] > 10239:
+                # Original MODX User begins at 10240; M uses 12032.
+                # Never infer equivalence from equal raw IDs or Forge labels.
+                raise ValueError("Original MODX uses a non-preset Arp dependency.")
+            equal(f"preset_{scene + 1}", 0x44 + scene * 2, preset)
+        for dst, src, label in ((0x48, 3, "play_only"), (0x4A, 6, "loop"),
+                                (0x4B, 0x1D, "accent_quantize"), (0x4C, 0x21, "random_sfx"),
+                                (0x4D, 0x22, "random_sfx_key_on")):
+            if _switch(source[src]) != _switch(forge[base + 29 + dst]):
+                differences.append(label)
+        rows.append({"part": slot + 1, "different_fields": differences})
+    return rows
+
 def _stats_family(address):
     head, family, section, _ = address
     if head == 6:
         if family == 0:
-            return "performance_name" if section == 0 else "performance_effect"
-        return {4: "performance_knob_name", 5: "performance_controller"}[family]
+            return {0: "performance_name", 1: "performance_switch"}.get(section, "performance_effect")
+        return {2: "scene_common_switches", 3: "scene_common_parameters",
+                4: "performance_knob_name", 5: "performance_controller"}[family]
     if head >= 0x20:
         return family
     if family == 0:
-        return {0: "part_name", 2: "part_mix", 3: "part_pitch_eq",
-                4: "part_insertion", 5: "part_insertion"}[section]
+        return {0: "part_name", 1: "part_switches", 2: "part_mix", 3: "part_pitch_eq",
+                4: "part_insertion", 5: "part_insertion", 6: "part_arpeggio",
+                7: "part_lfo", 8: "part_zone", 9: "part_key_controller"}[section]
     return {3: "part_scene", 4: "part_knob_name", 5: "part_controller",
             6: "part_motion_switches", 7: "part_motion_lane",
             8: "part_motion_sequence"}[family]
@@ -338,6 +417,7 @@ def compare(blob, capture, original=None):
     packets = element_candidates(blob, oscillator=True)
     packets.update(part_candidates(blob))
     packets.update(state_candidates(blob))
+    packets.update(_extended_state_candidates(blob))
     modern = parse_dump(capture, 0x0D)
     legacy = parse_dump(original, 0x07) if original is not None else None
     source_effects = "not_checked"
@@ -418,6 +498,7 @@ def compare(blob, capture, original=None):
         "ungenerated_address_groups": dict(sorted(remaining.items())),
         "original_source_effect_packets": source_effects,
         "arpeggio_three_way": policy,
+        "source_arp_parameter_comparison": original_arp_fields(legacy, blob) if legacy is not None else None,
         "unverified_for_transmission": [
             "framing/metadata writes and minimum complete temporary-buffer sequence",
             "full Performance/Part/Scene state and initialized slots",

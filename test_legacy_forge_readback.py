@@ -2,7 +2,8 @@
 import unittest
 
 from legacy_forge_readback import (
-    _controller, _from_element, _oscillator, arpeggio_policy,
+    _controller, _extended_state_candidates, _from_element, _oscillator, arpeggio_policy,
+    original_arp_fields,
     common_part_fields, element_candidates, part_candidates, state_candidates,
 )
 
@@ -175,3 +176,36 @@ class ForgeReadbackTest(unittest.TestCase):
         bad[2452 + 6] = 1
         with self.assertRaisesRegex(ValueError, "width"):
             state_candidates(bad)
+
+    def test_extended_state_addresses_and_arp_dependency_guard(self):
+        b = self.fixture()
+        b[1708 + 71 * 7 + 2] = 1
+        b[6701 + 462:6701 + 464] = (10239).to_bytes(2, "little")
+        packets = _extended_state_candidates(b)
+        self.assertEqual(len(packets), 22)
+        def payload(hex_address):
+            return packets[bytes.fromhex(hex_address)][12:-2]
+        self.assertEqual(payload("06020700")[2], 1)
+        self.assertEqual(len(payload("06030700")), 44)
+        self.assertEqual(len(payload("10000100")), 81)
+        self.assertEqual(payload("10000600")[0x44:0x46], bytes(divmod(10239, 128)))
+        self.assertEqual(len(payload("10000700")), 68)
+        self.assertEqual(len(payload("10000800")), 26)
+        self.assertEqual(len(payload("10000900")), 64)
+        b[6701 + 462:6701 + 464] = (10240).to_bytes(2, "little")
+        with self.assertRaisesRegex(ValueError, "width"):
+            _extended_state_candidates(b)
+
+    def test_reports_arp_playback_divergence_even_with_unchanged_preset_number(self):
+        b = self.fixture()
+        source = bytearray(92)
+        state = bytearray(0x17)
+        state[0x16] = 1
+        source[0x0D] = 1
+        source[0x21] = 1
+        legacy = {bytes.fromhex("310000"): state, bytes.fromhex("316000"): source}
+        self.assertEqual(original_arp_fields(legacy, b), [
+            {"part": 1, "different_fields": ["key_mode", "random_sfx"]}])
+        source[0x45:0x47] = bytes(divmod(10240, 128))
+        with self.assertRaisesRegex(ValueError, "non-preset Arp dependency"):
+            original_arp_fields(legacy, b)

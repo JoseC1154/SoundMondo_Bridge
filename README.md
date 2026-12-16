@@ -178,7 +178,7 @@ the earlier exclusion of oscillators and Part controllers from the diagnostic,
 not the no-Sync guard. No oscillator using an external waveform is accepted.
 
 
-The current offline comparison recreates 1,102 of the 1,229 Ruben Salsa
+The earlier offline comparison recreated 1,102 of the 1,229 Ruben Salsa
 readback packets exactly when run with `--original`. The expansion includes
 all 64 complete Part Scene packets, Part names/mix/pitch-EQ, and Performance
 name/knob labels/controllers. Thirteen verified effect packets come directly
@@ -186,3 +186,14 @@ from the original MODX source and are counted only once. The readback is a
 comparison fixture, never input to packet generation. These matches do not
 prove Scene recall, Arp behavior, or a complete safe temporary-buffer send.
 The report lists unresolved addresses by block. No legacy Sync is enabled.
+
+
+The expanded offline check recreates 1,154 packets exactly, with 70
+readback addresses not generated and five generated packets different.
+It adds common Scene, Part switch, Arp, LFO, zone and key-controller rows.
+The original MODX vs Forge comparison finds additional Arp behavior gaps,
+including trigger timing and random SFX on some Parts, and gate-time rate
+on Part 8. Matching the imported M6 readback does not prove preservation
+of the original sound after edits. The diagnostic rejects original MODX
+User/Library Arp references rather than treating their numeric IDs as
+MONTAGE M presets. Direct Sync remains disabled for this Performance.
