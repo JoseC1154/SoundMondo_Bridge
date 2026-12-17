@@ -3,7 +3,7 @@ import unittest
 
 from legacy_forge_readback import (
     _controller, _extended_state_candidates, _from_element, _oscillator, arpeggio_policy,
-    original_arp_fields,
+    original_arp_fields, _source_arp_candidates, _source_arp_report,
     common_part_fields, element_candidates, part_candidates, state_candidates,
 )
 
@@ -209,3 +209,58 @@ class ForgeReadbackTest(unittest.TestCase):
         source[0x45:0x47] = bytes(divmod(10240, 128))
         with self.assertRaisesRegex(ValueError, "non-preset Arp dependency"):
             original_arp_fields(legacy, b)
+
+    def source_arp_fixture(self):
+        forge = self.fixture()
+        forge[6701 + 100] = 1
+        forge[6705:6709] = b"Part"
+        forge[6701 + 31] = 1
+        part = bytearray(23)
+        part[:4] = b"Part"
+        part[0x16] = 1
+        arp = bytearray(92)
+        arp[7:18] = bytes((2, 3, 0, 127, 1, 127, 1, 1, 0, 3, 100))
+        arp[0x12:0x16] = bytes((0, 100, 1, 12))
+        arp[0x1E:0x20] = bytes((64, 64))
+        arp[0x21] = 1
+        arp[0x23] = 64
+        arp[0x24:0x44] = bytes((1, 0)) * 16
+        arp[0x45:0x47] = bytes(divmod(10239, 128))
+        return forge, {bytes.fromhex(k): v for k, v in (
+            ("304700", bytes((0, 0, 0, 1))), ("304c00", bytearray(128)),
+            ("310000", part), ("316000", arp))}
+
+    def test_source_arp_candidate_preserves_switches_and_words(self):
+        forge, source = self.source_arp_fixture()
+        packets, active = _source_arp_candidates(source, forge)
+        self.assertEqual(active, [1])
+        self.assertEqual(len(packets), 3)
+        def payload(addr):
+            return packets[bytes.fromhex(addr)][12:-2]
+        self.assertEqual(payload("06000100")[9], 1)
+        part = payload("10000100")
+        self.assertEqual((part[2], part[0x47], part[0x4c]), (1, 0, 1))
+        arp = payload("10000600")
+        self.assertEqual(arp[:2], bytes((0, 2)))
+        self.assertEqual(arp[0x18:0x1a], bytes((1, 12)))
+        self.assertEqual(arp[0x44:0x46], bytes(divmod(10239, 128)))
+        self.assertEqual(arp[0x54:], bytes(16))
+        self.assertTrue(all(sum(p[7:-1]) % 128 == 0 for p in packets.values()))
+        self.assertEqual(_source_arp_report(source, forge, {}, {})["exact_library_readback"], 0)
+        self.assertEqual(_source_arp_report(source, forge, {}, packets)["exact_library_readback"], 3)
+        self.assertEqual(_source_arp_candidates(source, forge)[0], packets)
+
+    def test_source_arp_candidate_fails_closed(self):
+        for address, start, payload, message in (
+            ("316000", 0x45, bytes(divmod(10240, 128)), "non-preset"),
+            ("316000", 0x07, b"\x03", "range"),
+            ("316000", 0x24, b"\x00\x1b", "range"),
+            ("316000", 0x04, b"\x01", "drum"),
+            ("304c00", 5 + 7 * 16, b"\x01", "scene recall"),
+            ("310000", 0, b"X", "Part layout"),
+        ):
+            with self.subTest(message=message):
+                forge, source = self.source_arp_fixture()
+                source[bytes.fromhex(address)][start:start+len(payload)] = payload
+                with self.assertRaisesRegex(ValueError, message):
+                    _source_arp_candidates(source, forge)

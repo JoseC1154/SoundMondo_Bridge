@@ -396,6 +396,73 @@ def original_arp_fields(legacy, forge):
         rows.append({"part": slot + 1, "different_fields": differences})
     return rows
 
+def _source_arp_candidates(legacy, forge):
+    """Generate *isolated*, source-preserving AWM2 Arp rows, not a send sequence.
+
+    The old and new tables document the same value numbering for these
+    fields. Use native-width words, but get the values from the source.
+    Non-Arp switches stay as in the independently decoded Forge data.
+    Neither input is a hardware readback.
+    """
+    n = at(forge, 6695, 1)[0]
+    if not 1 <= n <= 8:
+        raise ValueError("Unsupported Forge Part count for the Arp candidate.")
+    scenes = at(legacy.get(bytes.fromhex("304c00"), b""), 0, 128)
+    if any(_switch(scenes[5 + 16 * i]) for i in range(8)):
+        raise ValueError("Arp scene recall is not verified for the source candidate.")
+    master = bytearray(_switch(v) for v in at(forge, 29, 29))
+    master[9] = _switch(at(legacy.get(bytes.fromhex("304700"), b""), 3, 1)[0])
+    out = {bytes.fromhex("06000100"): master}
+    active = []
+    for slot in range(16):
+        state = legacy.get(bytes((0x31, slot, 0)))
+        if state is None or not _switch(at(state, 0x16, 1)[0]):
+            continue
+        if slot >= n or native_name(at(state, 0, 20)) != native_name(at(forge, _COMMON + slot * _PART + 4, 20)):
+            raise ValueError("Unsupported source Part layout for the Arp candidate.")
+        active.append(slot + 1)
+        source = at(legacy.get(bytes((0x31, 0x60 | slot, 0)), b""), 0, 92)
+        if _switch(source[4]):
+            raise ValueError("Arp fixed drum mapping is not supported for AWM2.")
+        base = _COMMON + slot * _PART
+        switches = bytearray(_switch(v) for v in at(forge, base + 29, 81))
+        for dst, src in ((0x47, 0), (0x48, 3), (0x49, 4), (0x4A, 6),
+                         (0x4B, 0x1D), (0x4C, 0x21), (0x4D, 0x22)):
+            switches[dst] = _switch(source[src])
+        words = [*source[7:18], *[source[i] * 128 + source[i+1] for i in (0x12, 0x14)],
+                 *[source[i] for i in (0x1C, 0x1E, 0x1F, 0x20, 0x23)]]
+        words += [source[i] * 128 + source[i+1] for i in range(0x24, 0x44, 2)]
+        presets = [source[i] * 128 + source[i+1] for i in range(0x45, 0x5C, 3)]
+        if any(i > 10239 for i in presets):
+            raise ValueError("Original MODX uses a non-preset Arp dependency.")
+        words += presets + [0] * 8  # Presets have no library extension.
+        minima = {4: 1, 5: 1, 9: 1, 14: 61, 15: 54,
+                  **dict.fromkeys(range(18, 34), 28)}
+        if any(not minima.get(i, 0) <= v <= hi
+               for i, (v, hi) in enumerate(zip(words, _ARP_PART_LIMITS, strict=True))):
+            raise ValueError("Original MODX Arp value outside the documented range.")
+        head = 0x10 + slot
+        out[bytes((head, 0, 1, 0))] = switches
+        out[bytes((head, 0, 6, 0))] = bytes(b for v in words for b in divmod(v, 128))
+    if not active:
+        raise ValueError("No active source Parts to check.")
+    return {addr: _bulk_packet(addr, bytes(data)) for addr, data in out.items()}, active
+
+
+def _source_arp_report(legacy, forge, forge_packets, readback):
+    # Compare only after generation. A mismatch with a library-loaded
+    # readback is expected where the source and Forge disagree.
+    try:
+        candidate, active = _source_arp_candidates(legacy, forge)
+    except ValueError as exc:
+        return {"status": "not_covered", "reason": str(exc)}
+    return {"status": "isolated_rows_only", "active_parts": active,
+            "encoded": len(candidate),
+            "changed_from_forge": [a.hex() for a, p in candidate.items()
+                                   if forge_packets.get(a) != p],
+            "exact_library_readback": sum(readback.get(a) == p for a, p in candidate.items())}
+
+
 def _stats_family(address):
     head, family, section, _ = address
     if head == 6:
@@ -498,6 +565,7 @@ def compare(blob, capture, original=None):
         "ungenerated_address_groups": dict(sorted(remaining.items())),
         "original_source_effect_packets": source_effects,
         "arpeggio_three_way": policy,
+        "source_arp_candidate": _source_arp_report(legacy, blob, packets, expected) if legacy is not None else None,
         "source_arp_parameter_comparison": original_arp_fields(legacy, blob) if legacy is not None else None,
         "unverified_for_transmission": [
             "framing/metadata writes and minimum complete temporary-buffer sequence",

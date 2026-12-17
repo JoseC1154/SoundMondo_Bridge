@@ -197,3 +197,10 @@ on Part 8. Matching the imported M6 readback does not prove preservation
 of the original sound after edits. The diagnostic rejects original MODX
 User/Library Arp references rather than treating their numeric IDs as
 MONTAGE M presets. Direct Sync remains disabled for this Performance.
+
+The offline checker also reports a separate source-preserving Arp candidate.
+It takes timing, switches, rate offsets and preset selections from the original
+MODX dump, not from the capture. It rejects non-preset Arps, out-of-range fields,
+and Arp scene recall outside this check's scope. Its comparison against the
+library-loaded readback is reported separately: a byte mismatch there does not
+mean the source values were wrong. This is not a complete dump or a MIDI send.
