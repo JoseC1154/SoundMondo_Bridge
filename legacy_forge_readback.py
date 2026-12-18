@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 from legacy_m6_blocks import _bulk_packet, _encode_blocks
+from legacy_m6_envelope import audit_awm2_envelope
 from legacy_sync_probe import at, native_name, parse_dump, read_bounded
 
 # Layout described by Forge v1.74 at buildLegacyAwm2Y2L and
@@ -563,6 +564,7 @@ def compare(blob, capture, original=None):
         "scene_words_matched": scene_words_matched, "scene_words_checked": blob[6695] * 72,
         "common_part_fields": field_stats, "ungenerated_readback_packets": ungenerated,
         "ungenerated_address_groups": dict(sorted(remaining.items())),
+        "native_envelope_audit": audit_awm2_envelope(modern, blob[6695], packets) if blob[6695] <= 8 else None,
         "original_source_effect_packets": source_effects,
         "arpeggio_three_way": policy,
         "source_arp_candidate": _source_arp_report(legacy, blob, packets, expected) if legacy is not None else None,

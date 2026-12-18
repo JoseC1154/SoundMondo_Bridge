@@ -204,3 +204,10 @@ MODX dump, not from the capture. It rejects non-preset Arps, out-of-range fields
 and Arp scene recall outside this check's scope. Its comparison against the
 library-loaded readback is reported separately: a byte mismatch there does not
 mean the source values were wrong. This is not a complete dump or a MIDI send.
+
+The native envelope audit checks the ordered block addresses and sizes of the
+recorded eight-element AWM2 layout and lists missing candidate addresses. The
+common prefix also matches the known native Soundmondo example. This check is
+not evidence that any missing block can be omitted, nor authorization to send.
+In particular, the Performance Flag packet contains model-specific words beyond
+the documented flag; their values differ between the two native examples.
