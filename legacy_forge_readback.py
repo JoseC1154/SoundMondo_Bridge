@@ -464,6 +464,87 @@ def _source_arp_report(legacy, forge, forge_packets, readback):
             "exact_library_readback": sum(readback.get(a) == p for a, p in candidate.items())}
 
 
+def _source_motion_record(legacy, index, size):
+    row = legacy.get(bytes((0x30, index, 0)), b"")
+    if len(row) != size or any(v > 127 for v in row):
+        raise ValueError("Missing or malformed legacy Common Motion Sequence row.")
+    return row
+
+
+def _source_motion_words(values):
+    return bytes(b for v in values for b in divmod(v, 128))
+
+
+def _source_common_motion_lane(row, lane=None):
+    # MODX data list pp. 199–201; MONTAGE M pp. 235, 238.
+    switches = bytes(_switch(row[i]) for i in (0, 1, 2, 7))
+    sync, speed, unit, reset, low, high = (*row[3:7], *row[8:10])
+    # Legacy sync 3 = Arp (no native equivalent); 4 = Lane 1, native 3
+    # only for A/D lanes 2–4. Do not pass numeric enum aliases through.
+    if sync == 4 and lane in (1, 2, 3):
+        sync = 3
+    elif sync > 2:
+        raise ValueError("Unsupported legacy Common Motion Sequence sync mode.")
+    if unit > 17 or reset > 2 or not 1 <= low <= high <= 127 or any(row[10:]):
+        raise ValueError("Unsupported legacy Common Motion Sequence lane field.")
+    # M-only delay and fade-in fields initialized to Yamaha's published zero.
+    return switches, _source_motion_words((sync, speed, unit, reset, low, high, 0, 0, 0, 0))
+
+
+def _source_common_motion_sequence(row):
+    if row[2] > 15 or row[3] > 1 or any(v > 1 for v in row[20:36]):
+        raise ValueError("Invalid legacy Common Motion Sequence step field.")
+    for start in (36, 43):
+        if row[start] != 0 or row[start + 1] > 17:
+            raise ValueError("Non-preset Common Motion Sequence curve is unsupported.")
+        if any(v > 1 for v in row[start + 4:start + 7]):
+            raise ValueError("Invalid legacy Common Motion Sequence curve switch.")
+    # Direction was a curve flag in MODX, native carries it per step.
+    types = [ab + 2 * row[42 if ab == 0 else 49] for ab in row[20:36]]
+    # Native-only grid and loop start use documented initial values. Keep
+    # explicit amplitude/shape switches even when Forge normalized them.
+    return _source_motion_words((*row[:4], 3, 0, 0, *row[4:20], *types, *row[36:42], *row[43:49]))
+
+
+def _source_common_motion_candidates(legacy):
+    """Offline source-derived rows and a separate Common switch patch."""
+    sk, settings = _source_common_motion_lane(_source_motion_record(legacy, 0x4A, 15))
+    out = {bytes.fromhex("06001200"): settings}
+    for seq in range(8):
+        out[bytes((6, 1, seq, 0))] = _source_common_motion_sequence(
+            _source_motion_record(legacy, 0x60 + seq, 50))
+    ad = _source_motion_record(legacy, 0x49, 64)
+    for lane in range(4):
+        idx = lane * 16
+        switches, settings = _source_common_motion_lane(ad[idx:idx + 16], lane)
+        out[bytes((6, 6, idx, 0))] = switches
+        out[bytes((6, 7, idx, 0))] = settings
+        for seq in range(8):
+            out[bytes((6, 8, idx + seq, 0))] = _source_common_motion_sequence(
+                _source_motion_record(legacy, idx + seq, 50))
+    master = _switch(_source_motion_record(legacy, 0x48, 6)[0])
+    return ({address: _bulk_packet(address, row) for address, row in out.items()},
+            {10: master, **dict(zip(range(22, 26), sk, strict=True))})
+
+
+def _source_common_motion_report(legacy, expected, modern, isolated):
+    try:
+        packets, switches = _source_common_motion_candidates(legacy)
+    except ValueError as exc:
+        return {"status": "not_covered", "reason": str(exc)}
+    match_count = sum(expected.get(a) == p for a, p in packets.items())
+    native_switches = modern.get(bytes.fromhex("06000100"), b"")
+    remaining = modern.keys() - isolated.keys() - packets.keys()
+    return {"status": "offline_only", "rows": len(packets),
+            "matched_library_capture": match_count,
+            "switch_fields": len(switches),
+            "matched_library_switch_fields": sum(native_switches[i:i + 1] == bytes((v,))
+                                                 for i, v in switches.items()),
+            "combined_address_count_only": len((isolated.keys() | packets.keys()) & modern.keys()),
+            "native_addresses_still_missing": len(remaining),
+            "remaining_address_groups": dict(sorted(Counter(map(_packet_family, remaining)).items()))}
+
+
 def _stats_family(address):
     head, family, section, _ = address
     if head == 6:
@@ -567,6 +648,8 @@ def compare(blob, capture, original=None):
         "native_envelope_audit": audit_awm2_envelope(modern, blob[6695], packets) if blob[6695] <= 8 else None,
         "original_source_effect_packets": source_effects,
         "arpeggio_three_way": policy,
+        "source_common_motion_candidate": _source_common_motion_report(legacy, expected, modern, packets)
+        if legacy is not None else None,
         "source_arp_candidate": _source_arp_report(legacy, blob, packets, expected) if legacy is not None else None,
         "source_arp_parameter_comparison": original_arp_fields(legacy, blob) if legacy is not None else None,
         "unverified_for_transmission": [

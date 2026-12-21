@@ -211,3 +211,12 @@ common prefix also matches the known native Soundmondo example. This check is
 not evidence that any missing block can be omitted, nor authorization to send.
 In particular, the Performance Flag packet contains model-specific words beyond
 the documented flag; their values differ between the two native examples.
+
+A second offline check maps the legacy Common Super Knob and A/D motion lanes
+and sequences to the MONTAGE M addresses. It keeps explicit source values
+(where a library import may initialize different values), uses documented
+initial values for new grid, loop-start, delay and fade fields, and folds
+curve direction into each step type. Missing rows, unknown lane/curve values,
+unsupported Arp sync and non-preset curves are rejected. The report separates
+address coverage from byte matches and checks the mapped master/Super Knob
+switches separately. It does not produce a sendable Performance.

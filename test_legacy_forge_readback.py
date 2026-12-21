@@ -4,6 +4,7 @@ import unittest
 from legacy_forge_readback import (
     _controller, _extended_state_candidates, _from_element, _oscillator, arpeggio_policy,
     original_arp_fields, _source_arp_candidates, _source_arp_report,
+    _source_common_motion_candidates, _source_common_motion_report,
     common_part_fields, element_candidates, part_candidates, state_candidates,
 )
 
@@ -264,3 +265,55 @@ class ForgeReadbackTest(unittest.TestCase):
                 source[bytes.fromhex(address)][start:start+len(payload)] = payload
                 with self.assertRaisesRegex(ValueError, message):
                     _source_arp_candidates(source, forge)
+
+    def source_motion_fixture(self):
+        lane = bytearray((0, 1, 0, 0, 63, 3, 0, 1, 1, 127, 0, 0, 0, 0, 0, 0))
+        seq = bytearray((64, 0, 15, 0, *([64] * 16), *([0] * 16),
+                         0, 0, 5, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0))
+        src = {b"\x30\x48\x00": bytearray(6), b"\x30\x4a\x00": lane[:15],
+               b"\x30\x49\x00": lane * 4}
+        for i in range(8):
+            src[bytes((48, 96 + i, 0))] = seq.copy()
+            for j in range(4):
+                src[bytes((48, j * 16 + i, 0))] = seq.copy()
+        return src
+
+    def test_source_common_motion_preserves_values_and_native_addresses(self):
+        src = self.source_motion_fixture()
+        src[bytes.fromhex("304800")][0] = 1
+        src[bytes.fromhex("304900")][19] = 4  # legacy Lane 1 sync
+        src[bytes.fromhex("304a00")][4] = 71
+        seq = src[bytes.fromhex("306000")]
+        seq[0], seq[20], seq[42], seq[49] = 73, 1, 1, 0
+        packets, switch_fields = _source_common_motion_candidates(src)
+        self.assertEqual(len(packets), 49)
+        self.assertEqual(switch_fields, {10: 1, 22: 0, 23: 1, 24: 0, 25: 1})
+        payload = lambda address: packets[bytes.fromhex(address)][12:-2]
+        self.assertEqual(payload("06001200")[:4], bytes((0, 0, 0, 71)))
+        self.assertEqual(payload("06071000")[:2], bytes((0, 3)))
+        values = payload("06010000")
+        self.assertEqual(len(values), 102)
+        self.assertEqual(values[:2], bytes((0, 73)))
+        self.assertEqual(values[8:14], bytes((0, 3, 0, 0, 0, 0)))
+        self.assertEqual(values[46:50], bytes((0, 1, 0, 2)))
+        self.assertEqual(values[86:88], bytes(2))  # preserve source shape switch
+        self.assertIn(bytes.fromhex("06083700"), packets)
+        self.assertNotIn(bytes.fromhex("06083800"), packets)
+        for packet in packets.values():
+            self.assertEqual(sum(packet[7:-1]) % 128, 0)
+
+    def test_source_common_motion_fails_closed(self):
+        for address, offset, value in (("304a00", 3, 3), ("304900", 3, 4),
+                                        ("304900", 15, 1), ("300000", 36, 1),
+                                        ("306000", 20, 2), ("303700", 49, 2)):
+            with self.subTest(address=address, offset=offset):
+                src = self.source_motion_fixture()
+                src[bytes.fromhex(address)][offset] = value
+                with self.assertRaises(ValueError):
+                    _source_common_motion_candidates(src)
+                report = _source_common_motion_report(src, {}, {}, {})
+                self.assertEqual(report["status"], "not_covered")
+        src = self.source_motion_fixture()
+        del src[bytes.fromhex("306700")]
+        with self.assertRaisesRegex(ValueError, "Missing or malformed"):
+            _source_common_motion_candidates(src)
