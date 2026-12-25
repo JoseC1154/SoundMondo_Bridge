@@ -104,6 +104,17 @@
         finally { sync.disabled = false; }
       });
       row.append(sync);
+    } else if (window.bridgeCanTrialRuben?.(sound,uid)) {
+      const trial = action('Sync (experimental)',async () => {
+        trial.disabled = true;
+        try {
+          await window.bridgeTrialRuben(sound,uid,()=>fetchSound(entry),
+            async original => (await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',
+              {name:'Ruben Salsa',bytes:original},[original])).bytes);
+        } finally { trial.disabled = false; }
+      });
+      trial.title = 'Single guarded Ruben Salsa trial; not general MODX Sync.';
+      row.append(trial);
     }
   };
   const bulkButton = action('Add all to Library', async () => {

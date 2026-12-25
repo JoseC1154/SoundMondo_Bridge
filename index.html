@@ -26,7 +26,7 @@ li span{display:grid;gap:.2rem;overflow-wrap:anywhere}iframe{display:none}a{colo
 <form id="performance-search" hidden><label for="performance-id">Performance ID or SoundMondo link</label><input id="performance-id" required maxlength="300" placeholder="131049"><button>Find performance</button></form>
 <p role="status" id="status">Enter the number from the end of a SoundMondo profile link.</p>
 <ol id="sounds"></ol><nav aria-label="Sound pages"><button id="prev" hidden>Previous</button><button id="next" hidden>Next page</button></nav>
-<p><small>Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. The app does not write to your keyboard.</small></p>
+<p><small>Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. Export does not write to your keyboard. Verified or experimental Sync requires explicit confirmation and uses the temporary edit buffer.</small></p>
 <section id="library-builder" hidden aria-labelledby="library-title">
 <h2 id="library-title">Library Builder</h2>
 <label for="collection-name">Library name</label><input id="collection-name" maxlength="60" placeholder="Jose Worship Collection">
@@ -83,7 +83,7 @@ function renderSounds(sounds,uid,n){
       label.append(title,model);button.textContent=sound.supported?'Export .Y2L':'Unsupported keyboard';button.disabled=!sound.supported;
       button.onclick=()=>convert(sound,button);li.append(label,button);
       if (sound.supported && window.addBridgeActions) window.addBridgeActions(li,sound,uid,n);
-      if (!sound.supported || !window.addBridgeActions || !window.bridgeCanStageM6?.(sound,uid)){
+      if (!sound.supported || !window.addBridgeActions || (!window.bridgeCanStageM6?.(sound,uid) && !window.bridgeCanTrialRuben?.(sound,uid))){
         const sync=document.createElement('button'), hint=document.createElement('small');
         sync.type='button';sync.disabled=true;sync.textContent='Sync';
         hint.textContent=sound.model==='MMONTAGEM'

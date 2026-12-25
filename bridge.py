@@ -6,6 +6,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+from struct import unpack
+from legacy_audition_candidate import guarded_candidate
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -92,7 +94,7 @@ def lookup_public_sound(sid):
 
 INJECT = """<script>
 window.addEventListener('message',e=>{
-  if(e.source!==parent || e.data?.type!=='convert' || !(e.data.bytes instanceof ArrayBuffer)) return;
+  if(e.source!==parent || !['convert','legacy-dpfm'].includes(e.data?.type) || !(e.data.bytes instanceof ArrayBuffer)) return;
   const {id,name,bytes}=e.data;
   try {
     const raw=new Uint8Array(bytes), analysis=parseSoundmondo(raw);
@@ -102,8 +104,11 @@ window.addEventListener('message',e=>{
     const built=buildY2LForItem(item,gate);
     const out=Uint8Array.from(built);
     if(out.length<32 || String.fromCharCode(...out.slice(0,11))!=='YAMAHA-YSFC') throw Error('The converter did not return a valid library header.');
-    parent.postMessage({type:'converted',id,bytes:out.buffer},'*',[out.buffer]);
-  } catch(err){ parent.postMessage({type:'converted',id,error:String(err.message||err)},'*'); }
+    if(e.data.type==='legacy-dpfm') {
+      const record=Uint8Array.from(firstDpfmBlob(built));
+      parent.postMessage({type:'legacy-dpfm-result',id,bytes:record.buffer},'*',[record.buffer]);
+    } else parent.postMessage({type:'converted',id,bytes:out.buffer},'*',[out.buffer]);
+  } catch(err){ parent.postMessage({type:e.data.type==='legacy-dpfm'?'legacy-dpfm-result':'converted',id,error:String(err.message||err)},'*'); }
 });
 </script>"""
 
@@ -128,6 +133,38 @@ def prepare_merger(path=None):
     return html.replace(anchor, (ROOT/"merge_adapter.js").read_text() + "\n" + anchor, 1).encode()
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        # A local browser can submit exactly three in-memory byte arrays.
+        # No files are persisted and no MIDI command is sent by this server.
+        try:
+            port = self.server.server_port
+            host = self.headers.get("Host")
+            if (host not in {f"127.0.0.1:{port}", f"localhost:{port}"}
+                    or self.headers.get("Origin") != f"http://{host}"):
+                self.send_error(403)
+                return
+            if self.path != "/api/experimental-ruben-audition":
+                self.send_error(404)
+                return
+            if self.headers.get("Content-Type") != "application/octet-stream":
+                raise ValueError("Expected local binary audition request")
+            n = int(self.headers.get("Content-Length", "0"))
+            if n != 12 + 23055 + 72880 + 17522:
+                raise ValueError("Unexpected audition input length")
+            body = self.rfile.read(n)
+            if len(body) != n:
+                raise ValueError("Incomplete audition request")
+            lengths = unpack(">III", body[:12])
+            if lengths != (23055, 72880, 17522):
+                raise ValueError("Unexpected audition record sizes")
+            a, b, c = lengths
+            result = guarded_candidate(body[12:12+a],body[12+a:12+a+b],body[12+a+b:12+a+b+c])
+            self.reply(200,result,"application/octet-stream")
+        except ValueError as exc:
+            self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
+        except Exception:
+            self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
     def do_GET(self):
         try:
             if self.headers.get("Host") not in {f"127.0.0.1:{self.server.server_port}",f"localhost:{self.server.server_port}"}:

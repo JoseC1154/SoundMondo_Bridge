@@ -220,3 +220,68 @@ curve direction into each step type. Missing rows, unknown lane/curve values,
 unsupported Arp sync and non-preset curves are rejected. The report separates
 address coverage from byte matches and checks the mapped master/Super Knob
 switches separately. It does not produce a sendable Performance.
+
+The Common core diagnostic additionally encodes six source-derived rows for
+Arp settings, Master EQ, Motion offsets, Super Knob, and A/D and USB audio
+routing. It preserves documented source values, including the EQ high-band
+shape and LED enum, and rejects unmapped audio routing and non-neutral
+motion offsets. Two of the rows differ from imported-library readback;
+this remains a diagnostic, not a general converter or send list. Partial
+Common mix/CC fields are checked separately instead of inventing the rest
+of those blocks.
+
+Yamaha's MONTAGE M Data List (p. 220, Bulk Dump Block) expressly permits
+receiving some rather than every Performance bulk block between the
+documented header and footer, provided no unrelated block is included.
+This supports investigating a smaller temporary-edit-buffer audition
+without manufacturing reserved Performance Flag bytes or inactive blocks.
+It does not establish how omitted settings initialize, which active
+settings must be supplied, or whether our candidate recalls correctly.
+Do not enable legacy Sync on the basis of this documentation alone.
+
+### Pinned partial audition candidate and guarded trial
+
+`legacy_audition_candidate.py` assembles one candidate for the original
+MODX Ruben Salsa (131049) from pinned original SysEx and the pinned Forge
+v1.74 DPFM record. It accepts no capture bytes when constructing the
+candidate. The exact eight-slot allowlist permits only relevant Performance
+edit-buffer packets, validates each checksum and size, combines documented
+version and boundary markers, and checks internal active Parts 1, 2, 3 and 8.
+Common mix now includes source routing, monitor level and master-effect
+envelope follower settings plus documented M-only defaults. This complete
+Common mix block independently matches the M6 library-import readback.
+Original Arp/motion data is retained, not replaced with imported values.
+
+Eleven rows are deliberately omitted: Common controller bulk (contains
+reserved fields), VCM rotary parameters (rotary switched off), the reserved
+Performance Flag row, and insertions on four explicitly disabled Parts.
+A clean, manually selected Init Normal (AWM2) preset with PART VOLUME
+lit is the baseline, not the existing Ruben Salsa library. The baseline must be read
+from the actual M6 and independently checked for single internal AWM2
+Part, matching mapped Common controllers, rotary/grid disabled and motion
+control flag off. The omitted settings' post-receive behavior is still
+unknown. The Python module itself never transmits MIDI. There is a local-only,
+one-sound **Sync (experimental)** button for public MODX Performance
+131049 (owner 6460). It does not enable general legacy Sync. After an
+explicit temporary-buffer confirmation, it reads the current Performance
+and verifies the exact independently validated clean baseline, the original
+SysEx, the pinned Forge record, and the generated candidate fingerprint.
+It rechecks the starting state before sending 1,218 Performance-only
+packets at 8 ms intervals, then requests a readback and reports the exact
+block match count. No Store command is sent. Any connection change or
+baseline mismatch cancels before write, or stops an in-progress transfer.
+The live readback is only a diagnostic, not proof of audible equivalence.
+
+For the first hardware trial, save all unsaved edits, select factory Init
+Normal (AWM2), light PART VOLUME, set monitoring low, connect exactly one
+MONTAGE M Port 1 input/output pair, and leave the keyboard untouched
+through the readback. Click Sync (experimental), confirm the warning, and
+only play after transfer completes. Compare with the working imported
+Ruben Salsa and download the readback .syx for verification. Select a
+different preset if the sound is wrong. No automatic Store or overwrite;
+all other legacy sounds retain the existing export-only route.
+
+The local Bridge must be restarted after updating Python modules. This
+experimental path has been tested with simulated MIDI and actual Forge
+conversion, not on hardware. Do not treat it as a completed compatibility
+feature.

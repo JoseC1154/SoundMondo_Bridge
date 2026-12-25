@@ -40,7 +40,7 @@
   capture.textContent = 'Start capture';
   download.textContent = 'Download capture .syx';
   const captureHelp = document.createElement('small');
-  captureHelp.textContent = 'Capture is local and receive-only. Use a factory Performance with no unsaved edits.';
+  captureHelp.textContent = 'Capture is local and read-only. Experimental Sync writes only after confirmation. Save any unsaved edits first.';
   panel.append(captureHelp, captureStatus, capture, readCurrent, download);
   let active = null, messages = [], bytes = 0;
   function montagePortOne(port) {
@@ -63,10 +63,10 @@
   replayButton.textContent = 'Audition captured sound';
   replayStatus.setAttribute('role','status');
   panel.append(replayLabel,replayButton,replayStatus);
-  let replayFrames = null, replaying = false, replayEpoch = 0;
+  let replayFrames = null, replaying = false, replayEpoch = 0, trialBusy = false;
   function paintReplay() {
-    replayFile.disabled = replaying || !!active;
-    replayButton.disabled = replaying || !!active || !replayFrames || !selectedPair();
+    replayFile.disabled = replaying || trialBusy || !!active;
+    replayButton.disabled = replaying || trialBusy || !!active || !replayFrames || !selectedPair();
     replayButton.textContent = replayTitle ? 'Audition ' + replayTitle : 'Audition captured sound';
   }
   const localExample = {bytes:29171,count:429,sha:verifiedFactoryHash,title:'CFX + FM EP'};
@@ -74,7 +74,7 @@
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
   let replayTitle = '';
   async function stageExample(meta, getBytes) {
-    if (replaying || active) return false;
+    if (replaying || trialBusy || active) return false;
     const seq = ++replayEpoch;
     replayFrames = null;
     replayTitle = '';
@@ -113,7 +113,7 @@
   window.bridgeCanStageM6 = (sound,owner)=>sound?.model==='MMONTAGEM' &&
     String(sound.id)===publicExample.id && String(owner)===publicExample.owner;
   window.bridgeStageM6 = async (sound,owner,getBytes) => {
-    if (!window.bridgeCanStageM6(sound,owner) || replaying || active) return;
+    if (!window.bridgeCanStageM6(sound,owner) || replaying || trialBusy || active) return;
     panel.open = true;
     replayFile.value = '';
     await stageExample(publicExample,getBytes);
@@ -126,7 +126,7 @@
     if (!window.bridgeCanStageM6(sound,owner)) return;
     panel.open=true;
     const pair=selectedPair();
-    if (!pair || active || replaying) {
+    if (!pair || active || replaying || trialBusy) {
       replayStatus.textContent=pair ? 'Finish or stop the current MIDI operation before syncing.' :
         'Connect MIDI and select MONTAGE M Port 1 for both input and output before syncing.';
       return;
@@ -135,7 +135,7 @@
     replayFile.value='';
     if (!await stageExample(publicExample,getBytes)) return;
     const current=selectedPair();
-    if (current?.source !== pair.source || current?.target !== pair.target || active || replaying) {
+    if (current?.source !== pair.source || current?.target !== pair.target || active || replaying || trialBusy) {
       replayStatus.textContent='The MIDI connection or activity changed. No sound sent.';
       return;
     }
@@ -143,16 +143,16 @@
   };
   replayButton.onclick = async () => {
     const pair = selectedPair(), frames = replayFrames, title = replayTitle;
-    if (!pair || !frames || active || replaying || !confirmTemporarySound(title)) return;
+    if (!pair || !frames || active || replaying || trialBusy || !confirmTemporarySound(title)) return;
     await sendVerifiedSound(pair,frames,title);
   };
-  async function sendVerifiedSound(pair,frames,title) {
+  async function sendVerifiedSound(pair,frames,title,interval=3,requireUnique=false) {
     replaying = true;
     paintCapture();
     let sent = 0;
     const epoch = replayEpoch;
     const samePair = () => {
-      const current=selectedPair();
+      const current=requireUnique ? uniquePair() : selectedPair();
       return epoch===replayEpoch && current?.source===pair.source && current?.target===pair.target;
     };
     try {
@@ -162,21 +162,135 @@
         pair.target.send(frame);
         sent++;
         if (sent % 24 === 1) replayStatus.textContent = 'Sending ' + sent + ' / ' + frames.length + ' packets…';
-        await new Promise(done=>setTimeout(done,3));
+        await new Promise(done=>setTimeout(done,interval));
       }
       replayStatus.textContent = 'Sent ' + sent + ' packets. Check the M6 for ' + title + ' and play a few keys. No Store command sent.';
+      return true;
     } catch (error) {
       replayStatus.textContent = error.message + ' Stopped after ' + sent + ' packets. Select a preset on the keyboard to clear the temporary edit buffer.';
+      return false;
     } finally {
       replaying = false;
       paintCapture();
     }
   }
 
+  function uniquePair() {
+    const pair=selectedPair();
+    if (!pair || [...access.inputs.values()].filter(montagePortOne).length!==1 ||
+        [...access.outputs.values()].filter(montagePortOne).length!==1) return null;
+    return pair;
+  }
+  const rubenTrial = {id:'131049',owner:'6460',title:'Ruben Salsa',
+    sha:'5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4',bytes:83983,count:1218};
+  window.bridgeCanTrialRuben = (sound,owner)=>sound?.model==='MODX' &&
+    String(sound.id)===rubenTrial.id && String(owner)===rubenTrial.owner;
+  window.bridgeTrialRuben = async (sound,owner,getBytes,getForge) => {
+    if (!window.bridgeCanTrialRuben(sound,owner)) return;
+    panel.open=true;
+    const pair=uniquePair();
+    if (!pair || active || replaying || trialBusy) {
+      replayStatus.textContent='Connect exactly one MONTAGE M Port 1 input/output pair and finish any other MIDI operation.';
+      return;
+    }
+    trialBusy=true;
+    let epoch=++replayEpoch;
+    replayFrames=null; replayTitle=''; replayFile.value='';
+    paintCapture();
+    const checkPair=()=>{
+      const current=uniquePair();
+      if (epoch!==replayEpoch || current?.source!==pair.source || current?.target!==pair.target)
+        throw Error('The MIDI connection or selection changed.');
+    };
+    try {
+      replayStatus.textContent='Preparing the pinned MODX source and verified Forge conversion…';
+      const original=await getBytes();
+      if (!(original instanceof ArrayBuffer) || original.byteLength!==23055) throw Error('Unexpected source size.');
+      const forge=await getForge(original.slice(0));
+      if (!(forge instanceof ArrayBuffer) || forge.byteLength!==72880) throw Error('Unexpected Forge record size.');
+      checkPair();
+      if (!confirm('Experimental Ruben Salsa audition. Save any edits first. Select factory Init Normal (AWM2), light PART VOLUME, and turn monitoring volume low. This replaces only the temporary edit buffer, never Stores or saves a sound. Keep the keyboard untouched until the test finishes; the temporary sound may be incomplete. Continue?')) {
+        replayStatus.textContent='Experimental audition cancelled. No sound sent.';
+        return;
+      }
+      checkPair();
+      replayStatus.textContent='Reading the current M6 state (no write)…';
+      const baseline=await readPerformance(pair);
+      if (!baseline) throw Error('Could not verify the clean M6 starting state.');
+      checkPair();
+      const baselineBytes=await baseline.arrayBuffer();
+      const lengths=new ArrayBuffer(12), header=new DataView(lengths);
+      [original,forge,baselineBytes].forEach((v,i)=>header.setUint32(i*4,v.byteLength));
+      replayStatus.textContent='Checking the exact starting state and source-derived conversion…';
+      const response=await fetch('/api/experimental-ruben-audition',{
+        method:'POST',cache:'no-store',headers:{'Content-Type':'application/octet-stream'},
+        body:new Blob([lengths,original,forge,baselineBytes])});
+      if(!response.ok) {
+        const error=await response.json().catch(()=>null);
+        throw Error(error?.error || 'The experimental conversion was rejected.');
+      }
+      const data=new Uint8Array(await response.arrayBuffer());
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
+        n=>n.toString(16).padStart(2,'0')).join('');
+      if (data.length!==rubenTrial.bytes || digest!==rubenTrial.sha) throw Error('Unexpected candidate fingerprint.');
+      const frames=[];
+      for(let start=0,end;start<data.length;start=end+1) {
+        end=data.indexOf(0xf7,start);
+        if(end<0 || data[start]!==0xf0) throw Error('Invalid candidate framing.');
+        frames.push(data.slice(start,end+1));
+      }
+      if(frames.length!==rubenTrial.count) throw Error('Unexpected candidate packet count.');
+      // Recheck the device before writing. A changed baseline cancels even after server validation.
+      checkPair();
+      replayStatus.textContent='Rechecking the clean M6 state before the temporary write…';
+      const finalBaseline=await readPerformance(pair);
+      if (!finalBaseline) throw Error('Could not recheck the clean M6 starting state.');
+      const finalBytes=new Uint8Array(await finalBaseline.arrayBuffer()), firstBytes=new Uint8Array(baselineBytes);
+      if (finalBytes.length!==firstBytes.length || finalBytes.some((v,i)=>v!==firstBytes[i]))
+        throw Error('The M6 starting state changed.');
+      checkPair();
+      if (!await sendVerifiedSound(pair,frames,rubenTrial.title,8,true)) return;
+      // Readback is a diagnostic, not an assertion of audible equivalence.
+      replayStatus.textContent='Temporary write finished. Reading back the Performance…';
+      try {
+        checkPair();
+        const result=await readPerformance(pair);
+        checkPair();
+        if (!result) throw Error('No complete readback received.');
+        const readback=new Uint8Array(await result.arrayBuffer());
+        const rows=new Map();
+        for(let start=0,end;start<readback.length;start=end+1) {
+          end=readback.indexOf(0xf7,start);
+          if(end<0 || readback[start]!==0xf0) throw Error('Invalid readback framing.');
+          const frame=readback.slice(start,end+1);
+          const key=Array.from(frame.subarray(8,12)).join(',');
+          if(rows.has(key)) throw Error('Duplicate readback block.');
+          rows.set(key,frame);
+        }
+        let matches=0;
+        for(const frame of frames) {
+          const returned=rows.get(Array.from(frame.subarray(8,12)).join(','));
+          if(returned?.length===frame.length && returned.every((v,i)=>v===frame[i])) matches++;
+        }
+        replayStatus.textContent='Experimental write sent. Readback: '+matches+' / '+frames.length+
+          ' exact blocks. Play a few keys at low volume and compare with the imported Ruben Salsa. '+
+          'Download capture .syx to report the result. No Store command sent.';
+      } catch (error) {
+        replayStatus.textContent='Experimental write sent, but readback could not be verified: '+error.message+
+          ' Select a preset if anything sounds wrong. No Store command sent.';
+      }
+    } catch (error) {
+      replayStatus.textContent=error.message+' No sound sent.';
+    } finally {
+      trialBusy=false;
+      paintCapture();
+    }
+  };
+
   function paintCapture(message) {
     paintReplay();
-    readCurrent.disabled = replaying || !!active || !selectedPair();
-    capture.disabled = replaying || (!active && !input.value);
+    readCurrent.disabled = replaying || trialBusy || !!active || !selectedPair();
+    capture.disabled = replaying || trialBusy || (!active && !input.value);
     capture.textContent = active ? 'Stop capture' : 'Start capture';
     download.disabled = !!active || !messages.length;
     captureStatus.textContent = message || (active ?
@@ -185,14 +299,15 @@
   }
   function stopCapture(reason, complete = false) {
     if (!active) return;
-    const wasRead = active.read === true;
+    const wasRead = active.read === true, settle = active.settle;
     active.port.removeEventListener('midimessage', receive);
     clearTimeout(active.timer);
     active = null;
     if (wasRead && !complete) { messages = []; bytes = 0; }
     paintCapture(wasRead ?
-      (complete ? 'Read complete: ' + messages.length + ' checked packets. Nothing written to the keyboard.' : reason) :
+      (complete ? 'Read complete: ' + messages.length + ' checked packets. This read did not write a sound.' : reason) :
       reason + ' ' + messages.length + ' bulk messages captured. Completeness not verified.');
+    if (settle) settle(complete ? new Blob(messages) : null);
   }
   function receive(e) {
     if (!active || e.currentTarget !== active.port) return;
@@ -229,7 +344,7 @@
     paintCapture();
   }
   capture.onclick = async () => {
-    if (replaying) return;
+    if (replaying || trialBusy) return;
     if (active) { stopCapture('Capture stopped.'); return; }
     const port = access?.inputs.get(input.value);
     if (!port || port.state !== 'connected') return;
@@ -244,32 +359,37 @@
       if (active?.port === port) stopCapture('Could not open the selected MIDI input.');
     }
   };
+  function readPerformance(pair) {
+    if (active || replaying || !pair) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const attempt = {port:pair.source,target:pair.target,read:true,framed:false,hasCommon:false,settle:resolve};
+      messages = []; bytes = 0;
+      active = attempt;
+      attempt.timer = setTimeout(()=>stopCapture('No complete reply on Port 1. Check MIDI Device Number 1; do not change Receive Bulk.'),10000);
+      pair.source.addEventListener('midimessage',receive);
+      paintCapture('Opening the selected Port 1 pair…');
+      (async () => {
+        try {
+          await pair.source.open();
+          if (active !== attempt) return;
+          await pair.target.open();
+          if (active !== attempt) return;
+          const now = selectedPair();
+          if (now?.source !== pair.source || now?.target !== pair.target) {
+            stopCapture('MIDI port changed. No request sent.'); return;
+          }
+          // Read-only current Performance request; never a Store or bulk write.
+          pair.target.send([0xf0,0x43,0x20,0x7f,0x1c,0x0d,0x04,0x04,0x00,0x00,0xf7]);
+          if (active === attempt) paintCapture();
+        } catch {
+          if (active === attempt) stopCapture('Could not request the current sound from the selected ports.');
+        }
+      })();
+    });
+  }
   readCurrent.onclick = async () => {
-    if (active || replaying) return;
-    const pair = selectedPair();
-    if (!pair) return;
-    const attempt = {port:pair.source,target:pair.target,read:true,framed:false,hasCommon:false};
-    messages = []; bytes = 0;
-    active = attempt;
-    attempt.timer = setTimeout(()=>stopCapture('No complete reply on Port 1. Check MIDI Device Number 1; do not change Receive Bulk.'),10000);
-    pair.source.addEventListener('midimessage',receive);
-    paintCapture('Opening the selected Port 1 pair…');
-    try {
-      await pair.source.open();
-      if (active !== attempt) return;
-      await pair.target.open();
-      if (active !== attempt) return;
-      const now = selectedPair();
-      if (now?.source !== pair.source || now?.target !== pair.target) {
-        stopCapture('MIDI port changed. No request sent.'); return;
-      }
-      // One MONTAGE M bulk request for the current Performance edit buffer.
-      // No parameter change, bulk write, program change, or Store message.
-      pair.target.send([0xf0,0x43,0x20,0x7f,0x1c,0x0d,0x04,0x04,0x00,0x00,0xf7]);
-      if (active === attempt) paintCapture();
-    } catch {
-      if (active === attempt) stopCapture('Could not request the current sound from the selected ports.');
-    }
+    if (active || replaying || trialBusy) return;
+    await readPerformance(selectedPair());
   };
   download.onclick = () => {
     if (!active && messages.length) exportFile(new Blob(messages), 'MONTAGE-M-capture', '.syx');
@@ -288,6 +408,7 @@
       select.disabled = !list.length;
       select.onchange = () => {
         const chosen = list.find(port=>port.id===select.value);
+        ++replayEpoch;
         preferred[kind] = chosen ? portKey(chosen) : null;
         remember();
         renderPorts();
@@ -298,8 +419,8 @@
     } else if (!active && !messages.length) {
       paintCapture();
     } else {
-      capture.disabled = replaying || (!active && !input.value);
-      readCurrent.disabled = replaying || !!active || !selectedPair();
+      capture.disabled = replaying || trialBusy || (!active && !input.value);
+      readCurrent.disabled = replaying || trialBusy || !!active || !selectedPair();
       paintReplay();
     }
     if (access) remember();

@@ -5,6 +5,7 @@ from legacy_forge_readback import (
     _controller, _extended_state_candidates, _from_element, _oscillator, arpeggio_policy,
     original_arp_fields, _source_arp_candidates, _source_arp_report,
     _source_common_motion_candidates, _source_common_motion_report,
+    _source_common_core_candidates, _source_common_core_report,
     common_part_fields, element_candidates, part_candidates, state_candidates,
 )
 
@@ -317,3 +318,51 @@ class ForgeReadbackTest(unittest.TestCase):
         del src[bytes.fromhex("306700")]
         with self.assertRaisesRegex(ValueError, "Missing or malformed"):
             _source_common_motion_candidates(src)
+
+    def source_common_core_fixture(self):
+        # Synthetic documented fields; neither hardware capture nor dump.
+        rows = {
+            0x40: bytearray(94),
+            0x45: bytearray((64, 12, 7, 0, 64, 20, 7, 0, 64, 28, 7, 0,
+                            64, 44, 7, 0, 64, 52, 7, 1, 0)),
+            0x47: bytearray((2, 0, 0, 1, 3, 0, 0, 1, 15, 0, 100, 0, 0)),
+            0x48: bytearray((0, 1, 64, 65, 64, 64)),
+            0x4b: bytearray((77, *([10, 120] * 8), 0, 0, *([0] * 9))),
+            0x4e: bytearray((3, 100, 64, 1, 2, 1, 3, 127, 64, 16, 7, 0,
+                            1, 20, 64, 1, 0, 0, 48, 64, 1, 64, 0, 1, 0, 0, 0, 0)),
+            0x4f: bytearray((3, 100, 64, 0, 0, 0, 0, 127, *([0] * 15))),
+        }
+        rows[0x40][0x5b:0x5e] = bytes((1, 0, 3))
+        return {bytes((48, k, 0)): v for k, v in rows.items()}, bytes(self.fixture())
+
+    def test_source_common_core_rows_have_documented_values_and_lengths(self):
+        source, forge = self.source_common_core_fixture()
+        packets, fields = _source_common_core_candidates(source, forge)
+        self.assertEqual({a[2]: len(p)-14 for a,p in packets.items()},
+                         {6:14, 10:34, 12:12, 13:90, 14:42, 15:14})
+        payload = lambda i: packets[bytes((6, 0, i, 0))][12:-2]
+        self.assertEqual(payload(6), bytes((0,2,0,3,1,0,1,15,0,100,0,64,0,64)))
+        self.assertEqual(payload(10)[-2:], bytes((0,1)))
+        self.assertEqual(payload(12), bytes((0,1,1,0,0,65,1,0,1,0,0,0)))
+        self.assertEqual(payload(13)[:10], bytes((4,105,0,0,0,80,4,0,7,71)))
+        self.assertEqual(payload(13)[0x34:0x36], bytes((0,1)))
+        self.assertEqual(payload(14)[24:26], bytes((1,20)))
+        self.assertEqual(payload(15)[-4:], bytes((0,127,0,0)))
+        self.assertTrue(all(sum(p[7:-1]) % 128 == 0 for p in packets.values()))
+        self.assertEqual(set(fields), {bytes.fromhex("06000200"), bytes.fromhex("06000300")})
+        self.assertEqual(_source_common_core_report(source, forge, packets, {})["encoded_rows"], 6)
+
+    def test_source_common_core_rejects_unsupported_and_malformed(self):
+        for address, offset, value in ((0x47, 1, 1), (0x47, 4, 8), (0x45, 19, 2),
+                                        (0x48, 2, 63), (0x4b, 18, 2), (0x4b, 17, 18),
+                                        (0x4e, 22, 9), (0x4f, 22, 66), (0x40, 0x5d, 10)):
+            with self.subTest(address=address, offset=offset):
+                source, forge = self.source_common_core_fixture()
+                source[bytes((48,address,0))][offset] = value
+                with self.assertRaises(ValueError):
+                    _source_common_core_candidates(source, forge)
+                self.assertEqual(_source_common_core_report(source, forge, {}, {})["status"], "not_covered")
+        source, forge = self.source_common_core_fixture()
+        del source[bytes.fromhex("304500")]
+        with self.assertRaises(ValueError):
+            _source_common_core_candidates(source, forge)

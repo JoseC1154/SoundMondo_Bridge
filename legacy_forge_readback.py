@@ -545,6 +545,115 @@ def _source_common_motion_report(legacy, expected, modern, isolated):
             "remaining_address_groups": dict(sorted(Counter(map(_packet_family, remaining)).items()))}
 
 
+def _source_common_core_candidates(legacy, forge):
+    """Source-preserving isolated Common rows; no buffer assembly or MIDI.
+
+    MODX MIDI Data List pp. 199–204 and MONTAGE M pp. 230–235.
+    Unsupported enum conversions fail closed. Published initialization is
+    used only for fields absent from the legacy model.
+    """
+    def record(mid, length):
+        return _source_motion_record(legacy, mid, length)
+
+    def bounded(values, ranges):
+        if len(values) != len(ranges) or any(not low <= v <= high
+                for v, (low, high) in zip(values, ranges)):
+            raise ValueError("Unsupported legacy Common core value.")
+        return _source_motion_words(values)
+
+    def u14(row, i):
+        return row[i] * 128 + row[i + 1]
+
+    def knob(v):
+        # Pinned Forge v1.74 legacyKnobValueToModern.
+        return v * 8 + (max(0, v - 64) >> 3)
+
+    out = {}
+    arp = record(0x47, 13)
+    if any(arp[i] for i in (1, 2, 5, 6, 11, 12)):
+        raise ValueError("Nonzero reserved legacy Common Arp field.")
+    _switch(arp[3])
+    out[6] = bounded((arp[0], arp[4], 128, u14(arp, 7), u14(arp, 9), 64, 64),
+                     ((0, 7), (0, 7), (28, 228), (28, 228), (28, 228), (58, 70), (44, 84)))
+
+    eq = record(0x45, 21)
+    # Forge explicitly maps sixteen EQ words but omits High Shape; retain
+    # the documented source value at 0x13 rather than the container trailer.
+    out[10] = bounded(tuple(eq[i] for i in (0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 13, 14, 16, 17, 18, 19)),
+        ((52, 76), (4, 40), (1, 120), (0, 1), *((52, 76), (14, 54), (1, 120)) * 3,
+         (52, 76), (28, 58), (1, 120), (0, 1)))
+
+    ms = record(0x48, 6)
+    _switch(ms[0])
+    # The M has a wider offset range. Neutral has an exact semantic
+    # equivalent; do not extrapolate scaling of non-neutral offsets.
+    if any(ms[i] != 64 for i in (2, 4, 5)):
+        raise ValueError("Non-neutral legacy Common motion offset not mapped.")
+    out[12] = bounded((ms[1], 128, ms[3], 128, 128, 0),
+                      ((0, 7), (1, 255), (14, 114), (1, 255), (1, 255), (0, 4)))
+
+    sk = record(0x4B, 28)
+    if sk[17] > 17 or sk[18] or any(sk[19:]):
+        raise ValueError("Unsupported legacy Super Knob LED/sync-part state.")
+    values = [knob(sk[0]), 0]
+    for k in range(8):
+        values.extend((knob(sk[1 + 2*k]), 512, knob(sk[2 + 2*k])))
+    # Legacy LED list starts at Type 1 and ends at Off. M starts at Off.
+    # Waypoint coordinates and midpoint switch are M-only initialized fields.
+    values.extend((0 if sk[17] == 17 else sk[17] + 1,
+                   0, 0, 0, 0, 31, 31, 15, 7, 23, 7, 23, 15, 15, 23, 7, 23, 7, 15))
+    out[13] = bounded(values, ((0, 1023), (0, 1022), *((0, 1023),) * 24,
+                               (0, 44), (0, 127), (0, 6), *((0, 31),) * 16))
+
+    ad = record(0x4E, 28)
+    digital = record(0x4F, 23)
+    # Main L/R and Off have identical semantics; USB/assign routing counts
+    # differ across models, so do not pass through arbitrary output enums.
+    if ad[0x16] not in (0, 125) or digital[0x16] not in (0, 125) or ad[6] > 3:
+        raise ValueError("Unsupported legacy A/D or digital output routing.")
+    _switch(ad[0x17])
+    out[14] = bounded((*ad[:6], ad[0x16], *ad[7:12], u14(ad, 12),
+                       *ad[14:17], u14(ad, 17), *ad[19:22], ad[27]),
+                      ((0, 3), (0, 127), (1, 127), (0, 127), (0, 127), (1, 2),
+                       (0, 125), (0, 127), (16, 112), (0, 19), (0, 15),
+                       (0, 5), (48, 244), (40, 88), (1, 120),
+                       (0, 5), (48, 244), (40, 88), (1, 120), (40, 88), (0, 127)))
+    out[15] = bounded((*digital[:5], digital[7], digital[0x16]),
+                      ((0, 3), (0, 127), (1, 127), (0, 127), (0, 127), (0, 127), (0, 125)))
+
+    # Shared explicit source-backed CC and mix cells remain field checks;
+    # do not fabricate the rest of the 86-byte 02/03 blocks or rotary FX.
+    core = record(0x40, 94)
+    fields = {bytes.fromhex("06000300"): {
+        **{2*i: _word(forge, 152 + 2*i, 96 if i in (2, 3) else 95)
+           for i in (*range(6), *range(7, 16))},
+        **{32 + 2*i: _word(forge, 184 + 2*i, 1023) for i in range(8)},
+        80: bounded((core[29],), ((0, 1),)),
+    }, bytes.fromhex("06000200"): {
+        32: _source_motion_words((core[0x39],)),
+        38: bounded((u14(core, 0x5b),), ((8, 248),)),
+        40: bounded((core[0x5d],), ((0, 9),)),
+        **{dst: _word(forge, src, limit) for src, dst, limit in _GLOBAL_WORD},
+    }}
+    return ({bytes((6, 0, idx, 0)): _bulk_packet(bytes((6, 0, idx, 0)), row)
+             for idx, row in out.items()}, fields)
+
+
+def _source_common_core_report(legacy, forge, expected, modern):
+    try:
+        packets, fields = _source_common_core_candidates(legacy, forge)
+    except ValueError as exc:
+        return {"status": "not_covered", "reason": str(exc)}
+    return {"status": "offline_only", "encoded_rows": len(packets),
+            "exact_library_rows": [a.hex() for a, p in packets.items() if expected.get(a) == p],
+            "different_library_rows": [a.hex() for a, p in packets.items() if expected.get(a) != p],
+            "partial_fields": {a.hex(): {"checked": len(vals),
+                "matched": sum(modern.get(a, b"")[i:i+len(v)] == v for i, v in vals.items())}
+                for a, vals in fields.items()},
+            "still_unverified": ["full Common 02/03", "rotary 09 initialization",
+                                 "inactive insertions", "version/framing/opaque flag writes"]}
+
+
 def _stats_family(address):
     head, family, section, _ = address
     if head == 6:
@@ -648,6 +757,8 @@ def compare(blob, capture, original=None):
         "native_envelope_audit": audit_awm2_envelope(modern, blob[6695], packets) if blob[6695] <= 8 else None,
         "original_source_effect_packets": source_effects,
         "arpeggio_three_way": policy,
+        "source_common_core_candidate": _source_common_core_report(legacy, blob, expected, modern)
+        if legacy is not None else None,
         "source_common_motion_candidate": _source_common_motion_report(legacy, expected, modern, packets)
         if legacy is not None else None,
         "source_arp_candidate": _source_arp_report(legacy, blob, packets, expected) if legacy is not None else None,
