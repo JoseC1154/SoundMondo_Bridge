@@ -16,7 +16,13 @@ from legacy_sync_probe import parse_dump
 
 ORIGINAL_SHA = "d31e2e1b2d590649119cf4d50aefb62676508412f16f0c151bc18b37f6b24141"
 FORGE_SHA = "efe59779868ab242f29d1281d65526c1046daf1db9a81e90711a610804eadefa"
-BASELINE_SHA = "903ae208ec630394aa420ccd0934300362ca07767c0fc72b3fed80f6b95b2a30"
+# Both independently validated init captures have all 24 required controller
+# fields identical. The second differs only at Common mix 06 00 02 00 +05
+# (0 -> 16), a field overwritten by the candidate's complete mix row.
+BASELINE_SHAS = frozenset((
+    "903ae208ec630394aa420ccd0934300362ca07767c0fc72b3fed80f6b95b2a30",
+    "a64ac469feb5d7da2974b469e4c131da53947d190167133c104c59871f21f8e4",
+))
 CANDIDATE_SHA = "5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4"
 SLOTS = 8
 ACTIVE = (0, 1, 2, 7)
@@ -149,8 +155,8 @@ def guarded_candidate(original, forge, baseline):
     The exact independently captured initialized state is a prerequisite only;
     never incorporate its bytes into the generated Performance.
     """
-    if sha256(baseline).hexdigest() != BASELINE_SHA:
-        raise ValueError("Select Init Normal (AWM2), light PART VOLUME, and retry. The current sound does not match the verified starting state.")
+    if sha256(baseline).hexdigest() not in BASELINE_SHAS:
+        raise ValueError("Select Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and retry. The current sound does not match the verified starting state.")
     d = parse_dump(baseline,13)
     if (list((a,len(v)) for a,v in d.items()) != awm2_schema(1)
             or d[VERSION] != VERSION_120

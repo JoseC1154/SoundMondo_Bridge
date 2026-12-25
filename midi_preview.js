@@ -209,7 +209,7 @@
       const forge=await getForge(original.slice(0));
       if (!(forge instanceof ArrayBuffer) || forge.byteLength!==72880) throw Error('Unexpected Forge record size.');
       checkPair();
-      if (!confirm('Experimental Ruben Salsa audition. Save any edits first. Select factory Init Normal (AWM2), light PART VOLUME, and turn monitoring volume low. This replaces only the temporary edit buffer, never Stores or saves a sound. Keep the keyboard untouched until the test finishes; the temporary sound may be incomplete. Continue?')) {
+      if (!confirm('Experimental Ruben Salsa audition. Save any edits first. Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low. This replaces only the temporary edit buffer, never Stores or saves a sound. Keep the keyboard untouched until the test finishes; the temporary sound may be incomplete. Continue?')) {
         replayStatus.textContent='Experimental audition cancelled. No sound sent.';
         return;
       }

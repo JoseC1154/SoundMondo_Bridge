@@ -264,16 +264,16 @@ unknown. The Python module itself never transmits MIDI. There is a local-only,
 one-sound **Sync (experimental)** button for public MODX Performance
 131049 (owner 6460). It does not enable general legacy Sync. After an
 explicit temporary-buffer confirmation, it reads the current Performance
-and verifies the exact independently validated clean baseline, the original
+and verifies one of two exact independently validated clean baselines, the original
 SysEx, the pinned Forge record, and the generated candidate fingerprint.
-It rechecks the starting state before sending 1,218 Performance-only
+A second accepted baseline differs only at one Common mix byte that is explicitly replaced; all 24 mapped controller fields must still match. It rechecks the starting state before sending 1,218 Performance-only
 packets at 8 ms intervals, then requests a readback and reports the exact
 block match count. No Store command is sent. Any connection change or
 baseline mismatch cancels before write, or stops an in-progress transfer.
 The live readback is only a diagnostic, not proof of audible equivalence.
 
 For the first hardware trial, save all unsaved edits, select factory Init
-Normal (AWM2), light PART VOLUME, set monitoring low, connect exactly one
+Normal (AWM2), light PART VOLUME, set Super Knob to 512, set monitoring low, connect exactly one
 MONTAGE M Port 1 input/output pair, and leave the keyboard untouched
 through the readback. Click Sync (experimental), confirm the warning, and
 only play after transfer completes. Compare with the working imported
