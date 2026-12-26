@@ -281,7 +281,44 @@ Ruben Salsa and download the readback .syx for verification. Select a
 different preset if the sound is wrong. No automatic Store or overwrite;
 all other legacy sounds retain the existing export-only route.
 
-The local Bridge must be restarted after updating Python modules. This
-experimental path has been tested with simulated MIDI and actual Forge
-conversion, not on hardware. Do not treat it as a completed compatibility
-feature.
+After updating, stop the old Python Bridge server with Control+C, restart it,
+then hard-refresh Chrome. The manual Ruben Salsa path was tested successfully
+on Jose’s M6; this is not general MODX compatibility.
+
+#### Optional automatic preparation (experimental, hardware test pending)
+
+To avoid manually selecting Init and entering Super Knob 512 each time,
+load one of the independently verified Init capture files into **Optional
+automatic Init setup** once. The Bridge recognizes only the exact two
+approved capture fingerprints. It stores the bytes locally in your
+browser, never in the repository, and **Forget verified Init** clears
+them. This is optional; the existing manual path still works.
+
+When the current Performance is not already one of the verified clean
+states, the Bridge confirms temporary replacement, validates the pinned
+Ruben Salsa conversion before writing anything, and re-reads to catch
+intervening changes. Only then does it send the remembered factory
+capture, read it back, and proceed with Ruben Salsa if the actual
+readback is exactly one of the verified clean states. If initialization
+fails or the connection changes, the trial stops; no Store is sent.
+A valid current clean state skips the initialization write entirely.
+This path has passed simulated MIDI checks, including cancellation,
+manual testing, automatic preparation, and failed initialization.
+Automatic preparation from a different real Performance still needs
+hardware verification. The initial manual Ruben Salsa trial succeeded:
+Jose confirmed actual playback, 1,214/1,218 transmitted blocks matched
+exactly on readback, and the four differences were restricted to disabled
+Parts. All 24 mapped Common controller settings matched.
+
+### CJ Worship Pad effect audit (offline only)
+Yamaha [MODX Data List](https://data.yamaha.com/files/download/other_assets/2/1192592/modx_en_dl_d0.pdf#page=144)
+and [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=157)
+document matching Rev-X Hall, G Chorus, Tempo Cross Delay, and Cross Delay
+type IDs and parameter ordinals. The separate audit verifies all six
+new effect rows and 144 parameters against the Forge intermediate, without
+changing the live allowlist. CJ Pad uses non-default undocumented legacy
+30 4B 00 trailing bytes and different Common controller values. Neither
+the MODX nor MODX+ parameter table specifies those trailing byte meanings;
+they cannot be inferred from a successful default-state sound. No CJ Pad
+MIDI button is enabled. Test the auto-Init path on proven Ruben Salsa
+separately before a second hardware candidate.

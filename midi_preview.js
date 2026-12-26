@@ -66,6 +66,7 @@
   let replayFrames = null, replaying = false, replayEpoch = 0, trialBusy = false;
   function paintReplay() {
     replayFile.disabled = replaying || trialBusy || !!active;
+    cleanFile.disabled = cleanClear.disabled = replaying || trialBusy || !!active;
     replayButton.disabled = replaying || trialBusy || !!active || !replayFrames || !selectedPair();
     replayButton.textContent = replayTitle ? 'Audition ' + replayTitle : 'Audition captured sound';
   }
@@ -183,6 +184,71 @@
   }
   const rubenTrial = {id:'131049',owner:'6460',title:'Ruben Salsa',
     sha:'5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4',bytes:83983,count:1218};
+  // A verified factory-state capture can be remembered locally. Only the
+  // exact audited captures are allowed; no keyboard data is uploaded or saved.
+  const cleanHashes=new Set([
+    '903ae208ec630394aa420ccd0934300362ca07767c0fc72b3fed80f6b95b2a30',
+    'a64ac469feb5d7da2974b469e4c131da53947d190167133c104c59871f21f8e4'
+  ]);
+  const cleanKey='smbridge.verifiedInit.v1';
+  const cleanLabel=document.createElement('label'), cleanFile=document.createElement('input');
+  const cleanNote=document.createElement('p'), cleanClear=document.createElement('button');
+  cleanLabel.textContent='Optional automatic Init setup (verified capture .syx) ';
+  cleanFile.type='file'; cleanFile.accept='.syx'; cleanLabel.append(cleanFile);
+  cleanClear.type='button'; cleanClear.textContent='Forget verified Init';
+  cleanNote.setAttribute('role','status'); panel.append(cleanLabel,cleanClear,cleanNote);
+  let cleanCapture=null;
+  async function sha256Hex(bytes) {
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
+      n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  function splitFrames(data,count) {
+    const frames=[];
+    for(let start=0,end;start<data.length;start=end+1) {
+      end=data.indexOf(0xf7,start);
+      if(end<0 || data[start]!==0xf0) throw Error('Invalid MIDI framing.');
+      frames.push(data.slice(start,end+1));
+    }
+    if(frames.length!==count) throw Error('Unexpected packet count.');
+    return frames;
+  }
+  async function verifiedClean(bytes) {
+    const data=new Uint8Array(bytes);
+    if(data.length!==17522 || !cleanHashes.has(await sha256Hex(data))) return null;
+    return splitFrames(data,263);
+  }
+  cleanFile.onchange=async()=>{
+    if (trialBusy || replaying || active) return;
+    const file=cleanFile.files[0]; if(!file)return;
+    try {
+      const bytes=await file.arrayBuffer();
+      if (!await verifiedClean(bytes)) throw Error('This is not an independently verified Init capture.');
+      if(trialBusy || replaying || active) throw Error('Finish your current MIDI operation before changing the baseline.');
+      cleanCapture=bytes;
+      try {localStorage.setItem(cleanKey,btoa(String.fromCharCode(...new Uint8Array(bytes))));}
+      catch {cleanNote.textContent='Verified Init available for this session only.';return;}
+      cleanNote.textContent='Verified Init remembered locally. Experimental Sync can prepare it automatically.';
+    } catch(error) {cleanNote.textContent=error.message;}
+    finally{cleanFile.value='';paintReplay();}
+  };
+  cleanClear.onclick=()=>{
+    if(trialBusy || replaying || active)return;
+    cleanCapture=null;try{localStorage.removeItem(cleanKey);}catch{}
+    cleanNote.textContent='Automatic Init disabled. Manual preparation remains available.';
+    paintReplay();
+  };
+  const restoreClean=async()=>{
+    try {
+      const saved=localStorage.getItem(cleanKey);
+      if(!saved)return;
+      const bytes=Uint8Array.from(atob(saved),c=>c.charCodeAt(0)).buffer;
+      if(await verifiedClean(bytes) && !trialBusy && !cleanCapture) {
+        cleanCapture=bytes;cleanNote.textContent='Verified Init remembered locally.';
+        paintReplay();
+      }
+    } catch{/* Manual path remains available. */}
+  };
+  restoreClean();
   window.bridgeCanTrialRuben = (sound,owner)=>sound?.model==='MODX' &&
     String(sound.id)===rubenTrial.id && String(owner)===rubenTrial.owner;
   window.bridgeTrialRuben = async (sound,owner,getBytes,getForge) => {
@@ -202,6 +268,7 @@
       if (epoch!==replayEpoch || current?.source!==pair.source || current?.target!==pair.target)
         throw Error('The MIDI connection or selection changed.');
     };
+    let preparedInit=false;
     try {
       replayStatus.textContent='Preparing the pinned MODX source and verified Forge conversion…';
       const original=await getBytes();
@@ -209,46 +276,57 @@
       const forge=await getForge(original.slice(0));
       if (!(forge instanceof ArrayBuffer) || forge.byteLength!==72880) throw Error('Unexpected Forge record size.');
       checkPair();
-      if (!confirm('Experimental Ruben Salsa audition. Save any edits first. Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low. This replaces only the temporary edit buffer, never Stores or saves a sound. Keep the keyboard untouched until the test finishes; the temporary sound may be incomplete. Continue?')) {
+      const autoBytes=cleanCapture?.slice(0), autoFrames=autoBytes && await verifiedClean(autoBytes);
+      const manual='Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low.';
+      const automatic='The Bridge will prepare the verified factory Init in the temporary edit buffer if necessary. Turn monitoring volume low.';
+      if (!confirm('Experimental Ruben Salsa audition. Save any edits first. '+(autoFrames?automatic:manual)+
+        ' This replaces the current temporary sound and discards unsaved edits, but never Stores or overwrites saved sounds. Keep the keyboard untouched until the test finishes. Continue?')) {
         replayStatus.textContent='Experimental audition cancelled. No sound sent.';
         return;
       }
       checkPair();
       replayStatus.textContent='Reading the current M6 state (no write)…';
       const baseline=await readPerformance(pair);
-      if (!baseline) throw Error('Could not verify the clean M6 starting state.');
+      if (!baseline) throw Error('Could not read the M6 starting state.');
       checkPair();
-      const baselineBytes=await baseline.arrayBuffer();
+      let baselineBytes=await baseline.arrayBuffer();
+      const currentClean=await verifiedClean(baselineBytes);
+      if(!currentClean && !autoFrames) throw Error('Select Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, or remember a verified Init capture.');
+      // Validate the source-derived candidate before making ANY temporary write.
+      const validationBytes=currentClean ? baselineBytes : autoBytes;
       const lengths=new ArrayBuffer(12), header=new DataView(lengths);
-      [original,forge,baselineBytes].forEach((v,i)=>header.setUint32(i*4,v.byteLength));
+      [original,forge,validationBytes].forEach((v,i)=>header.setUint32(i*4,v.byteLength));
       replayStatus.textContent='Checking the exact starting state and source-derived conversion…';
       const response=await fetch('/api/experimental-ruben-audition',{
         method:'POST',cache:'no-store',headers:{'Content-Type':'application/octet-stream'},
-        body:new Blob([lengths,original,forge,baselineBytes])});
+        body:new Blob([lengths,original,forge,validationBytes])});
       if(!response.ok) {
         const error=await response.json().catch(()=>null);
         throw Error(error?.error || 'The experimental conversion was rejected.');
       }
       const data=new Uint8Array(await response.arrayBuffer());
-      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
-        n=>n.toString(16).padStart(2,'0')).join('');
-      if (data.length!==rubenTrial.bytes || digest!==rubenTrial.sha) throw Error('Unexpected candidate fingerprint.');
-      const frames=[];
-      for(let start=0,end;start<data.length;start=end+1) {
-        end=data.indexOf(0xf7,start);
-        if(end<0 || data[start]!==0xf0) throw Error('Invalid candidate framing.');
-        frames.push(data.slice(start,end+1));
-      }
-      if(frames.length!==rubenTrial.count) throw Error('Unexpected candidate packet count.');
-      // Recheck the device before writing. A changed baseline cancels even after server validation.
+      if (data.length!==rubenTrial.bytes || await sha256Hex(data)!==rubenTrial.sha) throw Error('Unexpected candidate fingerprint.');
+      const frames=splitFrames(data,rubenTrial.count);
+      // Re-read the current sound before any write. Don't overwrite an edited or changed sound.
       checkPair();
-      replayStatus.textContent='Rechecking the clean M6 state before the temporary write…';
+      replayStatus.textContent='Rechecking the M6 state before the temporary write…';
       const finalBaseline=await readPerformance(pair);
-      if (!finalBaseline) throw Error('Could not recheck the clean M6 starting state.');
+      if (!finalBaseline) throw Error('Could not recheck the M6 starting state.');
       const finalBytes=new Uint8Array(await finalBaseline.arrayBuffer()), firstBytes=new Uint8Array(baselineBytes);
       if (finalBytes.length!==firstBytes.length || finalBytes.some((v,i)=>v!==firstBytes[i]))
         throw Error('The M6 starting state changed.');
       checkPair();
+      if(!currentClean) {
+        replayStatus.textContent='Preparing verified Init in the temporary edit buffer…';
+        preparedInit=true;
+        if(!await sendVerifiedSound(pair,autoFrames,'verified Init',8,true)) return;
+        checkPair();
+        const prepared=await readPerformance(pair);
+        checkPair();
+        if(!prepared || !await verifiedClean(await prepared.arrayBuffer()))
+          throw Error('Automatic Init did not recall the independently verified clean state.');
+        checkPair();
+      }
       if (!await sendVerifiedSound(pair,frames,rubenTrial.title,8,true)) return;
       // Readback is a diagnostic, not an assertion of audible equivalence.
       replayStatus.textContent='Temporary write finished. Reading back the Performance…';
@@ -280,7 +358,7 @@
           ' Select a preset if anything sounds wrong. No Store command sent.';
       }
     } catch (error) {
-      replayStatus.textContent=error.message+' No sound sent.';
+      replayStatus.textContent=error.message+(preparedInit?' Temporary Init may have been written; Ruben Salsa was not sent. No Store command sent.':' No sound sent.');
     } finally {
       trialBusy=false;
       paintCapture();
