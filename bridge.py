@@ -9,6 +9,7 @@ import re
 from struct import unpack
 from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
+from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -144,13 +145,17 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
-            if self.path not in {"/api/experimental-ruben-audition","/api/experimental-cj-audition"}:
+            trials={
+                "/api/experimental-ruben-audition":((23055,72880,17522),guarded_candidate),
+                "/api/experimental-cj-audition":((23021,39788,17522),guarded_cj_candidate),
+                "/api/experimental-tutorial-audition":((8682,14969,17522),guarded_tutorial_candidate),
+            }
+            if self.path not in trials:
                 self.send_error(404)
                 return
             if self.headers.get("Content-Type") != "application/octet-stream":
                 raise ValueError("Expected local binary audition request")
-            cj = self.path == "/api/experimental-cj-audition"
-            sizes = (23021,39788,17522) if cj else (23055,72880,17522)
+            sizes, converter = trials[self.path]
             n = int(self.headers.get("Content-Length", "0"))
             if n != 12 + sum(sizes):
                 raise ValueError("Unexpected audition input length")
@@ -161,7 +166,6 @@ class Handler(BaseHTTPRequestHandler):
             if lengths != sizes:
                 raise ValueError("Unexpected audition record sizes")
             a, b, c = lengths
-            converter = guarded_cj_candidate if cj else guarded_candidate
             result = converter(body[12:12+a],body[12+a:12+a+b],body[12+a+b:12+a+b+c])
             self.reply(200,result,"application/octet-stream")
         except ValueError as exc:

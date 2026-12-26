@@ -363,3 +363,40 @@ at low monitoring volume and send the completed readback capture. Six
 simulated flow cases passed for both pinned sounds. Only these two legacy
 performances have the experimental Sync button; everything else remains
 export-only.
+
+### Offline compatibility classifier (development only)
+
+`legacy_awm2_compatibility.py SOURCE.syx FORGE-DPFM.bin` checks the exact
+observed legacy AWM2 source inventory, engine/slot layout, independently
+verified preset-waveform pairs and effect bodies, source-vs-Forge Part,
+Arp, motion, oscillator group, pitch, amplitude, filtered field and controller
+state, and the full native Performance envelope. It returns a diagnostic
+JSON result but does **not** expose MIDI bytes or enable a Sync button.
+The two hardware-proven pinned candidates regenerate identically.
+A new-source candidate remains offline until independently tested on hardware.
+CJ's undocumented Super Knob import exception belongs exclusively to its
+already verified source/Forge fingerprints; unknown state fails closed.
+
+The classifier currently rejects unverified waveform ID pairs/effect parameter
+combinations and unsupported mixed engines. Four previously supplied mixed
+engine examples are rejected; this is not blanket MODX compatibility.
+The opt-in regression suite uses separately supplied local fixtures:
+`SMBRIDGE_FIXTURE_ROOT=/path/to/fixtures python3 -m unittest test_legacy_awm2_compatibility`.
+The fixture recordings themselves are not included in Git.
+
+### Third guarded one-Part hardware trial (not yet verified)
+
+String Creator~1 (public SoundMondo tutorial ID 93680, owner 32) is a MODX
+AWM2-only sound with three active Elements, no external waveforms and Arp
+off. The reusable classifier builds its complete 261-packet temporary
+candidate; the guarded endpoint only accepts the exact audited source,
+Forge record and previously verified factory Init. It independently
+checks the two additional factory waveform ID pairs against both Yamaha
+waveform lists, new shared effect parameter combinations against the
+published range tables and Forge records, and 13 Part plus one Common
+controller destination, source, curve, polarity and ratio assignments.
+VCM Compressor 376's obsolete OUT/GR meter-view cell is zero on MONTAGE M;
+all audio-bearing parameters are preserved. No hardware success is claimed
+until a live round-trip and audible controller check. Other unknown sources
+remain offline. No Store, external port, custom waveform, or arbitrary
+source is enabled.

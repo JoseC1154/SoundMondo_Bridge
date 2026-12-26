@@ -189,9 +189,13 @@
     sha:'4fa3aebea55cab9a4514c9e37c86a1b61813598506520344fb4eace9d7a7479a',bytes:46215,count:675,
     sourceSize:23021,forgeSize:39788,endpoint:'/api/experimental-cj-audition',
     warning:' Uses the verified library-import Super Knob link and LED behavior; undocumented original MODX settings may differ.'};
+  const tutorialTrial={id:'93680',owner:'32',title:'String Creator~1',
+    sha:'df2ac79e26d6807040be6a1048ef361306e9fa60644e59440ed7e7caaeb5b3b4',bytes:17418,count:261,
+    sourceSize:8682,forgeSize:14969,endpoint:'/api/experimental-tutorial-audition',
+    warning:' First independent single-Part AWM2 tutorial test; hardware recall is not verified yet.'};
   function getTrial(sound,owner) {
     if(sound?.model!=='MODX')return null;
-    return [rubenTrial,cjTrial].find(t=>String(sound.id)===t.id && String(owner)===t.owner)||null;
+    return [rubenTrial,cjTrial,tutorialTrial].find(t=>String(sound.id)===t.id && String(owner)===t.owner)||null;
   }
   // A verified factory-state capture can be remembered locally. Only the
   // exact audited captures are allowed; no keyboard data is uploaded or saved.
@@ -360,7 +364,7 @@
           if(returned?.length===frame.length && returned.every((v,i)=>v===frame[i])) matches++;
         }
         replayStatus.textContent='Experimental write sent. Readback: '+matches+' / '+frames.length+
-          ' exact blocks. Play a few keys at low volume and compare with the imported '+trial.title+'. '+
+          ' exact blocks. Play a few keys at low volume and check '+trial.title+' and its controls. '+
           'Download capture .syx to report the result. No Store command sent.';
       } catch (error) {
         replayStatus.textContent='Experimental write sent, but readback could not be verified: '+error.message+
