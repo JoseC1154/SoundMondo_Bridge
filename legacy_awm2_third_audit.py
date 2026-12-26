@@ -2,11 +2,26 @@
 
 MODX Data List and MONTAGE M Data List waveform lists, effect tables and
 controller destination lists (MODX pp. 178–180, M pp. 198–202).
-The two extra wave IDs and FX ranges have NOT yet been tested on hardware.
+The original tutorial wave IDs and FX ranges were recalled on hardware.
+Additional S6 and Sine waveform IDs are independently matched by name.
+The added ranges and assignments are offline checks, not hardware proof.
 """
-DOCUMENTED_WAVEFORMS={2117:2311,2092:2175}  # P5 SawDown 0 dg; Med Detuned Pad R
+DOCUMENTED_WAVEFORMS={
+    2117:2311,2092:2175,  # P5 SawDown 0 dg; Med Detuned Pad R
+    # MODX/MONTAGE M waveform lists: S6 Stretch pp, mp, mf, ff, Sw
+    # St Pan, followed by S6 Stretch KeyOff St. Exact matching names.
+    48:74,57:83,66:92,75:101,84:110,90:116,
+    2139:2333,  # Sine, identical name, SynLd/Analg in both data lists
+}
 
 _RANGES={
+    0:{},  # NO EFFECT / THRU; all parameters unused.
+    # Reverb block SPX STAGE and variation block Delay L/R.
+    # Both manuals give identical raw values and parameter meanings.
+    0x0130:{1:(0,69),2:(0,10),3:(0,127),4:(0,52),5:(34,60),
+            11:(0,127),12:(0,4),13:(1,127),14:(1,10),15:(1,127)},
+    0x0240:{1:(1,16383),2:(1,16383),3:(1,16383),4:(1,16383),
+            5:(1,127),6:(1,10),13:(4,40),14:(52,76),15:(28,58),16:(52,76)},
     0x0100:{1:(0,69),2:(0,10),3:(0,127),4:(0,52),5:(34,60),
             6:(0,31),7:(1,10),8:(1,14),9:(0,63)},
     0x0800:{1:(0,200),2:(0,200),3:(0,4),4:(0,200),5:(0,200),6:(0,1),11:(0,127)},
@@ -39,10 +54,10 @@ def audit_effect(row,forge,offset):
     return row[:2]+b"\0"+row[2:51]
 
 
-# Corresponding names in the two manuals: Part Reverb Send, Mono/Poly,
+# Corresponding names in the two manuals: Part Reverb Send, Portamento Time, Mono/Poly,
 # Element Level, Pan, Fine Tune, AEG Attack, AEG Release, Cutoff, Resonance
 # and Element LFO pitch depth. Source ids and target ids are not generic offsets.
-_PART_DEST={49:50,52:53,59:60,60:61,63:64,67:68,74:75,77:78,84:85,85:86}
+_PART_DEST={49:50,51:52,52:53,59:60,60:61,63:64,67:68,74:75,77:78,84:85,85:86}
 _COMMON_DEST={124:226}  # Part 1 Assignable Knob 1
 
 def audit_assignments(legacy,modern,active):
@@ -59,7 +74,7 @@ def audit_assignments(legacy,modern,active):
                 if found[0]!=0:
                     raise ValueError("Unexpected enabled controller")
                 continue
-            if dest not in dest_map or src[0] not in (1,2,8) or src[3]!=0 or src[4]>17 or src[7]>1:
+            if dest not in dest_map or src[0] not in ((8,) if common else (1,2,6,8,9)) or src[3]!=0 or src[4]>17 or src[7]>1:
                 raise ValueError("Controller assignment has unverified semantics")
             # Forge v1.74 verified ratio range scaling, floor(v*255/127);
             # both instrument manuals use the same source/curve/polarity enumerations.

@@ -83,7 +83,7 @@ function renderSounds(sounds,uid,n){
       label.append(title,model);button.textContent=sound.supported?'Export .Y2L':'Unsupported keyboard';button.disabled=!sound.supported;
       button.onclick=()=>convert(sound,button);li.append(label,button);
       if (sound.supported && window.addBridgeActions) window.addBridgeActions(li,sound,uid,n);
-      if (!sound.supported || !window.addBridgeActions || (!window.bridgeCanStageM6?.(sound,uid) && !window.bridgeCanTrialRuben?.(sound,uid))){
+      if (!sound.supported || !window.addBridgeActions || (!window.bridgeCanStageM6?.(sound,uid) && !window.bridgeCanTrialRuben?.(sound,uid) && !window.bridgeCanCheckAwm2?.(sound))){
         const sync=document.createElement('button'), hint=document.createElement('small');
         sync.type='button';sync.disabled=true;sync.textContent='Sync';
         hint.textContent=sound.model==='MMONTAGEM'

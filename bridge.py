@@ -10,6 +10,7 @@ from struct import unpack
 from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
+from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -149,6 +150,8 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/experimental-ruben-audition":((23055,72880,17522),guarded_candidate),
                 "/api/experimental-cj-audition":((23021,39788,17522),guarded_cj_candidate),
                 "/api/experimental-tutorial-audition":((8682,14969,17522),guarded_tutorial_candidate),
+                "/api/experimental-awm2-audition":(AWM2_SIZES,guarded_awm2_candidate),
+                "/api/experimental-awm2-check":((*AWM2_SIZES[:2],0),None),
             }
             if self.path not in trials:
                 self.send_error(404)
@@ -166,8 +169,12 @@ class Handler(BaseHTTPRequestHandler):
             if lengths != sizes:
                 raise ValueError("Unexpected audition record sizes")
             a, b, c = lengths
-            result = converter(body[12:12+a],body[12+a:12+a+b],body[12+a+b:12+a+b+c])
-            self.reply(200,result,"application/octet-stream")
+            if converter is None:
+                result = awm2_preflight(body[12:12+a],body[12+a:12+a+b])
+                self.reply(200,json.dumps(result).encode(),"application/json")
+            else:
+                result = converter(body[12:12+a],body[12+a:12+a+b],body[12+a+b:12+a+b+c])
+                self.reply(200,result,"application/octet-stream")
         except ValueError as exc:
             self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
         except Exception:

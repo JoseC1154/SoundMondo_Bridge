@@ -104,16 +104,17 @@
         finally { sync.disabled = false; }
       });
       row.append(sync);
-    } else if (window.bridgeCanTrialRuben?.(sound,uid)) {
-      const trial = action('Sync (experimental)',async () => {
+    } else if (window.bridgeCanTrialRuben?.(sound,uid) || window.bridgeCanCheckAwm2?.(sound)) {
+      const pinned=window.bridgeCanTrialRuben?.(sound,uid);
+      const trial = action(pinned?'Sync (experimental)':'Check & Sync (experimental)',async () => {
         trial.disabled = true;
         try {
           await window.bridgeTrialRuben(sound,uid,()=>fetchSound(entry),
             async original => (await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',
-              {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)],bytes:original},[original])).bytes);
+              {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name,bytes:original},[original])).bytes);
         } finally { trial.disabled = false; }
       });
-      trial.title = 'Single guarded legacy trial; not general MODX Sync.';
+      trial.title = pinned?'Previously verified guarded legacy trial.':'Check single-Part AWM2 compatibility before any MIDI write. Unsupported sounds are not sent.';
       row.append(trial);
     }
   };

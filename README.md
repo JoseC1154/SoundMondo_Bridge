@@ -400,3 +400,38 @@ all audio-bearing parameters are preserved. No hardware success is claimed
 until a live round-trip and audible controller check. Other unknown sources
 remain offline. No Store, external port, custom waveform, or arbitrary
 source is enabled.
+
+
+### General MODX single-Part AWM2 experimental Sync preview
+
+The three hardware-verified legacy trials (Ruben Salsa, CJ WorShip Pad and
+String Creator~1) retain their exact source and candidate fingerprints.
+Other MODX rows now offer **Check & Sync (experimental)**. This is the
+first reusable compatibility gate, not a claim that every legacy sound
+is compatible.
+
+The local server checks the complete recent MODX single-Part AWM2 packet
+inventory (Part 1, eight Element slots), the exact Forge v1.74 record
+shape, documented preset waveform/effect mappings, oscillator and
+controller assignment semantics, and native MONTAGE M packet envelope.
+The preview rejects external waveforms, mixed engines, unknown mappings,
+active Arps or Arp presets, Scene recall and active Motion Sequence lanes.
+The MODX+ and original MONTAGE formats are not enabled by this preview.
+
+Preflight returns only a candidate SHA-256, byte size and packet count.
+An unsupported sound is rejected before confirmation or any MIDI write.
+The normal confirmation and verified clean Init checks still apply; the
+server rebuilds the same candidate after checking the clean baseline,
+and the browser verifies its fingerprint and wire envelope before any
+write. The automatic Init path is unchanged. Readback is diagnostic;
+there is no Store command. Save current edits before confirming and keep
+monitoring volume low. A successful offline check does not establish
+audible or complete real-keyboard compatibility.
+
+An independent one-Part, one-Element generic Sine preset (Poly Sine,
+SoundMondo 88583) passed the new gate and simulated browser/server/MIDI
+workflow. Its six global/insert effect rows plus master effects were
+checked against the documented effect parameter ranges or previously
+verified bodies, and all four assignments were compared independently.
+Actual hardware recall is pending. Test fixtures stay outside the
+repository; `SMBRIDGE_FIXTURE_ROOT` enables their regression checks.
