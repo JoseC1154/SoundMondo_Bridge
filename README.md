@@ -511,3 +511,26 @@ Warm EP 74 and Soft Strings 40, waveform IDs, Scenes and controllers.
 The simulated MIDI test verifies all 537 packets and rejects a stale
 review fingerprint before reading or writing the keyboard. Other
 eligible layouts are not pinned by sound ID.
+
+### Native FM-X reference audition (preview)
+
+A reviewed, user-supplied MONTAGE M capture can contain native FM-X
+operator and insert/system-effect settings that the MODX AWM2 converter
+cannot reproduce. The first reviewed native draft, JC FM Romance,
+preserves the user's three FM-X keyboard Parts and effects, brings in
+their supporting pad, and mutes the unrelated instruments. The source
+capture stays unchanged; all other Parts remain present but muted to
+avoid guessing at undocumented engine/Scene links.
+
+Import the separately supplied native SYX into Library Builder and
+choose **Check native capture**, then **Audition JC FM Romance** in the
+MIDI preview. Only the exact reviewed file fingerprint is accepted.
+The client independently validates the checksummed, complete native
+edit-buffer packet framing and address families and sends only after
+explicit confirmation. Save current edits and monitor at low volume;
+this is not Store. Select **Read current sound** after the write and
+download the capture to compare recall. The native preview has 1,163
+packets; exact hardware recall is pending. This is not a generic native
+editor or a legacy FM-X converter. No raw user capture or preset data is
+bundled in this repository; the browser simulation uses a separate
+authorized fixture root.

@@ -52,6 +52,12 @@
         mix.title='Open a separate draft mixer for this eligible local AWM2 sound.';
         li.append(check,mix);
       }
+      if(window.bridgeCanStageLocalM6?.(entry.bytes)){
+        const audition=action('Check native capture',()=>window.bridgeStageLocalM6(entry.bytes));
+        audition.disabled=busy||designerBusy;
+        audition.title='Verify an exact reviewed native MONTAGE M capture, then audition in the MIDI panel.';
+        li.append(audition);
+      }
       collection.append(li);
     });
     $('clear-library').disabled = $('export-library').disabled = busy || !entries.length;

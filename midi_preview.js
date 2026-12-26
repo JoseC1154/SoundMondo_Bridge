@@ -71,14 +71,18 @@
     replayButton.textContent = replayTitle ? 'Audition ' + replayTitle : 'Audition captured sound';
   }
   const localExample = {bytes:29171,count:429,sha:verifiedFactoryHash,title:'CFX + FM EP'};
+  // Exact reviewed user-owned native Performance draft. No sound bytes are bundled.
+  const nativeRomance = {bytes:79975,count:1163,sha:'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b',title:'JC FM Romance',nativeDraft:true};
+  const localExamples=[localExample,nativeRomance];
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
-  let replayTitle = '';
+  let replayTitle = '', replayNativeDraft = false;
   async function stageExample(meta, getBytes) {
     if (replaying || trialBusy || active) return false;
     const seq = ++replayEpoch;
     replayFrames = null;
     replayTitle = '';
+    replayNativeDraft = false;
     paintReplay();
     replayStatus.textContent = 'Checking the exact native MONTAGE M file…';
     try {
@@ -95,8 +99,25 @@
         frames.push(data.slice(start,end+1));
       }
       if (frames.length!==meta.count) throw Error('Unexpected packet count.');
+      if(meta.nativeDraft){
+        const addresses=new Set();
+        for(const f of frames){
+          if(f.length<14||f[1]!==0x43||f[2]!==0||f[3]!==0x7f||f[4]!==0x1c||f[7]!==13||
+             f[5]*128+f[6]!==f.length-9||f.slice(1,-1).some(v=>v>127)||
+             f.slice(7,-1).reduce((a,v)=>a+v,0)%128!==0||f[11]!==0)
+            throw Error('Unexpected native bulk packet.');
+          const key=Array.from(f.slice(8,12)).join(',');
+          if(addresses.has(key)||![0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51].includes(f[8]))
+            throw Error('Unexpected native edit-buffer address.');
+          addresses.add(key);
+        }
+        if(Array.from(frames[0].slice(8,12)).join(',')!=='4,4,0,0'||
+            Array.from(frames[frames.length-1].slice(8,12)).join(',')!=='5,4,0,0')
+          throw Error('Unexpected native edit-buffer boundaries.');
+      }
       replayFrames = frames;
       replayTitle = meta.title;
+      replayNativeDraft = !!meta.nativeDraft;
       replayStatus.textContent = 'Verified ' + replayTitle + '. Choose a different preset with no unsaved edits before auditioning.';
       paintReplay();
       return true;
@@ -109,7 +130,16 @@
   replayFile.onchange = async () => {
     const file = replayFile.files[0];
     if (!file) return;
-    await stageExample(localExample,()=>file.arrayBuffer());
+    const meta=localExamples.find(m=>m.bytes===file.size)||localExample;
+    await stageExample(meta,()=>file.arrayBuffer());
+  };
+  window.bridgeCanStageLocalM6=bytes=>bytes instanceof ArrayBuffer&&localExamples.some(m=>m.bytes===bytes.byteLength);
+  window.bridgeStageLocalM6=async bytes=>{
+    if(!window.bridgeCanStageLocalM6(bytes)||replaying||trialBusy||active)return;
+    panel.open=true;replayFile.value='';
+    const meta=localExamples.find(m=>m.bytes===bytes.byteLength);
+    await stageExample(meta,()=>Promise.resolve(bytes.slice(0)));
+    replayButton.scrollIntoView({block:'nearest'});
   };
   window.bridgeCanStageM6 = (sound,owner)=>sound?.model==='MMONTAGEM' &&
     String(sound.id)===publicExample.id && String(owner)===publicExample.owner;
@@ -121,7 +151,7 @@
     replayButton.scrollIntoView({block:'nearest'});
   };
   function confirmTemporarySound(title) {
-    return confirm('Send ' + title + ' to MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound.');
+    return confirm('Send ' + title + ' to MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound. Keep monitoring volume low.');
   }
   window.bridgeSyncM6 = async (sound,owner,getBytes) => {
     if (!window.bridgeCanStageM6(sound,owner)) return;
@@ -145,7 +175,7 @@
   replayButton.onclick = async () => {
     const pair = selectedPair(), frames = replayFrames, title = replayTitle;
     if (!pair || !frames || active || replaying || trialBusy || !confirmTemporarySound(title)) return;
-    await sendVerifiedSound(pair,frames,title);
+    await sendVerifiedSound(pair,frames,title,replayNativeDraft?8:3);
   };
   async function sendVerifiedSound(pair,frames,title,interval=3,requireUnique=false) {
     replaying = true;
