@@ -297,7 +297,7 @@
   restoreClean();
   window.bridgeCanTrialRuben = (sound,owner)=>!!getTrial(sound,owner);
   window.bridgeCanCheckAwm2 = sound=>sound?.model==='MODX';
-  window.bridgeTrialRuben = async (sound,owner,getBytes,getForge) => {
+  window.bridgeTrialRuben = async (sound,owner,getBytes,getForge,reviewedSha=null) => {
     const pinned=getTrial(sound,owner);
     const trial=pinned || (window.bridgeCanCheckAwm2(sound) && {
       generic:true,title:String(sound.name||'MODX sound'),endpoint:'/api/experimental-awm2-audition',
@@ -325,6 +325,7 @@
       if (!(original instanceof ArrayBuffer))throw Error('Invalid source data.');
       if(trial.generic){
         const parts=1+(original.byteLength-8682)/4791;
+        if(Number.isInteger(parts)&&parts>4&&parts<=8)throw Error('This file size matches a '+parts+'-Part MODX AWM2 dump; general Sync is limited to Parts 1–4. Try Export .Y2L instead.');
         if(!Number.isInteger(parts)||parts<1||parts>4)throw Error('General Sync currently supports recent MODX sounds with contiguous AWM2 Parts 1–4 only.');
         Object.assign(trial,{parts,sourceSize:original.byteLength,forgeSize:14969+8273*(parts-1),bytes:17418+9599*(parts-1),count:261+138*(parts-1)});
       }else if(original.byteLength!==trial.sourceSize)throw Error('Unexpected source size.');
@@ -341,7 +342,9 @@
         if(!preflight.ok)throw Error(result?.error||'Compatibility check rejected this sound.');
         if(result?.parts!==trial.parts||result?.bytes!==trial.bytes||result?.packets!==trial.count||!(/^[0-9a-f]{64}$/.test(result?.candidate_sha256||'')))
           throw Error('Unexpected compatibility response.');
-        expectedSha=result.candidate_sha256;checkPair();
+        expectedSha=result.candidate_sha256;
+        if(reviewedSha!==null && expectedSha!==reviewedSha)throw Error("The reviewed Sound Designer draft changed. Verify the mix again.");
+        checkPair();
       }
       const autoBytes=cleanCapture?.slice(0), autoFrames=autoBytes && await verifiedClean(autoBytes);
       const manual='Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low.';

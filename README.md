@@ -481,3 +481,33 @@ blocks. Hardware audition is still pending. Unknown Arp, Scene, Motion,
 Zone, reserved fields, controller destinations and effects continue to
 reject rather than guessing. The original and converted test data stay
 outside the repository.
+
+
+### Sound Designer: layer-volume mixer (preview)
+
+1. Import an eligible local MODX AWM2 .syx file into Library Builder.
+2. Click **Sound Designer** on its row. The Bridge checks the original
+   with the same general compatibility gate and displays its actual
+   Part names and current 0–127 volumes.
+3. Adjust one or more independent layer sliders, then **Verify mix**.
+   The server creates a separate checksummed draft, converts both the
+   original and draft through the pinned Forge pathway, and verifies
+   that the only changed native Performance parameters are exactly the
+   requested Part volumes. The original file is never changed.
+4. **Download draft .syx** saves a separate file. **Check & Sync draft**
+   uses the reviewed candidate fingerprint and existing MIDI confirmation
+   and temporary edit-buffer safety checks. Moving sliders never writes
+   MIDI. Reset restores the original values; any change invalidates the
+   previous verification. The server does not save files or open MIDI.
+5. Keep monitoring volume low and save any current edits before you
+   confirm audition. There is no Store command.
+
+First scope: already-compatible MODX pure AWM2 Performances, contiguous
+Parts 1–4, imported as local files. This is a draft mixer, not yet a
+native MONTAGE M editor, an FM-X/AN-X mixer, or a real-time controller.
+In the original three-layer Warm EP Str Pad test, changing Part 3 only
+from 45 to 15 preserved **every other converted payload byte**, including
+Warm EP 74 and Soft Strings 40, waveform IDs, Scenes and controllers.
+The simulated MIDI test verifies all 537 packets and rejects a stale
+review fingerprint before reading or writing the keyboard. Other
+eligible layouts are not pinned by sound ID.

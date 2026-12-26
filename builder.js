@@ -4,6 +4,7 @@
   const entries = [], collection = $('collection'), notice = $('library-status');
   const mergeFrame = $('merge-frame'), limit = 32, maxBytes = 5_000_000;
   let busy = false, nextId = 0, prepared = null;
+  let designer = null, designerBusy = false;
   function action(label, run) {
     const button = document.createElement('button');
     button.type = 'button';
@@ -37,7 +38,7 @@
       // gate; selection alone never starts a MIDI operation.
       if(entry.bytes instanceof ArrayBuffer && [8682,13473,18264,23055].includes(entry.bytes.byteLength)) {
         const check=action('Check & Sync (experimental)',async()=>{
-          if(busy || !window.bridgeTrialRuben)return;
+          if(busy || designerBusy || !window.bridgeTrialRuben)return;
           check.disabled=true;
           try {
             const name=entry.name.replace(/\.syx$/i,'');
@@ -45,8 +46,11 @@
               async original=>(await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',{name,bytes:original},[original])).bytes);
           } finally {check.disabled=false;}
         });
-        check.disabled=busy;check.title='Check a local MODX AWM2 file before temporary audition.';
-        li.append(check);
+        check.disabled=busy||designerBusy;check.title='Check a local MODX AWM2 file before temporary audition.';
+        const mix=action('Sound Designer',()=>openDesigner(entry));
+        mix.disabled=busy || designerBusy;
+        mix.title='Open a separate draft mixer for this eligible local AWM2 sound.';
+        li.append(check,mix);
       }
       collection.append(li);
     });
@@ -80,6 +84,106 @@
       try { target.contentWindow.postMessage({type,id,...payload}, '*', transfer); }
       catch (err) { cleanup(); reject(err); }
     });
+  }
+  // Draft-only mixer; all data remains local and the original is never edited.
+  async function designerRequest(mode,records) {
+    const header=new ArrayBuffer(16), view=new DataView(header);
+    records.forEach((record,i)=>view.setUint32(4*i,record.byteLength));
+    const res=await fetch('/api/designer-'+mode,{method:'POST',cache:'no-store',
+      headers:{'Content-Type':'application/octet-stream'},body:new Blob([header,...records])});
+    if(!res.ok){const e=await res.json().catch(()=>null);throw Error(e?.error||'Sound Designer request failed.');}
+    return mode==='draft'?res.arrayBuffer():res.json();
+  }
+  const empty=()=>new ArrayBuffer(0);
+  async function digestHex(bytes) {
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+  }
+  async function designerForge(bytes,name) {
+    const copy=bytes.slice(0);
+    return (await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',{name,bytes:copy},[copy])).bytes;
+  }
+  async function openDesigner(entry) {
+    if(busy || designerBusy)return;
+    designerBusy=true;designer=null;render();
+    $('designer-panel').hidden=false;$('designer-content').replaceChildren();
+    const note=$('designer-status');note.textContent='Checking the original sound and its Part settings…';
+    try{
+      const original=entry.bytes.slice(0), name=entry.name.replace(/\.syx$/i,'');
+      const forge=await designerForge(original,name);
+      const meta=await designerRequest('inspect',[original,forge,empty(),empty()]);
+      if(meta.source_sha256!==await digestHex(original) || !Array.isArray(meta.parts) ||
+          !meta.parts.length || meta.parts.length>4 ||
+          meta.parts.some((p,i)=>p.part!==i+1||typeof p.name!=='string'||!Number.isInteger(p.volume)||p.volume<0||p.volume>127))
+        throw Error('Unexpected original sound inspection result.');
+      designer={original,forge,meta,levels:meta.parts.map(p=>p.volume),review:null};
+      note.textContent='Ready. Change a layer’s volume, then verify the mix.';
+    }catch(e){note.textContent=e.message+' Original unchanged. No MIDI sent.';}
+    finally{designerBusy=false;render();paintDesigner();$('designer-panel').scrollIntoView({block:'nearest'});}
+  }
+  function paintDesigner() {
+    const content=$('designer-content'),note=$('designer-status');
+    content.replaceChildren();
+    if(!designer){const close=action('Close Sound Designer',()=>{$('designer-panel').hidden=true;});content.append(close);return;}
+    const d=designer, title=document.createElement('strong');title.textContent=d.meta.title;
+    const grid=document.createElement('div');grid.className='designer-grid';
+    const controls=[];
+    const buttons=document.createElement('div');buttons.className='library-actions';
+    const verify=action('Verify mix',async()=>verifyMix(d));
+    const reset=action('Reset original levels',()=>{d.levels=d.meta.parts.map(p=>p.volume);d.review=null;note.textContent='Original levels restored. No MIDI sent.';paintDesigner();});
+    const download=action('Download draft .syx',()=>{if(d.review&&!designerBusy)exportFile(d.review.bytes,d.meta.title+' - Mix','.syx');});
+    const sync=action('Check & Sync draft',async()=>auditionMix(d));
+    const close=action('Close Sound Designer',()=>{if(!designerBusy){designer=null;$('designer-panel').hidden=true;content.replaceChildren();}});
+    function update() {
+      const changed=d.levels.some((v,i)=>v!==d.meta.parts[i].volume);
+      verify.disabled=designerBusy||!changed;reset.disabled=designerBusy||!changed;
+      download.disabled=sync.disabled=designerBusy||!d.review;
+      close.disabled=designerBusy;
+      for(const inp of controls)inp.disabled=designerBusy;
+    }
+    d.meta.parts.forEach((part,i)=>{
+      const strip=document.createElement('div');strip.className='designer-strip';
+      const label=document.createElement('label'),output=document.createElement('output'),slider=document.createElement('input'),original=document.createElement('small');
+      label.textContent='Part '+part.part+' · '+part.name;
+      label.htmlFor='designer-volume-'+part.part;slider.id=label.htmlFor;slider.type='range';
+      slider.min='0';slider.max='127';slider.step='1';slider.value=String(d.levels[i]);
+      output.textContent=String(d.levels[i]);output.setAttribute('for',slider.id);
+      original.textContent='Original: '+part.volume;
+      slider.oninput=()=>{if(designerBusy)return;d.levels[i]=Number(slider.value);output.textContent=slider.value;d.review=null;note.textContent='Draft changed. Verify the mix before sending or downloading.';update();};
+      controls.push(slider);strip.append(label,output,slider,original);grid.append(strip);
+    });
+    buttons.append(verify,reset,download,sync,close);content.append(title,grid,buttons);update();
+  }
+  async function verifyMix(d) {
+    if(designerBusy||designer!==d)return;
+    const note=$('designer-status');designerBusy=true;d.review=null;paintDesigner();render();
+    try{
+      const levels=Uint8Array.from(d.levels);
+      note.textContent='Building and independently checking the draft…';
+      const bytes=await designerRequest('draft',[d.original,d.forge,empty(),levels]);
+      const draftForge=await designerForge(bytes,d.meta.title);
+      const verified=await designerRequest('verify',[d.original,d.forge,draftForge,levels]);
+      if(verified.source_sha256!==d.meta.source_sha256||verified.draft_sha256!==await digestHex(bytes)||
+          !/^[0-9a-f]{64}$/.test(verified.candidate_sha256||'')||
+          !Array.isArray(verified.changes)||!verified.changes.length)
+        throw Error('Unexpected draft verification result.');
+      const expected=d.meta.parts.filter((p,i)=>p.volume!==levels[i]).map(p=>({part:p.part,from:p.volume,to:levels[p.part-1]}));
+      if(JSON.stringify(expected)!==JSON.stringify(verified.changes))throw Error('Reviewed volume changes differ.');
+      d.review={bytes,sha:verified.candidate_sha256};
+      note.textContent='Verified: '+verified.changes.map(c=>'Part '+c.part+' '+c.from+' → '+c.to).join(' · ')+'. All other converted parameters unchanged. No MIDI sent.';
+    }catch(e){note.textContent=e.message+' No MIDI sent.';}
+    finally{designerBusy=false;paintDesigner();render();}
+  }
+  async function auditionMix(d) {
+    if(designerBusy||designer!==d||!d.review||!window.bridgeTrialRuben)return;
+    const note=$('designer-status');designerBusy=true;paintDesigner();render();
+    try{
+      const review=d.review;
+      note.textContent='Use the MIDI panel to review and confirm temporary audition.';
+      await window.bridgeTrialRuben({name:d.meta.title+' (mix draft)',model:'MODX'},null,
+        ()=>Promise.resolve(review.bytes.slice(0)),original=>designerForge(original,d.meta.title),review.sha);
+      note.textContent='See the MIDI panel for the result. Your original file is unchanged.';
+    }catch(e){note.textContent=e.message;}
+    finally{designerBusy=false;paintDesigner();render();}
   }
   async function fetchSound(entry) {
     const query = new URLSearchParams({user:entry.uid,sound:entry.sid,page:entry.page});

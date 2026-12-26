@@ -10,7 +10,9 @@ const cases={
  synthetic3:{id:991003,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic3',packets:537,sha:'739d3a0058ad24755301df56ca9bcef398c1ec61b636fb8105721e0e34622d94'},
  synthetic4:{id:991004,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic4',packets:675,sha:'8a05226c2ab9f759a2a364432e593fb636795a159730fc2c527dc7d5285b4aed'},
  designed2:{title:'Layered Sine Pad',dir:'dec26-multi/designed2',packets:399,sha:'748c4684efe3b80b27a5d9a36106666636458730de8346caf36ced85572b8051',local:true},
- designed3:{title:'Warm EP Str Pad',dir:'dec26-wavecatalog/designed3',packets:537,sha:'f0418d00a7260099b5c84a4c6419b4ade10afcf975a3648e3cfee255bd712ddf',local:true}
+ designed3:{title:'Warm EP Str Pad',dir:'dec26-wavecatalog/designed3',packets:537,sha:'f0418d00a7260099b5c84a4c6419b4ade10afcf975a3648e3cfee255bd712ddf',local:true},
+ designer:{title:'Warm EP Str Pad',dir:'dec26-wavecatalog/designed3',packets:537,sha:'217896963830c401774653f394617eddb280cda278fa4a393ea7fb91ccbda73a',local:true,designer:true},
+ fivepart:{id:149747,title:'Five-Part test',dir:'dec26-user-149747',packets:0}
 };
 const current=cases[scenario];if(!current)throw Error('Unknown simulation scenario.');
 const original=fs.readFileSync(fixture(current.dir+'/original.syx'));
@@ -34,9 +36,12 @@ class Element{
  setAttribute(){}
  scrollIntoView(){}
  focus(){}
+ click(){}
 }
 function tree(el){return [el,...el.children.flatMap(tree)]}
 async function test(mode){
+ const downloads=[];
+ class CaptureURL extends URL{static createObjectURL(blob){downloads.push(blob);return "blob:simulation";}static revokeObjectURL(){}}
  const elements=new Map();
  const get=id=>{if(!elements.has(id))elements.set(id,new Element(id));return elements.get(id)};
  const listeners=new Map();
@@ -65,10 +70,13 @@ async function test(mode){
   if(path.startsWith('/api/sounds'))return new Response(JSON.stringify({sounds:[{id:current.id||991010,name:current.title,model:'MODX',supported:true},{id:123,name:'Other',model:'MODX',supported:true}],more:false}),{headers:{'Content-Type':'application/json'}});
   if(path.startsWith('/api/sysex'))return new Response(mode==='blocked'?blocked:original);
   const response=await fetch(process.env.BRIDGE_URL+path,{...options,headers:{...options.headers,Origin:process.env.BRIDGE_URL}});
+  if(mode==='stale'&&path==='/api/experimental-awm2-check'&&response.ok){
+    const result=await response.json();result.candidate_sha256='a'.repeat(64);return new Response(JSON.stringify(result));
+  }
   if(mode==='tampered'&&path==='/api/experimental-awm2-audition'&&response.ok){const bytes=new Uint8Array(await response.arrayBuffer());bytes[7]^=1;return new Response(bytes);}
   return response;
  };
- const ctx=vm.createContext({document:{getElementById:get,createElement:t=>new Element(t)},location:{hostname:'127.0.0.1',protocol:'http:'},navigator:{requestMIDIAccess:async()=>access},localStorage:{getItem:()=>null,setItem(){},removeItem(){}},atob,btoa,console,addEventListener:add,removeEventListener:remove,Option:class{constructor(text,value){Object.assign(this,{text,value})}},crypto:webcrypto,ArrayBuffer,Uint8Array,Blob,DataView,Response,URL,URLSearchParams,fetch:actualFetch,confirm:()=>mode!=='cancel',setTimeout:(f,ms)=>setTimeout(f,ms===8?0:ms),clearTimeout});
+ const ctx=vm.createContext({document:{getElementById:get,createElement:t=>new Element(t)},location:{hostname:'127.0.0.1',protocol:'http:'},navigator:{requestMIDIAccess:async()=>access},localStorage:{getItem:()=>null,setItem(){},removeItem(){}},atob,btoa,console,addEventListener:add,removeEventListener:remove,Option:class{constructor(text,value){Object.assign(this,{text,value})}},crypto:webcrypto,ArrayBuffer,Uint8Array,Blob,DataView,Response,URL:CaptureURL,URLSearchParams,fetch:actualFetch,confirm:()=>mode!=='cancel',setTimeout:(f,ms)=>setTimeout(f,ms===8||ms===15000?0:ms),clearTimeout});
  ctx.window=ctx;
  vm.runInContext(inline,ctx);vm.runInContext(fs.readFileSync('builder.js','utf8'),ctx);vm.runInContext(fs.readFileSync('midi_preview.js','utf8'),ctx);
  if(mode.startsWith('auto')) {
@@ -87,15 +95,39 @@ async function test(mode){
    await vm.runInContext("list('21398',1)",ctx);
    buttons=tree(get('sounds')).filter(e=>e.tag==='button');
  }
- const trial=buttons.find(b=>b.textContent==='Check & Sync (experimental)');assert(trial);
- await trial.onclick();
+ let trial;
+ if(current.designer){
+   await buttons.find(b=>b.textContent==='Sound Designer').onclick();
+   const content=get('designer-content'), note=get('designer-status');
+   const button=name=>tree(content).find(e=>e.tag==='button'&&e.textContent===name);
+   const sliders=()=>tree(content).filter(e=>e.tag==='input'&&e.type==='range');
+   assert.equal(writes.length,0);assert.equal(reads,0);
+   if(mode==='blocked'){assert.match(note.textContent,/Unmapped legacy oscillator reserved field/);console.log('designer blocked passed: reads 0 writes 0');return;}
+   assert.deepEqual(sliders().map(e=>e.value),['74','40','45']);
+   assert(button('Check & Sync draft').disabled);
+   sliders()[2].value='15';sliders()[2].oninput();assert(button('Check & Sync draft').disabled);
+   await button('Verify mix').onclick();
+   assert.match(note.textContent,/Verified: Part 3 45 → 15/);
+   assert.equal(writes.length,0);assert.equal(reads,0);
+   assert(!button('Download draft .syx').disabled);assert(!button('Check & Sync draft').disabled);
+   if(mode==='reset'){
+     await button('Download draft .syx').onclick();
+     assert.equal(downloads.length,1);
+     assert.equal(require('crypto').createHash('sha256').update(Buffer.from(await downloads[0].arrayBuffer())).digest('hex'),'cf6149b8f57d3f4ad464043c7de827dd02d2e3b8e6a0dc16fe6ab0debf09a7fe');
+     sliders()[2].value='20';sliders()[2].oninput();assert(button('Check & Sync draft').disabled);
+     await button('Reset original levels').onclick();assert.deepEqual(sliders().map(e=>e.value),['74','40','45']);
+     assert(button('Check & Sync draft').disabled);assert.equal(writes.length,0);console.log('designer download and reset passed: reads 0 writes 0');return;
+   }
+   trial=button('Check & Sync draft');
+ } else trial=buttons.find(b=>b.textContent==='Check & Sync (experimental)');
+ assert(trial);await trial.onclick();
  const statuses=tree(get('midi-panel')).map(e=>e.textContent);
- const expected={tampered:'Unexpected candidate fingerprint.',blocked:scenario==='single'?'Arp scene recall is not verified':'Unmapped legacy oscillator reserved field',cancel:'Experimental audition cancelled.',bad:'or remember a verified Init capture.',changed:'The M6 starting state changed.',good:`Readback: ${current.packets} / ${current.packets} exact blocks.`,auto:`Readback: ${current.packets} / ${current.packets} exact blocks.`,'auto-fail':`Temporary Init may have been written; ${current.title} was not sent.`};
+ const expected={oversize:'This file size matches a 5-Part MODX AWM2 dump',stale:'The reviewed Sound Designer draft changed.',tampered:'Unexpected candidate fingerprint.',blocked:scenario==='single'?'Arp scene recall is not verified':'Unmapped legacy oscillator reserved field',cancel:'Experimental audition cancelled.',bad:'or remember a verified Init capture.',changed:'The M6 starting state changed.',good:`Readback: ${current.packets} / ${current.packets} exact blocks.`,auto:`Readback: ${current.packets} / ${current.packets} exact blocks.`,'auto-fail':`Temporary Init may have been written; ${current.title}${current.designer?' (mix draft)':''} was not sent.`};
  assert(statuses.some(s=>s.includes(expected[mode])),JSON.stringify(statuses));
- assert.equal(reads,{tampered:1,blocked:0,cancel:0,bad:1,changed:2,good:3,auto:4,'auto-fail':3}[mode]);
+ assert.equal(reads,{oversize:0,stale:0,tampered:1,blocked:0,cancel:0,bad:1,changed:2,good:3,auto:4,'auto-fail':3}[mode]);
  assert.equal(writes.length,mode==='good'?current.packets:mode==='auto'?263+current.packets:mode==='auto-fail'?263:0);
  if(mode.startsWith('auto'))assert.equal(Buffer.concat(writes.slice(0,263).map(x=>Buffer.from(x))).compare(good),0);
  if(mode==='good'||mode==='auto')assert.equal(require('crypto').createHash('sha256').update(Buffer.concat(writes.slice(mode==='auto'?263:0).map(x=>Buffer.from(x)))).digest('hex'),current.sha);
  console.log(mode,'passed: reads',reads,'writes',writes.length);
 }
-(async()=>{for(const mode of ['blocked','cancel','bad','tampered','changed','good','auto','auto-fail'])await test(mode)})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{for(const mode of (scenario==='fivepart'?['oversize']:['blocked','cancel','bad','tampered','changed','good','auto','auto-fail',...(current.designer?['reset','stale']:[])]))await test(mode)})().catch(e=>{console.error(e);process.exitCode=1});

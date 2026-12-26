@@ -11,6 +11,7 @@ from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
+from sound_designer import inspect as designer_inspect, edit as designer_edit, verify as designer_verify
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -146,6 +147,9 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
+            if self.path in {"/api/designer-inspect","/api/designer-draft","/api/designer-verify"}:
+                self.designer_request()
+                return
             trials={
                 "/api/experimental-ruben-audition":((23055,72880,17522),guarded_candidate),
                 "/api/experimental-cj-audition":((23021,39788,17522),guarded_cj_candidate),
@@ -180,6 +184,32 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
         except Exception:
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
+    def designer_request(self):
+        if self.headers.get("Content-Type") != "application/octet-stream":
+            raise ValueError("Expected a local binary Sound Designer request.")
+        mode = self.path.rsplit("-",1)[1]
+        allowed = {(source_size(p),forge_size(p),forge_size(p) if mode=="verify" else 0,p if mode!="inspect" else 0)
+                   for p in range(1,MAX_PARTS+1)}
+        length = int(self.headers.get("Content-Length","0"))
+        if length not in {16+sum(sizes) for sizes in allowed}:
+            raise ValueError("Unexpected Sound Designer input length.")
+        body = self.rfile.read(length)
+        if len(body)!=length:
+            raise ValueError("Incomplete Sound Designer request.")
+        lengths = unpack(">IIII",body[:16])
+        if lengths not in allowed or 16+sum(lengths)!=length:
+            raise ValueError("Unexpected Sound Designer record sizes.")
+        records=[]; offset=16
+        for size in lengths:
+            records.append(body[offset:offset+size]); offset+=size
+        original,forge,draft_forge,levels=records
+        if mode=="draft":
+            result=designer_edit(original,forge,levels)
+            self.reply(200,result,"application/octet-stream")
+        else:
+            result=designer_inspect(original,forge) if mode=="inspect" else designer_verify(original,forge,draft_forge,levels)
+            self.reply(200,json.dumps(result).encode(),"application/json")
 
     def do_GET(self):
         try:
