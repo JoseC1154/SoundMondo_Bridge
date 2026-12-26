@@ -10,7 +10,7 @@ from struct import unpack
 from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
-from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES
+from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -150,8 +150,8 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/experimental-ruben-audition":((23055,72880,17522),guarded_candidate),
                 "/api/experimental-cj-audition":((23021,39788,17522),guarded_cj_candidate),
                 "/api/experimental-tutorial-audition":((8682,14969,17522),guarded_tutorial_candidate),
-                "/api/experimental-awm2-audition":(AWM2_SIZES,guarded_awm2_candidate),
-                "/api/experimental-awm2-check":((*AWM2_SIZES[:2],0),None),
+                "/api/experimental-awm2-audition":(tuple((source_size(p),forge_size(p),AWM2_SIZES[2]) for p in range(1,MAX_PARTS+1)),guarded_awm2_candidate),
+                "/api/experimental-awm2-check":(tuple((source_size(p),forge_size(p),0) for p in range(1,MAX_PARTS+1)),None),
             }
             if self.path not in trials:
                 self.send_error(404)
@@ -160,13 +160,14 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Expected local binary audition request")
             sizes, converter = trials[self.path]
             n = int(self.headers.get("Content-Length", "0"))
-            if n != 12 + sum(sizes):
+            allowed = sizes if self.path in {"/api/experimental-awm2-audition","/api/experimental-awm2-check"} else (sizes,)
+            if n not in {12+sum(record_sizes) for record_sizes in allowed}:
                 raise ValueError("Unexpected audition input length")
             body = self.rfile.read(n)
             if len(body) != n:
                 raise ValueError("Incomplete audition request")
             lengths = unpack(">III", body[:12])
-            if lengths != sizes:
+            if lengths not in allowed or n!=12+sum(lengths):
                 raise ValueError("Unexpected audition record sizes")
             a, b, c = lengths
             if converter is None:

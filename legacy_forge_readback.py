@@ -346,7 +346,7 @@ def _extended_state_candidates(blob):
         # Forge writeLegacyPartLfoWaveSpeed. Phase, waveform, speed, tempo
         # and LFO settings through Random Speed; the switches live separately.
         out[bytes((head, 0, 7, 0))] = _native_words(part, 498, (5, 12, 63, 24, *([127] * 4),
-            2, 69, 127, 69, 127, 69, 127, 15, 1, *([127] * 17)))
+            2, 69, 127, 69, 127, 69, 127, 6, 3, *([127] * 17)))
         zone = _native_words(part, 570, (15, 127, 67, 75, *([127] * 9)))
         if zone[3] not in (*range(16), 127):
             raise ValueError("Unsupported internal MIDI channel.")

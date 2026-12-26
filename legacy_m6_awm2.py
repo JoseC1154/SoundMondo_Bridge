@@ -78,3 +78,17 @@ def forge_v174_breakpoint_comparison(payload: bytes, start: int) -> bytes:
             raise ValueError("Invalid breakpoint word.")
         out[field + 1] = min(out[field + 1], limit)
     return bytes(out)
+
+
+def forge_v174_filter_comparison(source: bytes) -> bytes:
+    """Compare the pinned Forge cutoff quantization, not exact acoustic identity.
+
+    Forge v1.74 documents thresholds 47, 134, 227 (its empirical fit).
+    Keep the rounded independent filter_fields diagnostic separate.
+    """
+    result=bytearray(forge_v174_breakpoint_comparison(filter_fields(source),0x32))
+    for offset,src in ((2,1),(10,7)):
+        v=source[src]*128+source[src+1]
+        mapped=v*4+sum(v>=threshold for threshold in (47,134,227))
+        result[offset:offset+2]=bytes(divmod(mapped,128))
+    return bytes(result)

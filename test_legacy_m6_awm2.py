@@ -1,7 +1,7 @@
 # SoundMondo Bridge | offline AWM2 tests | source signature: smbridge-legacy-m6-awm2-tests-v1
 import unittest
 
-from legacy_m6_awm2 import amplitude, filter_fields, forge_v174_breakpoint_comparison, pitch
+from legacy_m6_awm2 import amplitude, filter_fields, forge_v174_breakpoint_comparison, forge_v174_filter_comparison, pitch
 from legacy_m6_blocks import compare_generated
 from test_legacy_m6_blocks import fixture
 
@@ -46,6 +46,16 @@ class AWM2Tests(unittest.TestCase):
         self.assertEqual(actual[2:4], bytes((5, 2)))
         self.assertEqual(actual[10:12], bytes((7, 127)))
         self.assertEqual(actual[0x32:0x3A], bytes((0, 21, 0, 49, 0, 62, 0, 81)))
+
+    def test_pinned_forge_cutoff_thresholds_are_explicit(self):
+        source=bytearray(70)
+        source[36:40]=bytes((21,49,62,81))
+        for v,expected in ((46,184),(47,189),(133,533),(134,538),(226,906),(227,911),(255,1023)):
+            source[1:3]=bytes(divmod(v,128))
+            source[7:9]=bytes(divmod(v,128))
+            out=forge_v174_filter_comparison(source)
+            self.assertEqual(out[2:4],bytes(divmod(expected,128)))
+            self.assertEqual(out[10:12],bytes(divmod(expected,128)))
 
     def test_fail_closed_bounds(self):
         events = [(pitch, bytes(103)), (amplitude, bytes(102)), (filter_fields, bytes(69))]

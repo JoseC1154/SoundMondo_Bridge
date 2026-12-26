@@ -402,36 +402,49 @@ remain offline. No Store, external port, custom waveform, or arbitrary
 source is enabled.
 
 
-### General MODX single-Part AWM2 experimental Sync preview
+### General MODX AWM2 experimental Sync preview (Parts 1–4)
 
 The three hardware-verified legacy trials (Ruben Salsa, CJ WorShip Pad and
 String Creator~1) retain their exact source and candidate fingerprints.
-Other MODX rows now offer **Check & Sync (experimental)**. This is the
-first reusable compatibility gate, not a claim that every legacy sound
-is compatible.
+Other MODX rows offer **Check & Sync (experimental)**. This is a reusable
+compatibility gate, not a claim that every legacy sound is compatible.
+Local MODX .syx files of a supported record size can also be queued in
+the Library Builder and checked via the same button.
 
-The local server checks the complete recent MODX single-Part AWM2 packet
-inventory (Part 1, eight Element slots), the exact Forge v1.74 record
-shape, documented preset waveform/effect mappings, oscillator and
-controller assignment semantics, and native MONTAGE M packet envelope.
-The preview rejects external waveforms, mixed engines, unknown mappings,
-active Arps or Arp presets, Scene recall and active Motion Sequence lanes.
+The local server checks the complete recent MODX AWM2 packet inventory
+(contiguous Parts 1–4 with eight Element slots each), the exact Forge v1.74
+record shape, documented preset waveform/effect mappings, oscillator and
+controller assignment semantics per Part, Part LFO settings, and native
+MONTAGE M packet envelope. The preview rejects external waveforms, mixed
+engines, unknown mappings or nonzero undocumented oscillator fields,
+active Arps or Arp presets, Scene recall, active Motion Sequence lanes,
+external MIDI Zones, noncontiguous Parts and Parts without Keyboard Control.
 The MODX+ and original MONTAGE formats are not enabled by this preview.
 
-Preflight returns only a candidate SHA-256, byte size and packet count.
-An unsupported sound is rejected before confirmation or any MIDI write.
-The normal confirmation and verified clean Init checks still apply; the
-server rebuilds the same candidate after checking the clean baseline,
-and the browser verifies its fingerprint and wire envelope before any
-write. The automatic Init path is unchanged. Readback is diagnostic;
-there is no Store command. Save current edits before confirming and keep
-monitoring volume low. A successful offline check does not establish
-audible or complete real-keyboard compatibility.
+Preflight returns only a candidate SHA-256, byte size, packet count and
+Part count. An unsupported sound is rejected before confirmation or any
+MIDI write. The normal confirmation and verified clean Init checks still
+apply; the server rebuilds the same candidate after checking the clean
+baseline, and the browser validates its exact fingerprint and Part-specific
+wire envelope before any write. The automatic Init path is unchanged.
+Readback is diagnostic; there is no Store command. Save current edits
+before confirming and keep monitoring volume low. Passing an offline check
+does not establish audible or complete real-keyboard compatibility.
 
-An independent one-Part, one-Element generic Sine preset (Poly Sine,
-SoundMondo 88583) passed the new gate and simulated browser/server/MIDI
-workflow. Its six global/insert effect rows plus master effects were
-checked against the documented effect parameter ranges or previously
-verified bodies, and all four assignments were compared independently.
-Actual hardware recall is pending. Test fixtures stay outside the
-repository; `SMBRIDGE_FIXTURE_ROOT` enables their regression checks.
+Poly Sine (SoundMondo 88583), one Part and one Element, passed the reusable
+gate on real M6 hardware: all 261 transmitted packets matched and the
+player confirmed the sound. The expanded 2–4 Part gate passes simulated
+flows with deliberately constructed layered parameter fixtures. A new
+two-Part Sine + Soft Ensemble sound, Layered Sine Pad, passed its local-file
+workflow (399 transmitted blocks); hardware test pending. This is a simple
+original layered test sound, not a copied song or a verified public
+multi-Part conversion. Independently examined public multi-Part examples
+with undocumented oscillator data or Arp/Scene dependencies remain
+blocked by the compatibility gate. Do not broaden this gate by ignoring
+unknown values.
+
+Test fixtures remain outside the repository; SMBRIDGE_FIXTURE_ROOT enables
+fixture tests. With the verified Forge local server running, set BRIDGE_URL
+and use node test_legacy_awm2_generic_browser.cjs. SMBRIDGE_SCENARIO selects
+single, synthetic2, synthetic3, synthetic4, or designed2. The last scenario
+uses the same local Library Builder action the player uses.

@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 from legacy_m6_layout import inspect_layout
-from legacy_m6_awm2 import amplitude, filter_fields, forge_v174_breakpoint_comparison, pitch
+from legacy_m6_awm2 import amplitude, filter_fields, forge_v174_breakpoint_comparison, forge_v174_filter_comparison, pitch
 from legacy_sync_probe import at, native_name, parse_dump, read_bounded, read_forge_wave_map
 
 # Source lengths and destination block addresses are defined in the Yamaha
@@ -167,7 +167,7 @@ def _candidate_fields(classic: dict[bytes, bytes], modern: dict[bytes, bytes],
                 result[exact_key] += not different
             result["forge_amplitude_matches"] += (forge_v174_breakpoint_comparison(amp, 0x22) ==
                                                   modern_amp)
-            result["forge_filter_shared_matches"] += (forge_v174_breakpoint_comparison(filt, 0x32) ==
+            result["forge_filter_shared_matches"] += (forge_v174_filter_comparison(classic[bytes((0x42, address[1], 0))]) ==
                                                       modern_filter[:len(filt)])
             result["filter_unmapped_bytes_per_block"].add(len(modern_filter) - len(filt))
     result["filter_unmapped_bytes_per_block"] = sorted(result["filter_unmapped_bytes_per_block"])

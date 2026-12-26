@@ -33,6 +33,21 @@
       const remove = action('Remove', () => { entries.splice(index, 1); render(); });
       remove.disabled = busy;
       li.append(label, up, down, remove);
+      // Local MODX parameter dumps can go through the same compatibility
+      // gate; selection alone never starts a MIDI operation.
+      if(entry.bytes instanceof ArrayBuffer && [8682,13473,18264,23055].includes(entry.bytes.byteLength)) {
+        const check=action('Check & Sync (experimental)',async()=>{
+          if(busy || !window.bridgeTrialRuben)return;
+          check.disabled=true;
+          try {
+            const name=entry.name.replace(/\.syx$/i,'');
+            await window.bridgeTrialRuben({name,model:'MODX'},null,()=>Promise.resolve(entry.bytes.slice(0)),
+              async original=>(await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',{name,bytes:original},[original])).bytes);
+          } finally {check.disabled=false;}
+        });
+        check.disabled=busy;check.title='Check a local MODX AWM2 file before temporary audition.';
+        li.append(check);
+      }
       collection.append(li);
     });
     $('clear-library').disabled = $('export-library').disabled = busy || !entries.length;
@@ -114,7 +129,7 @@
               {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name,bytes:original},[original])).bytes);
         } finally { trial.disabled = false; }
       });
-      trial.title = pinned?'Previously verified guarded legacy trial.':'Check single-Part AWM2 compatibility before any MIDI write. Unsupported sounds are not sent.';
+      trial.title = pinned?'Previously verified guarded legacy trial.':'Check AWM2 compatibility (Parts 1–4) before any MIDI write. Unsupported sounds are not sent.';
       row.append(trial);
     }
   };

@@ -13,7 +13,7 @@ import test_bridge
 
 class GenericShapeTests(unittest.TestCase):
     def test_bad_source_sizes(self):
-        with self.assertRaisesRegex(ValueError,"single-Part"):
+        with self.assertRaisesRegex(ValueError,"contiguous Parts"):
             candidate(b"bad",b"bad")
     def test_unverified_baseline(self):
         with self.assertRaisesRegex(ValueError,"verified Init"):
@@ -81,3 +81,66 @@ class GenericHTTPTests(unittest.TestCase):
             self.assertEqual(test.post(pre,"https://untrusted.example",path=check)[0],403)
         finally:
             test.tearDown()
+
+
+@unittest.skipUnless(os.getenv("SMBRIDGE_FIXTURE_ROOT"),"separate authorized fixture root missing")
+class MultiFixtureTests(unittest.TestCase):
+    def setUp(self):
+        self.path=Path(os.environ["SMBRIDGE_FIXTURE_ROOT"])/"dec26-multi"
+        if not (self.path/"designed2/original.syx").exists():
+            self.skipTest("separate multi-Part source fixtures missing")
+    def load(self,name):
+        p=self.path/name
+        return (p/"original.syx").read_bytes(),(p/"forge-dpfm.bin").read_bytes()
+    def test_two_three_four_part_shapes_and_mix(self):
+        from legacy_awm2_generic_trial import target_size,target_count
+        for count in (2,3,4):
+            with self.subTest(count=count):
+                o,f=self.load(f"synthetic{count}");r=preflight(o,f)
+                self.assertEqual(r["parts"],count)
+                self.assertEqual(r["bytes"],target_size(count))
+                self.assertEqual(r["packets"],target_count(count))
+                d=parse_dump(candidate(o,f),13)
+                for p in range(1,count):
+                    self.assertEqual(d[bytes((16+p,0,2,0))][16:18],bytes((0,60+5*p)))
+    def test_designed_two_part_sound(self):
+        o,f=self.load("designed2")
+        raw=candidate(o,f); d=parse_dump(raw,13)
+        self.assertEqual(sha256(raw).hexdigest(),"748c4684efe3b80b27a5d9a36106666636458730de8346caf36ced85572b8051")
+        self.assertEqual(len(d),399)
+        self.assertEqual(d[bytes.fromhex("10000200")][16:18],bytes((0,75)))
+        self.assertEqual(d[bytes.fromhex("11000200")][16:18],bytes((0,54)))
+        self.assertEqual(d[bytes.fromhex("21010000")][4:6],bytes(divmod(2191,128)))
+    def test_unverified_secondary_part_rejected(self):
+        o,f=self.load("designed2")
+        for addr,offset,value in [("410100",31,1),("381100",2,48),
+                                  ("411100",1,1),("316100",0,1),("315100",0,1),
+                                  ("311100",0,1),("314100",21,4)]:
+            with self.subTest(addr=addr,offset=offset):
+                r=parse_dump(o,7);a=bytes.fromhex(addr);v=bytearray(r[a]);v[offset]=value;r[a]=bytes(v)
+                with self.assertRaises(ValueError):
+                    candidate(_assemble(r),f)
+    def test_unknown_reserved_actual_public_source_rejected(self):
+        o,f=self.load("73693")
+        with self.assertRaisesRegex(ValueError,"reserved field"):
+            candidate(o,f)
+    def test_mixed_sizes_rejected(self):
+        o,_=self.load("synthetic2");_,f=self.load("synthetic3")
+        with self.assertRaises(ValueError):
+            candidate(o,f)
+    def test_real_multi_http(self):
+        from legacy_awm2_generic_trial import target_count
+        tester=test_bridge.TrialEndpointTests();tester.setUp()
+        try:
+            baseline=(self.path.parent/"dec25-capture/second/MONTAGE-M-capture 12_24 2.syx").read_bytes()
+            for count in (2,3,4):
+                o,f=self.load(f"synthetic{count}")
+                pre=pack(">III",len(o),len(f),0)+o+f
+                code,body=tester.post(pre,path="/api/experimental-awm2-check")
+                self.assertEqual(code,200);r=json.loads(body)
+                self.assertEqual(r["packets"],target_count(count))
+                data=pack(">III",len(o),len(f),len(baseline))+o+f+baseline
+                code,raw=tester.post(data,path="/api/experimental-awm2-audition")
+                self.assertEqual(code,200);self.assertEqual(sha256(raw).hexdigest(),r["candidate_sha256"])
+        finally:
+            tester.tearDown()

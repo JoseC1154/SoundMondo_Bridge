@@ -192,7 +192,7 @@
   const tutorialTrial={id:'93680',owner:'32',title:'String Creator~1',
     sha:'df2ac79e26d6807040be6a1048ef361306e9fa60644e59440ed7e7caaeb5b3b4',bytes:17418,count:261,
     sourceSize:8682,forgeSize:14969,endpoint:'/api/experimental-tutorial-audition',
-    warning:' First independent single-Part AWM2 tutorial test; hardware recall is not verified yet.'};
+    warning:' Previously verified single-Part AWM2 tutorial trial.'};
   function getTrial(sound,owner) {
     if(sound?.model!=='MODX')return null;
     return [rubenTrial,cjTrial,tutorialTrial].find(t=>String(sound.id)===t.id && String(owner)===t.owner)||null;
@@ -225,9 +225,10 @@
     if(frames.length!==count) throw Error('Unexpected packet count.');
     return frames;
   }
-  // Independent client-side wire envelope for this single-Part preview.
-  // It cannot contain parameter-change, Store, other Part or other model data.
-  function validateGenericFrames(frames) {
+  // Independent client-side wire envelope for contiguous Parts 1–4.
+  // It cannot contain parameter-change, Store, unexpected Parts or other model data.
+  function validateGenericFrames(frames,parts) {
+    if(!Number.isInteger(parts)||parts<1||parts>4)throw Error("Unexpected AWM2 Part count.");
     const expected=[];
     const add=(top,row,i,size)=>expected.push([top,row,i,0,size]);
     const family=(top,row,count,size)=>{for(let i=0;i<count;i++)add(top,row,i,size);};
@@ -238,10 +239,12 @@
     add(6,0,18,20);
     for(const [row,count,size] of [[1,8,102],[2,8,19],[3,8,44],[4,8,16],[5,32,18]])family(6,row,count,size);
     motion(6);
-    [20,81,94,62,52,52,100,68,26,64].forEach((size,i)=>add(16,0,i,size));
-    for(const [row,count,size] of [[3,8,80],[4,8,16],[5,32,18]])family(16,row,count,size);
-    motion(16);
-    [43,40,54,48,108].forEach((size,row)=>family(32,row,8,size));
+    for(let p=0;p<parts;p++){
+      [20,81,94,62,52,52,100,68,26,64].forEach((size,i)=>add(16+p,0,i,size));
+      for(const [row,count,size] of [[3,8,80],[4,8,16],[5,32,18]])family(16+p,row,count,size);
+      motion(16+p);
+    }
+    for(let p=0;p<parts;p++)[43,40,54,48,108].forEach((size,row)=>family(32+p,row,8,size));
     add(5,4,0,0);
     if(frames.length!==expected.length)throw Error('Unexpected general Sync packet inventory.');
     for(let i=0;i<frames.length;i++) {
@@ -297,8 +300,7 @@
   window.bridgeTrialRuben = async (sound,owner,getBytes,getForge) => {
     const pinned=getTrial(sound,owner);
     const trial=pinned || (window.bridgeCanCheckAwm2(sound) && {
-      generic:true,title:String(sound.name||'MODX sound'),sourceSize:8682,forgeSize:14969,
-      bytes:17418,count:261,endpoint:'/api/experimental-awm2-audition',
+      generic:true,title:String(sound.name||'MODX sound'),endpoint:'/api/experimental-awm2-audition',
       warning:' This is a compatibility-checked experimental AWM2 transfer, not a guaranteed hardware match.'});
     if (!trial) return;
     panel.open=true;
@@ -320,9 +322,14 @@
     try {
       replayStatus.textContent=trial.generic ? 'Checking compatibility and preparing the MODX source…' : 'Preparing the pinned MODX source and verified Forge conversion…';
       const original=await getBytes();
-      if (!(original instanceof ArrayBuffer) || original.byteLength!==trial.sourceSize) throw Error(trial.generic?'General Sync currently supports recent single-Part AWM2 MODX sounds only.':'Unexpected source size.');
+      if (!(original instanceof ArrayBuffer))throw Error('Invalid source data.');
+      if(trial.generic){
+        const parts=1+(original.byteLength-8682)/4791;
+        if(!Number.isInteger(parts)||parts<1||parts>4)throw Error('General Sync currently supports recent MODX sounds with contiguous AWM2 Parts 1–4 only.');
+        Object.assign(trial,{parts,sourceSize:original.byteLength,forgeSize:14969+8273*(parts-1),bytes:17418+9599*(parts-1),count:261+138*(parts-1)});
+      }else if(original.byteLength!==trial.sourceSize)throw Error('Unexpected source size.');
       const forge=await getForge(original.slice(0));
-      if (!(forge instanceof ArrayBuffer) || forge.byteLength!==trial.forgeSize) throw Error(trial.generic?'This source is not a compatible pure single-Part AWM2 record.':'Unexpected Forge record size.');
+      if (!(forge instanceof ArrayBuffer) || forge.byteLength!==trial.forgeSize) throw Error(trial.generic?'This source is not a compatible pure AWM2 record.':'Unexpected Forge record size.');
       checkPair();
       let expectedSha=trial.sha;
       if(trial.generic) {
@@ -332,7 +339,7 @@
           headers:{'Content-Type':'application/octet-stream'},body:new Blob([lengths,original,forge])});
         const result=await preflight.json().catch(()=>null);
         if(!preflight.ok)throw Error(result?.error||'Compatibility check rejected this sound.');
-        if(result?.bytes!==trial.bytes||result?.packets!==trial.count||!(/^[0-9a-f]{64}$/.test(result?.candidate_sha256||'')))
+        if(result?.parts!==trial.parts||result?.bytes!==trial.bytes||result?.packets!==trial.count||!(/^[0-9a-f]{64}$/.test(result?.candidate_sha256||'')))
           throw Error('Unexpected compatibility response.');
         expectedSha=result.candidate_sha256;checkPair();
       }
@@ -367,7 +374,7 @@
       const data=new Uint8Array(await response.arrayBuffer());
       if (data.length!==trial.bytes || await sha256Hex(data)!==expectedSha) throw Error('Unexpected candidate fingerprint.');
       const frames=splitFrames(data,trial.count);
-      if(trial.generic)validateGenericFrames(frames);
+      if(trial.generic)validateGenericFrames(frames,trial.parts);
       // Re-read the current sound before any write. Don't overwrite an edited or changed sound.
       checkPair();
       replayStatus.textContent='Rechecking the M6 state before the temporary write…';
