@@ -17,6 +17,7 @@ from legacy_m6_layout import candidate_fields
 from legacy_m6_awm2 import pitch
 from legacy_m6_envelope import awm2_schema, VERSION, VERSION_120, HEADER, FOOTER
 from legacy_awm2_third_audit import DOCUMENTED_WAVEFORMS, audit_effect, audit_assignments
+from legacy_waveform_catalog import DOCUMENTED_INSTRUMENT_WAVEFORMS
 from legacy_sync_probe import parse_dump, native_name
 
 # Independently verified enabled preset waveform ID pairs from the two
@@ -123,8 +124,8 @@ def _build(original,forge):
                 raise ValueError("Unverified AWM2 enable, waveform bank or element group")
             if src[0]:
                 idx=src[3]*128+src[4]
-                if (_VERIFIED_WAVEFORMS | DOCUMENTED_WAVEFORMS).get(idx)!=body[4]*128+body[5]:
-                    raise ValueError("Preset waveform mapping not independently verified")
+                if (_VERIFIED_WAVEFORMS | DOCUMENTED_WAVEFORMS | DOCUMENTED_INSTRUMENT_WAVEFORMS).get(idx)!=body[4]*128+body[5]:
+                    raise ValueError(f"Preset waveform mapping not independently verified: Part {p+1}, Element {i+1}, legacy waveform {idx}.")
                 if packets[bytes((32+p,3,i,0))][12:-2]!=pitch(src):
                     raise ValueError("Source/Forge element pitch differs")
             body[3]=src[2]

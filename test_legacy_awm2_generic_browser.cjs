@@ -9,7 +9,8 @@ const cases={
  synthetic2:{id:991002,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic2',packets:399,sha:'eee709532d0c3fd3794b600d6ff11c4ebe01aef222d402395ae3d3841e1099dd'},
  synthetic3:{id:991003,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic3',packets:537,sha:'739d3a0058ad24755301df56ca9bcef398c1ec61b636fb8105721e0e34622d94'},
  synthetic4:{id:991004,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic4',packets:675,sha:'8a05226c2ab9f759a2a364432e593fb636795a159730fc2c527dc7d5285b4aed'},
- designed2:{title:'Layered Sine Pad',dir:'dec26-multi/designed2',packets:399,sha:'748c4684efe3b80b27a5d9a36106666636458730de8346caf36ced85572b8051',local:true}
+ designed2:{title:'Layered Sine Pad',dir:'dec26-multi/designed2',packets:399,sha:'748c4684efe3b80b27a5d9a36106666636458730de8346caf36ced85572b8051',local:true},
+ designed3:{title:'Warm EP Str Pad',dir:'dec26-wavecatalog/designed3',packets:537,sha:'f0418d00a7260099b5c84a4c6419b4ade10afcf975a3648e3cfee255bd712ddf',local:true}
 };
 const current=cases[scenario];if(!current)throw Error('Unknown simulation scenario.');
 const original=fs.readFileSync(fixture(current.dir+'/original.syx'));

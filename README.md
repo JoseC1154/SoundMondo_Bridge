@@ -436,7 +436,8 @@ gate on real M6 hardware: all 261 transmitted packets matched and the
 player confirmed the sound. The expanded 2–4 Part gate passes simulated
 flows with deliberately constructed layered parameter fixtures. A new
 two-Part Sine + Soft Ensemble sound, Layered Sine Pad, passed its local-file
-workflow (399 transmitted blocks); hardware test pending. This is a simple
+workflow and the real M6 hardware test (all 399 transmitted blocks
+matched; the player confirmed both layers played). This is a simple
 original layered test sound, not a copied song or a verified public
 multi-Part conversion. Independently examined public multi-Part examples
 with undocumented oscillator data or Arp/Scene dependencies remain
@@ -446,5 +447,37 @@ unknown values.
 Test fixtures remain outside the repository; SMBRIDGE_FIXTURE_ROOT enables
 fixture tests. With the verified Forge local server running, set BRIDGE_URL
 and use node test_legacy_awm2_generic_browser.cjs. SMBRIDGE_SCENARIO selects
-single, synthetic2, synthetic3, synthetic4, or designed2. The last scenario
-uses the same local Library Builder action the player uses.
+single, synthetic2, synthetic3, synthetic4, designed2, or designed3. The
+last two scenarios use the same local Library Builder action the player uses.
+
+
+### Expanded instrument waveform catalog (preview)
+
+The general gate now recognizes 1,825 independently matched legacy-to-M
+preset instrument waveform IDs, 1,801 more than the previous limited
+mapping table. This does **not** mean 1,825 Performances are verified.
+The numerical IDs are matched by unique, identical Name, Main Category,
+and Sub Category in the complete Yamaha [MODX Data List](https://data.yamaha.com/files/download/other_assets/2/1192592/modx_en_dl_d0.pdf#page=62)
+and [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=66)
+waveform lists, then independently cross-checked with Forge v1.74's
+EXACT_NAME mappings. The catalog excludes ambiguous names/IDs,
+drum and sound-effect/loop categories, and unknown external banks.
+Existing hardware-verified pairs remain intact. Every actual Forge
+record must still have the exact expected target waveform, and all
+other compatibility checks remain mandatory.
+
+Reproduce the catalog using:
+```bash
+pdftotext -layout modx_en_dl_d0.pdf modx.txt
+pdftotext -layout MONTAGE-M_data_list_En_H0.pdf m6.txt
+python3 audit_waveform_catalog.py modx.txt m6.txt /path/to/verified-forge.html
+```
+The complete lists used contained 6,347 MODX and 7,647 MONTAGE M entries.
+Only numeric ranges are stored, not manual text or sample data.
+A new original three-Part Warm EP Str Pad fixture uses EP1 Sw, Sect Strgs
+Soft St and Soft Ensemble St at independent Part volumes 74, 40 and 45.
+It passes the full local-file simulation with 537 matching transmitted
+blocks. Hardware audition is still pending. Unknown Arp, Scene, Motion,
+Zone, reserved fields, controller destinations and effects continue to
+reject rather than guessing. The original and converted test data stay
+outside the repository.
