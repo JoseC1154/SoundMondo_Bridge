@@ -545,7 +545,7 @@ def _source_common_motion_report(legacy, expected, modern, isolated):
             "remaining_address_groups": dict(sorted(Counter(map(_packet_family, remaining)).items()))}
 
 
-def _source_common_core_candidates(legacy, forge):
+def _source_common_core_candidates(legacy, forge, *, audit_without_super_knob=False):
     """Source-preserving isolated Common rows; no buffer assembly or MIDI.
 
     MODX MIDI Data List pp. 199–204 and MONTAGE M pp. 230–235.
@@ -592,18 +592,21 @@ def _source_common_core_candidates(legacy, forge):
     out[12] = bounded((ms[1], 128, ms[3], 128, 128, 0),
                       ((0, 7), (1, 255), (14, 114), (1, 255), (1, 255), (0, 4)))
 
-    sk = record(0x4B, 28)
-    if sk[17] > 17 or sk[18] or any(sk[19:]):
-        raise ValueError("Unsupported legacy Super Knob LED/sync-part state.")
-    values = [knob(sk[0]), 0]
-    for k in range(8):
-        values.extend((knob(sk[1 + 2*k]), 512, knob(sk[2 + 2*k])))
-    # Legacy LED list starts at Type 1 and ends at Off. M starts at Off.
-    # Waypoint coordinates and midpoint switch are M-only initialized fields.
-    values.extend((0 if sk[17] == 17 else sk[17] + 1,
-                   0, 0, 0, 0, 31, 31, 15, 7, 23, 7, 23, 15, 15, 23, 7, 23, 7, 15))
-    out[13] = bounded(values, ((0, 1023), (0, 1022), *((0, 1023),) * 24,
-                               (0, 44), (0, 127), (0, 6), *((0, 31),) * 16))
+    # Offline diagnostic may inspect independent rows when a Super Knob
+    # extension is undocumented. The default, and all live calls, reject it.
+    if not audit_without_super_knob:
+        sk = record(0x4B, 28)
+        if sk[17] > 17 or sk[18] or any(sk[19:]):
+            raise ValueError("Unsupported legacy Super Knob LED/sync-part state.")
+        values = [knob(sk[0]), 0]
+        for k in range(8):
+            values.extend((knob(sk[1 + 2*k]), 512, knob(sk[2 + 2*k])))
+        # Legacy LED list starts at Type 1 and ends at Off. M starts at Off.
+        # Waypoint coordinates and midpoint switch are M-only initialized fields.
+        values.extend((0 if sk[17] == 17 else sk[17] + 1,
+                       0, 0, 0, 0, 31, 31, 15, 7, 23, 7, 23, 15, 15, 23, 7, 23, 7, 15))
+        out[13] = bounded(values, ((0, 1023), (0, 1022), *((0, 1023),) * 24,
+                                   (0, 44), (0, 127), (0, 6), *((0, 31),) * 16))
 
     ad = record(0x4E, 28)
     digital = record(0x4F, 23)

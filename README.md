@@ -279,7 +279,7 @@ through the readback. Click Sync (experimental), confirm the warning, and
 only play after transfer completes. Compare with the working imported
 Ruben Salsa and download the readback .syx for verification. Select a
 different preset if the sound is wrong. No automatic Store or overwrite;
-all other legacy sounds retain the existing export-only route.
+unverified legacy sounds retain the existing export-only route.
 
 After updating, stop the old Python Bridge server with Control+C, restart it,
 then hard-refresh Chrome. The manual Ruben Salsa path was tested successfully
@@ -304,8 +304,9 @@ fails or the connection changes, the trial stops; no Store is sent.
 A valid current clean state skips the initialization write entirely.
 This path has passed simulated MIDI checks, including cancellation,
 manual testing, automatic preparation, and failed initialization.
-Automatic preparation from a different real Performance still needs
-hardware verification. The initial manual Ruben Salsa trial succeeded:
+Automatic preparation from Dystopian Brass was hardware-verified on Jose’s
+M6, and the resulting readback was byte-for-byte identical to the original
+manual trial. The initial manual Ruben Salsa trial succeeded:
 Jose confirmed actual playback, 1,214/1,218 transmitted blocks matched
 exactly on readback, and the four differences were restricted to disabled
 Parts. All 24 mapped Common controller settings matched.
@@ -319,6 +320,46 @@ new effect rows and 144 parameters against the Forge intermediate, without
 changing the live allowlist. CJ Pad uses non-default undocumented legacy
 30 4B 00 trailing bytes and different Common controller values. Neither
 the MODX nor MODX+ parameter table specifies those trailing byte meanings;
-they cannot be inferred from a successful default-state sound. No CJ Pad
-MIDI button is enabled. Test the auto-Init path on proven Ruben Salsa
-separately before a second hardware candidate.
+they cannot be inferred from a successful default-state sound. The second
+trial below uses the independently verified Forge library behavior rather
+than claiming full recovery of those undocumented original settings.
+
+### Common controller audit (offline only)
+The MONTAGE M Data List p. 231 identifies 43 two-byte words at 06 00 03 00.
+The separate `legacy_common_control_audit.py` audit independently checks 15
+legacy controller numbers and eight scaled assignable-knob values against
+Forge; slider mode is checked directly from the legacy source (24 total).
+It inventories the remaining 19 native words, including two reserved ones,
+without building a packet. Ribbon grid destination/steps have contextual
+limits; the numeric checks alone do not validate their meaning.
+
+Initialized and imported M6 readbacks can differ from documented defaults:
+the UI knob mode and multi-knob function change across reads, the grid
+destination can be 1 even with grid mode off, and reserved offset 0C can be
+nonzero. Do not copy these observations into a generic write sequence.
+CJ Pad's eight Common knob values differ from Ruben's clean baseline.
+The source-to-Forge checks pass for both sounds. The native CJ library
+capture independently confirms all eight imported link switches are on,
+and the entire 45-word Forge Super Knob row matches. That verifies the
+imported behavior, not the undocumented original source bytes.
+
+### Second guarded hardware trial: CJ WorShip Pad (75228)
+A separate pinned candidate, not a general legacy allowlist. Source and
+Forge record fingerprints, complete native packet shape and candidate
+fingerprint must match. The verified factory Init capture remains required
+before any write, via the tested automatic setup or the manual path.
+The documented 43-word Common controller row uses 24 mapped source values
+and published defaults in native-only fields (grid off and reserved words
+zero), rather than copying any capture data. All 160 element blocks match
+the imported M6 reference after restoring six original element groups;
+all thirteen effect bodies and six further Common rows also match exactly.
+The 675 candidate packets omit rotary and opaque Performance Flag. The
+remaining differences from the imported library are documented source
+arpeggio/motion values and native UI controller defaults; the candidate
+uses imported Forge Super Knob link/LED behavior rather than guessing the
+nonzero undocumented original extension. No Store command. Hardware
+verification still pending; compare with your existing CJ library sound
+at low monitoring volume and send the completed readback capture. Six
+simulated flow cases passed for both pinned sounds. Only these two legacy
+performances have the experimental Sync button; everything else remains
+export-only.

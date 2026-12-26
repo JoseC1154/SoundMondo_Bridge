@@ -183,7 +183,16 @@
     return pair;
   }
   const rubenTrial = {id:'131049',owner:'6460',title:'Ruben Salsa',
-    sha:'5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4',bytes:83983,count:1218};
+    sha:'5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4',bytes:83983,count:1218,
+    sourceSize:23055,forgeSize:72880,endpoint:'/api/experimental-ruben-audition'};
+  const cjTrial={id:'75228',owner:'6460',title:'*CJ WorShip Pad*',
+    sha:'4fa3aebea55cab9a4514c9e37c86a1b61813598506520344fb4eace9d7a7479a',bytes:46215,count:675,
+    sourceSize:23021,forgeSize:39788,endpoint:'/api/experimental-cj-audition',
+    warning:' Uses the verified library-import Super Knob link and LED behavior; undocumented original MODX settings may differ.'};
+  function getTrial(sound,owner) {
+    if(sound?.model!=='MODX')return null;
+    return [rubenTrial,cjTrial].find(t=>String(sound.id)===t.id && String(owner)===t.owner)||null;
+  }
   // A verified factory-state capture can be remembered locally. Only the
   // exact audited captures are allowed; no keyboard data is uploaded or saved.
   const cleanHashes=new Set([
@@ -249,10 +258,10 @@
     } catch{/* Manual path remains available. */}
   };
   restoreClean();
-  window.bridgeCanTrialRuben = (sound,owner)=>sound?.model==='MODX' &&
-    String(sound.id)===rubenTrial.id && String(owner)===rubenTrial.owner;
+  window.bridgeCanTrialRuben = (sound,owner)=>!!getTrial(sound,owner);
   window.bridgeTrialRuben = async (sound,owner,getBytes,getForge) => {
-    if (!window.bridgeCanTrialRuben(sound,owner)) return;
+    const trial=getTrial(sound,owner);
+    if (!trial) return;
     panel.open=true;
     const pair=uniquePair();
     if (!pair || active || replaying || trialBusy) {
@@ -272,14 +281,14 @@
     try {
       replayStatus.textContent='Preparing the pinned MODX source and verified Forge conversion…';
       const original=await getBytes();
-      if (!(original instanceof ArrayBuffer) || original.byteLength!==23055) throw Error('Unexpected source size.');
+      if (!(original instanceof ArrayBuffer) || original.byteLength!==trial.sourceSize) throw Error('Unexpected source size.');
       const forge=await getForge(original.slice(0));
-      if (!(forge instanceof ArrayBuffer) || forge.byteLength!==72880) throw Error('Unexpected Forge record size.');
+      if (!(forge instanceof ArrayBuffer) || forge.byteLength!==trial.forgeSize) throw Error('Unexpected Forge record size.');
       checkPair();
       const autoBytes=cleanCapture?.slice(0), autoFrames=autoBytes && await verifiedClean(autoBytes);
       const manual='Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low.';
       const automatic='The Bridge will prepare the verified factory Init in the temporary edit buffer if necessary. Turn monitoring volume low.';
-      if (!confirm('Experimental Ruben Salsa audition. Save any edits first. '+(autoFrames?automatic:manual)+
+      if (!confirm('Experimental '+trial.title+' audition.'+(trial.warning||'')+' Save any edits first. '+(autoFrames?automatic:manual)+
         ' This replaces the current temporary sound and discards unsaved edits, but never Stores or overwrites saved sounds. Keep the keyboard untouched until the test finishes. Continue?')) {
         replayStatus.textContent='Experimental audition cancelled. No sound sent.';
         return;
@@ -297,7 +306,7 @@
       const lengths=new ArrayBuffer(12), header=new DataView(lengths);
       [original,forge,validationBytes].forEach((v,i)=>header.setUint32(i*4,v.byteLength));
       replayStatus.textContent='Checking the exact starting state and source-derived conversion…';
-      const response=await fetch('/api/experimental-ruben-audition',{
+      const response=await fetch(trial.endpoint,{
         method:'POST',cache:'no-store',headers:{'Content-Type':'application/octet-stream'},
         body:new Blob([lengths,original,forge,validationBytes])});
       if(!response.ok) {
@@ -305,8 +314,8 @@
         throw Error(error?.error || 'The experimental conversion was rejected.');
       }
       const data=new Uint8Array(await response.arrayBuffer());
-      if (data.length!==rubenTrial.bytes || await sha256Hex(data)!==rubenTrial.sha) throw Error('Unexpected candidate fingerprint.');
-      const frames=splitFrames(data,rubenTrial.count);
+      if (data.length!==trial.bytes || await sha256Hex(data)!==trial.sha) throw Error('Unexpected candidate fingerprint.');
+      const frames=splitFrames(data,trial.count);
       // Re-read the current sound before any write. Don't overwrite an edited or changed sound.
       checkPair();
       replayStatus.textContent='Rechecking the M6 state before the temporary write…';
@@ -327,7 +336,7 @@
           throw Error('Automatic Init did not recall the independently verified clean state.');
         checkPair();
       }
-      if (!await sendVerifiedSound(pair,frames,rubenTrial.title,8,true)) return;
+      if (!await sendVerifiedSound(pair,frames,trial.title,8,true)) return;
       // Readback is a diagnostic, not an assertion of audible equivalence.
       replayStatus.textContent='Temporary write finished. Reading back the Performance…';
       try {
@@ -351,14 +360,14 @@
           if(returned?.length===frame.length && returned.every((v,i)=>v===frame[i])) matches++;
         }
         replayStatus.textContent='Experimental write sent. Readback: '+matches+' / '+frames.length+
-          ' exact blocks. Play a few keys at low volume and compare with the imported Ruben Salsa. '+
+          ' exact blocks. Play a few keys at low volume and compare with the imported '+trial.title+'. '+
           'Download capture .syx to report the result. No Store command sent.';
       } catch (error) {
         replayStatus.textContent='Experimental write sent, but readback could not be verified: '+error.message+
           ' Select a preset if anything sounds wrong. No Store command sent.';
       }
     } catch (error) {
-      replayStatus.textContent=error.message+(preparedInit?' Temporary Init may have been written; Ruben Salsa was not sent. No Store command sent.':' No sound sent.');
+      replayStatus.textContent=error.message+(preparedInit?' Temporary Init may have been written; '+trial.title+' was not sent. No Store command sent.':' No sound sent.');
     } finally {
       trialBusy=false;
       paintCapture();

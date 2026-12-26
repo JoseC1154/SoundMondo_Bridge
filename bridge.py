@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 from struct import unpack
 from legacy_audition_candidate import guarded_candidate
+from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
@@ -143,22 +144,25 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
-            if self.path != "/api/experimental-ruben-audition":
+            if self.path not in {"/api/experimental-ruben-audition","/api/experimental-cj-audition"}:
                 self.send_error(404)
                 return
             if self.headers.get("Content-Type") != "application/octet-stream":
                 raise ValueError("Expected local binary audition request")
+            cj = self.path == "/api/experimental-cj-audition"
+            sizes = (23021,39788,17522) if cj else (23055,72880,17522)
             n = int(self.headers.get("Content-Length", "0"))
-            if n != 12 + 23055 + 72880 + 17522:
+            if n != 12 + sum(sizes):
                 raise ValueError("Unexpected audition input length")
             body = self.rfile.read(n)
             if len(body) != n:
                 raise ValueError("Incomplete audition request")
             lengths = unpack(">III", body[:12])
-            if lengths != (23055, 72880, 17522):
+            if lengths != sizes:
                 raise ValueError("Unexpected audition record sizes")
             a, b, c = lengths
-            result = guarded_candidate(body[12:12+a],body[12+a:12+a+b],body[12+a+b:12+a+b+c])
+            converter = guarded_cj_candidate if cj else guarded_candidate
+            result = converter(body[12:12+a],body[12+a:12+a+b],body[12+a+b:12+a+b+c])
             self.reply(200,result,"application/octet-stream")
         except ValueError as exc:
             self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")

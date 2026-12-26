@@ -110,10 +110,10 @@
         try {
           await window.bridgeTrialRuben(sound,uid,()=>fetchSound(entry),
             async original => (await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',
-              {name:'Ruben Salsa',bytes:original},[original])).bytes);
+              {name:String(sound.id)==='75228'?'*CJ WorShip Pad*':'Ruben Salsa',bytes:original},[original])).bytes);
         } finally { trial.disabled = false; }
       });
-      trial.title = 'Single guarded Ruben Salsa trial; not general MODX Sync.';
+      trial.title = 'Single guarded legacy trial; not general MODX Sync.';
       row.append(trial);
     }
   };
