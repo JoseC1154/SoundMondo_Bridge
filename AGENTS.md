@@ -1,3 +1,4 @@
+<!-- FILE: AGENTS.md -->
 # SoundMondo Bridge — agent handoff
 
 Read this file **before** designing a Yamaha Performance, changing conversion logic,
@@ -6,6 +7,13 @@ things the user should manually program. Read [the sound-design guide](docs/SOUN
 for the parameter checklist, design recipe, verified field mappings, and evidence.
 Keep both files current as real findings are verified; do not erase previous
 working behavior, upstream notices, or known limitations.
+
+## Product roadmap
+
+The approved direction is **SynthKitchen Studio — MONTAGE Edition**, an evolution
+of this repository. Read [the master project handoff](docs/PROJECT_HANDOFF.md) for
+workstream ownership, design requirements, ESP feasibility, integration gates,
+and evidence standards. Preserve existing working Bridge behavior throughout.
 
 ## What the player actually wants
 

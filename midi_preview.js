@@ -44,11 +44,29 @@
   panel.append(captureHelp, captureStatus, capture, readCurrent, download);
   let active = null, messages = [], bytes = 0;
   function montagePortOne(port) {
-    return port?.state === 'connected' && /\bMONTAGE[ -]?M(?:6|7|8x)?(?:\s+(?:MIDI\s+)?Port\s+|[- ])1\s*$/i.test(port.name || '');
+    return port?.state === 'connected' &&
+      /^(?:Yamaha )?MONTAGE[ -]?M(?:6|7|8x)?(?: (?:MIDI )?Port |[- ])1$/i.test(normalize(port.name)) &&
+      /^(?:yamaha(?: corp\.?| corporation)?)?$/.test(normalize(port.manufacturer));
   }
-  function selectedPair() {
+  const pairHelp = 'Connect exactly one MONTAGE M Port 1 input/output pair and select both ports. Matching labels cannot confirm physical identity.';
+  captureHelp.textContent += ' ' + pairHelp;
+  const readHelp = 'Read current sound → wait for read complete → Download capture .syx';
+  const normalize = value => (value || '').trim().toLowerCase().replace(/\s+/g,' ');
+  function uniquePair() {
     const source = access?.inputs.get(input.value), target = access?.outputs.get(output.value);
-    return montagePortOne(source) && montagePortOne(target) ? {source,target} : null;
+    if (!montagePortOne(source) || !montagePortOne(target) ||
+        [...access.inputs.values()].filter(montagePortOne).length !== 1 ||
+        [...access.outputs.values()].filter(montagePortOne).length !== 1 ||
+        normalize(source.name) !== normalize(target.name) ||
+        normalize(source.manufacturer) !== normalize(target.manufacturer)) return null;
+    return {source,target,label:source.name,maker:source.manufacturer,
+      outputName:target.name,outputMaker:target.manufacturer};
+  }
+  function samePair(pair) {
+    const now = uniquePair();
+    return now?.source === pair?.source && now?.target === pair?.target &&
+      now?.label === pair?.label && now?.maker === pair?.maker &&
+      now?.outputName === pair?.outputName && now?.outputMaker === pair?.outputMaker;
   }
 
   // First hardware audition: only the exact verified factory Performance dump.
@@ -63,11 +81,44 @@
   replayButton.textContent = 'Audition captured sound';
   replayStatus.setAttribute('role','status');
   panel.append(replayLabel,replayButton,replayStatus);
-  let replayFrames = null, replaying = false, replayEpoch = 0, trialBusy = false;
+  let replayFrames = null, replayEpoch = 0, operation = null, needsRead = false;
+  const midiBusy = () => !!(operation || active);
+  window.bridgeMidiBusy = midiBusy;
+  function begin(pair) {
+    operation = {pair, epoch:++replayEpoch};
+    paintCapture();
+  }
+  function finish() {
+    operation = null;
+    paintCapture();
+  }
+  function checkPair() {
+    if (operation.epoch !== replayEpoch || !samePair(operation.pair))
+      throw Error('The MIDI connection or selection changed. ' + pairHelp);
+  }
+  // Bound individual preparation steps that cannot send MIDI, never a whole
+  // transfer. The owner keeps the lock until its own finally block runs.
+  async function awaitStep(start) {
+    const owner = operation;
+    checkPair();
+    let timer;
+    const interrupted = new Promise((_,reject) => {
+      owner.cancelStage = () => reject(Error('MIDI ports changed. ' + pairHelp));
+      timer = setTimeout(()=>reject(Error('MIDI preparation timed out.')),30000);
+    });
+    try {
+      const result = await Promise.race([interrupted,start()]);
+      if (operation !== owner) throw Error('MIDI operation superseded.');
+      checkPair();
+      return result;
+    } finally {
+      clearTimeout(timer);
+      delete owner.cancelStage;
+    }
+  }
   function paintReplay() {
-    replayFile.disabled = replaying || trialBusy || !!active;
-    cleanFile.disabled = cleanClear.disabled = replaying || trialBusy || !!active;
-    replayButton.disabled = replaying || trialBusy || !!active || !replayFrames || !selectedPair();
+    replayFile.disabled = cleanFile.disabled = cleanClear.disabled = midiBusy();
+    replayButton.disabled = midiBusy() || !replayFrames || !uniquePair();
     replayButton.textContent = replayTitle ? 'Audition ' + replayTitle : 'Audition captured sound';
   }
   const localExample = {bytes:29171,count:429,sha:verifiedFactoryHash,title:'CFX + FM EP'};
@@ -78,141 +129,135 @@
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
   let replayTitle = '', replayNativeDraft = false;
-  async function stageExample(meta, getBytes) {
-    if (replaying || trialBusy || active) return false;
-    const seq = ++replayEpoch;
-    replayFrames = null;
-    replayTitle = '';
-    replayNativeDraft = false;
-    paintReplay();
-    replayStatus.textContent = 'Checking the exact native MONTAGE M file…';
-    try {
-      const data = new Uint8Array(await getBytes());
-      if (data.length !== meta.bytes) throw Error('This sound differs from the verified preview.');
-      const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
-        n=>n.toString(16).padStart(2,'0')).join('');
-      if (seq !== replayEpoch) return false;
-      if (hash !== meta.sha) throw Error('This sound differs from the verified preview.');
-      const frames = [];
-      for (let start=0,end;start<data.length;start=end+1) {
-        end = data.indexOf(0xf7,start);
-        if (end<0 || data[start]!==0xf0) throw Error('Invalid MIDI framing.');
-        frames.push(data.slice(start,end+1));
-      }
-      if (frames.length!==meta.count) throw Error('Unexpected packet count.');
-      if(meta.nativeDraft){
-        const addresses=new Set();
-        for(const f of frames){
-          if(f.length<14||f[1]!==0x43||f[2]!==0||f[3]!==0x7f||f[4]!==0x1c||f[7]!==13||
-             f[5]*128+f[6]!==f.length-9||f.slice(1,-1).some(v=>v>127)||
-             f.slice(7,-1).reduce((a,v)=>a+v,0)%128!==0||f[11]!==0)
-            throw Error('Unexpected native bulk packet.');
-          const key=Array.from(f.slice(8,12)).join(',');
-          if(addresses.has(key)||![0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51,54].includes(f[8]))
-            throw Error('Unexpected native edit-buffer address.');
-          addresses.add(key);
-        }
-        if(Array.from(frames[0].slice(8,12)).join(',')!=='4,4,0,0'||
-            Array.from(frames[frames.length-1].slice(8,12)).join(',')!=='5,4,0,0')
-          throw Error('Unexpected native edit-buffer boundaries.');
-      }
-      replayFrames = frames;
-      replayTitle = meta.title;
-      replayNativeDraft = !!meta.nativeDraft;
-      replayStatus.textContent = 'Verified ' + replayTitle + '. Choose a different preset with no unsaved edits before auditioning.';
-      paintReplay();
-      return true;
-    } catch (error) {
-      if (seq === replayEpoch) replayStatus.textContent = error.message + ' No sound sent.';
-      paintReplay();
+  async function nativeOperation(meta, getBytes, send = false) {
+    if (midiBusy() || (meta && typeof getBytes !== 'function')) return false;
+    const pair = uniquePair();
+    panel.open = true;
+    if (send && !pair) {
+      replayStatus.textContent = pairHelp;
       return false;
     }
+    begin(pair);
+    try {
+      if (send) {
+        if (!await confirmTemporarySound(pair,meta?.title ?? replayTitle)) {
+          replayStatus.textContent = 'Audition cancelled. No sound sent.';
+          return false;
+        }
+        checkPair();
+      }
+      if (meta) {
+        replayStatus.textContent = 'Checking the exact native MONTAGE M file…';
+        // Release the UI on a port change even if the fetch never settles.
+        // Verification owns only local copies and cannot commit after losing the race.
+        const interrupted = new Promise((_,reject) => {
+          operation.cancelStage = () => reject(Error('MIDI ports changed. ' + pairHelp));
+        });
+        const frames = await Promise.race([verifyExample(meta, getBytes), interrupted]);
+        delete operation.cancelStage;
+        checkPair();
+        replayFrames = frames;
+        replayTitle = meta.title;
+        replayNativeDraft = !!meta.nativeDraft;
+        replayFile.value = '';
+        replayStatus.textContent = 'Verified ' + replayTitle + '. Choose a different preset with no unsaved edits before auditioning.';
+      }
+      return send ? await sendVerifiedSound(pair,replayFrames,replayTitle,replayNativeDraft?8:3) : true;
+    } catch (error) {
+      replayStatus.textContent = error.message + ' No sound sent.' + (replayFrames ? ' Still staged: ' + replayTitle + '.' : '');
+      return false;
+    } finally {
+      finish();
+    }
+  }
+  async function verifyExample(meta, getBytes) {
+    const data = new Uint8Array(await getBytes()).slice();
+    if (data.length !== meta.bytes) throw Error('This sound differs from the verified preview.');
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
+      n=>n.toString(16).padStart(2,'0')).join('');
+    if (hash !== meta.sha) throw Error('This sound differs from the verified preview.');
+    const frames = [];
+    for (let start=0,end;start<data.length;start=end+1) {
+      end = data.indexOf(0xf7,start);
+      if (end<0 || data[start]!==0xf0) throw Error('Invalid MIDI framing.');
+      frames.push(data.slice(start,end+1));
+    }
+    if (frames.length!==meta.count) throw Error('Unexpected packet count.');
+    if(meta.nativeDraft){
+      const addresses=new Set();
+      for(const f of frames){
+        if(f.length<14||f[1]!==0x43||f[2]!==0||f[3]!==0x7f||f[4]!==0x1c||f[7]!==13||
+           f[5]*128+f[6]!==f.length-9||f.slice(1,-1).some(v=>v>127)||
+           f.slice(7,-1).reduce((a,v)=>a+v,0)%128!==0||f[11]!==0)
+          throw Error('Unexpected native bulk packet.');
+        const key=Array.from(f.slice(8,12)).join(',');
+        if(addresses.has(key)||![0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51,54].includes(f[8]))
+          throw Error('Unexpected native edit-buffer address.');
+        addresses.add(key);
+      }
+      if(Array.from(frames[0].slice(8,12)).join(',')!=='4,4,0,0'||
+          Array.from(frames[frames.length-1].slice(8,12)).join(',')!=='5,4,0,0')
+        throw Error('Unexpected native edit-buffer boundaries.');
+    }
+    return frames;
   }
   replayFile.onchange = async () => {
     const file = replayFile.files[0];
-    if (!file) return;
+    if (!file || midiBusy()) return;
+    replayFile.value = '';
     const meta=localExamples.find(m=>m.bytes===file.size)||localExample;
-    await stageExample(meta,()=>file.arrayBuffer());
+    await nativeOperation(meta,()=>file.arrayBuffer());
   };
   window.bridgeCanStageLocalM6=bytes=>bytes instanceof ArrayBuffer&&localExamples.some(m=>m.bytes===bytes.byteLength);
   window.bridgeStageLocalM6=async bytes=>{
-    if(!window.bridgeCanStageLocalM6(bytes)||replaying||trialBusy||active)return;
-    panel.open=true;replayFile.value='';
+    if(!window.bridgeCanStageLocalM6(bytes)||midiBusy())return;
     const meta=localExamples.find(m=>m.bytes===bytes.byteLength);
-    await stageExample(meta,()=>Promise.resolve(bytes.slice(0)));
+    await nativeOperation(meta,()=>Promise.resolve(bytes.slice(0)));
     replayButton.scrollIntoView({block:'nearest'});
   };
   window.bridgeCanStageM6 = (sound,owner)=>sound?.model==='MMONTAGEM' &&
     String(sound.id)===publicExample.id && String(owner)===publicExample.owner;
   window.bridgeStageM6 = async (sound,owner,getBytes) => {
-    if (!window.bridgeCanStageM6(sound,owner) || replaying || trialBusy || active) return;
-    panel.open = true;
-    replayFile.value = '';
-    await stageExample(publicExample,getBytes);
+    if (!window.bridgeCanStageM6(sound,owner) || midiBusy()) return;
+    await nativeOperation(publicExample,getBytes);
     replayButton.scrollIntoView({block:'nearest'});
   };
-  function confirmTemporarySound(title) {
-    return confirm('Send ' + title + ' to MONTAGE M Port 1? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound. Keep monitoring volume low.');
+  function destination(pair) {
+    return pair.outputName + ' (' + (pair.outputMaker || 'manufacturer unavailable') + ')';
+  }
+  function confirmTemporarySound(pair,title) {
+    return confirm('Send ' + title + ' to ' + destination(pair) + '? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound. Keep monitoring volume low.');
   }
   window.bridgeSyncM6 = async (sound,owner,getBytes) => {
-    if (!window.bridgeCanStageM6(sound,owner)) return;
-    panel.open=true;
-    const pair=selectedPair();
-    if (!pair || active || replaying || trialBusy) {
-      replayStatus.textContent=pair ? 'Finish or stop the current MIDI operation before syncing.' :
-        'Connect MIDI and select MONTAGE M Port 1 for both input and output before syncing.';
-      return;
-    }
-    if (!confirmTemporarySound(publicExample.title)) return;
-    replayFile.value='';
-    if (!await stageExample(publicExample,getBytes)) return;
-    const current=selectedPair();
-    if (current?.source !== pair.source || current?.target !== pair.target || active || replaying || trialBusy) {
-      replayStatus.textContent='The MIDI connection or activity changed. No sound sent.';
-      return;
-    }
-    await sendVerifiedSound(pair,replayFrames,replayTitle);
+    if (!window.bridgeCanStageM6(sound,owner)) return false;
+    return nativeOperation(publicExample,getBytes,true);
   };
-  replayButton.onclick = async () => {
-    const pair = selectedPair(), frames = replayFrames, title = replayTitle;
-    if (!pair || !frames || active || replaying || trialBusy || !confirmTemporarySound(title)) return;
-    await sendVerifiedSound(pair,frames,title,replayNativeDraft?8:3);
-  };
-  async function sendVerifiedSound(pair,frames,title,interval=3,requireUnique=false) {
-    replaying = true;
-    paintCapture();
+  replayButton.onclick = () => replayFrames && nativeOperation(null,null,true);
+  async function sendVerifiedSound(pair,frames,title,interval=3) {
     let sent = 0;
-    const epoch = replayEpoch;
-    const samePair = () => {
-      const current=requireUnique ? uniquePair() : selectedPair();
-      return epoch===replayEpoch && current?.source===pair.source && current?.target===pair.target;
-    };
     try {
-      await pair.target.open();
+      await awaitStep(()=>pair.target.open());
       for (const frame of frames) {
-        if (!samePair()) throw Error('The MIDI connection changed.');
+        checkPair();
+        if (!sent) {
+          // Even a partial transfer can replace the temporary sound.
+          captureOrigin = null; messages = []; bytes = 0; needsRead = true;
+          paintCapture(readHelp);
+        }
         pair.target.send(frame);
         sent++;
         if (sent % 24 === 1) replayStatus.textContent = 'Sending ' + sent + ' / ' + frames.length + ' packets…';
         await new Promise(done=>setTimeout(done,interval));
       }
+      checkPair();
       replayStatus.textContent = 'Sent ' + sent + ' packets. Check the M6 for ' + title + ' and play a few keys. No Store command sent.';
       return true;
     } catch (error) {
       replayStatus.textContent = error.message + ' Stopped after ' + sent + ' packets. Select a preset on the keyboard to clear the temporary edit buffer.';
       return false;
-    } finally {
-      replaying = false;
-      paintCapture();
     }
   }
 
-  function uniquePair() {
-    const pair=selectedPair();
-    if (!pair || [...access.inputs.values()].filter(montagePortOne).length!==1 ||
-        [...access.outputs.values()].filter(montagePortOne).length!==1) return null;
-    return pair;
-  }
   const rubenTrial = {id:'131049',owner:'6460',title:'Ruben Salsa',
     sha:'5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4',bytes:83983,count:1218,
     sourceSize:23055,forgeSize:72880,endpoint:'/api/experimental-ruben-audition'};
@@ -295,21 +340,21 @@
     return splitFrames(data,263);
   }
   cleanFile.onchange=async()=>{
-    if (trialBusy || replaying || active) return;
+    if (midiBusy()) return;
     const file=cleanFile.files[0]; if(!file)return;
+    begin(uniquePair());
     try {
       const bytes=await file.arrayBuffer();
       if (!await verifiedClean(bytes)) throw Error('This is not an independently verified Init capture.');
-      if(trialBusy || replaying || active) throw Error('Finish your current MIDI operation before changing the baseline.');
       cleanCapture=bytes;
       try {localStorage.setItem(cleanKey,btoa(String.fromCharCode(...new Uint8Array(bytes))));}
       catch {cleanNote.textContent='Verified Init available for this session only.';return;}
       cleanNote.textContent='Verified Init remembered locally. Experimental Sync can prepare it automatically.';
     } catch(error) {cleanNote.textContent=error.message;}
-    finally{cleanFile.value='';paintReplay();}
+    finally{cleanFile.value='';finish();}
   };
   cleanClear.onclick=()=>{
-    if(trialBusy || replaying || active)return;
+    if(midiBusy())return;
     cleanCapture=null;try{localStorage.removeItem(cleanKey);}catch{}
     cleanNote.textContent='Automatic Init disabled. Manual preparation remains available.';
     paintReplay();
@@ -319,7 +364,7 @@
       const saved=localStorage.getItem(cleanKey);
       if(!saved)return;
       const bytes=Uint8Array.from(atob(saved),c=>c.charCodeAt(0)).buffer;
-      if(await verifiedClean(bytes) && !trialBusy && !cleanCapture) {
+      if(await verifiedClean(bytes) && !midiBusy() && !cleanCapture) {
         cleanCapture=bytes;cleanNote.textContent='Verified Init remembered locally.';
         paintReplay();
       }
@@ -333,42 +378,35 @@
     const trial=pinned || (window.bridgeCanCheckAwm2(sound) && {
       generic:true,title:String(sound.name||'MODX sound'),endpoint:'/api/experimental-awm2-audition',
       warning:' This is a compatibility-checked experimental AWM2 transfer, not a guaranteed hardware match.'});
-    if (!trial) return;
+    if (!trial) return 'Unsupported sound. No sound sent.';
+    if (midiBusy()) return 'MIDI busy. Finish or stop the current operation first.';
     panel.open=true;
     const pair=uniquePair();
-    if (!pair || active || replaying || trialBusy) {
-      replayStatus.textContent='Connect exactly one MONTAGE M Port 1 input/output pair and finish any other MIDI operation.';
-      return;
+    if (!pair) {
+      replayStatus.textContent = pairHelp;
+      return pairHelp;
     }
-    trialBusy=true;
-    let epoch=++replayEpoch;
-    replayFrames=null; replayTitle=''; replayFile.value='';
-    paintCapture();
-    const checkPair=()=>{
-      const current=uniquePair();
-      if (epoch!==replayEpoch || current?.source!==pair.source || current?.target!==pair.target)
-        throw Error('The MIDI connection or selection changed.');
-    };
+    begin(pair);
     let preparedInit=false;
     try {
       replayStatus.textContent=trial.generic ? 'Checking compatibility and preparing the MODX source…' : 'Preparing the pinned MODX source and verified Forge conversion…';
-      const original=await getBytes();
+      const original=await awaitStep(getBytes);
       if (!(original instanceof ArrayBuffer))throw Error('Invalid source data.');
       if(trial.generic){
         const parts=1+(original.byteLength-8682)/4791;
         if(!Number.isInteger(parts)||parts<1||parts>8)throw Error('General Sync currently supports recent MODX sounds with contiguous AWM2 Parts 1–8 only.');
         Object.assign(trial,{parts,sourceSize:original.byteLength,forgeSize:14969+8273*(parts-1),bytes:17418+9599*(parts-1),count:261+138*(parts-1)});
       }else if(original.byteLength!==trial.sourceSize)throw Error('Unexpected source size.');
-      const forge=await getForge(original.slice(0));
+      const forge=await awaitStep(()=>getForge(original.slice(0)));
       if (!(forge instanceof ArrayBuffer) || forge.byteLength!==trial.forgeSize) throw Error(trial.generic?'This source is not a compatible pure AWM2 record.':'Unexpected Forge record size.');
       checkPair();
       let expectedSha=trial.sha;
       if(trial.generic) {
         const lengths=new ArrayBuffer(12), header=new DataView(lengths);
         header.setUint32(0,original.byteLength);header.setUint32(4,forge.byteLength);
-        const preflight=await fetch('/api/experimental-awm2-check',{method:'POST',cache:'no-store',
-          headers:{'Content-Type':'application/octet-stream'},body:new Blob([lengths,original,forge])});
-        const result=await preflight.json().catch(()=>null);
+        const preflight=await awaitStep(()=>fetch('/api/experimental-awm2-check',{method:'POST',cache:'no-store',
+          headers:{'Content-Type':'application/octet-stream'},body:new Blob([lengths,original,forge])}));
+        const result=await awaitStep(()=>preflight.json().catch(()=>null));
         if(!preflight.ok)throw Error(result?.error||'Compatibility check rejected this sound.');
         if(result?.parts!==trial.parts||result?.bytes!==trial.bytes||result?.packets!==trial.count||!(/^[0-9a-f]{64}$/.test(result?.candidate_sha256||'')))
           throw Error('Unexpected compatibility response.');
@@ -376,36 +414,37 @@
         if(reviewedSha!==null && expectedSha!==reviewedSha)throw Error("The reviewed Sound Designer draft changed. Verify the mix again.");
         checkPair();
       }
-      const autoBytes=cleanCapture?.slice(0), autoFrames=autoBytes && await verifiedClean(autoBytes);
+      const autoBytes=cleanCapture?.slice(0), autoFrames=autoBytes && await awaitStep(()=>verifiedClean(autoBytes));
       const manual='Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low.';
       const automatic='The Bridge will prepare the verified factory Init in the temporary edit buffer if necessary. Turn monitoring volume low.';
-      if (!confirm('Experimental '+trial.title+' audition.'+(trial.warning||'')+' Save any edits first. '+(autoFrames?automatic:manual)+
+      checkPair();
+      if (!await confirm('Experimental '+trial.title+' audition to '+destination(pair)+'.'+(trial.warning||'')+' Save any edits first. '+(autoFrames?automatic:manual)+
         ' This replaces the current temporary sound and discards unsaved edits, but never Stores or overwrites saved sounds. Keep the keyboard untouched until the test finishes. Continue?')) {
         replayStatus.textContent='Experimental audition cancelled. No sound sent.';
-        return;
+        return replayStatus.textContent;
       }
       checkPair();
       replayStatus.textContent='Reading the current M6 state (no write)…';
       const baseline=await readPerformance(pair);
       if (!baseline) throw Error('Could not read the M6 starting state.');
       checkPair();
-      let baselineBytes=await baseline.arrayBuffer();
-      const currentClean=await verifiedClean(baselineBytes);
+      const baselineBytes=await awaitStep(()=>baseline.arrayBuffer());
+      const currentClean=await awaitStep(()=>verifiedClean(baselineBytes));
       if(!currentClean && !autoFrames) throw Error('Select Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, or remember a verified Init capture.');
       // Validate the source-derived candidate before making ANY temporary write.
       const validationBytes=currentClean ? baselineBytes : autoBytes;
       const lengths=new ArrayBuffer(12), header=new DataView(lengths);
       [original,forge,validationBytes].forEach((v,i)=>header.setUint32(i*4,v.byteLength));
       replayStatus.textContent='Checking the exact starting state and source-derived conversion…';
-      const response=await fetch(trial.endpoint,{
+      const response=await awaitStep(()=>fetch(trial.endpoint,{
         method:'POST',cache:'no-store',headers:{'Content-Type':'application/octet-stream'},
-        body:new Blob([lengths,original,forge,validationBytes])});
+        body:new Blob([lengths,original,forge,validationBytes])}));
       if(!response.ok) {
-        const error=await response.json().catch(()=>null);
+        const error=await awaitStep(()=>response.json().catch(()=>null));
         throw Error(error?.error || 'The experimental conversion was rejected.');
       }
-      const data=new Uint8Array(await response.arrayBuffer());
-      if (data.length!==trial.bytes || await sha256Hex(data)!==expectedSha) throw Error('Unexpected candidate fingerprint.');
+      const data=new Uint8Array(await awaitStep(()=>response.arrayBuffer()));
+      if (data.length!==trial.bytes || await awaitStep(()=>sha256Hex(data))!==expectedSha) throw Error('Unexpected candidate fingerprint.');
       const frames=splitFrames(data,trial.count);
       if(trial.generic)validateGenericFrames(frames,trial.parts);
       // Re-read the current sound before any write. Don't overwrite an edited or changed sound.
@@ -413,22 +452,22 @@
       replayStatus.textContent='Rechecking the M6 state before the temporary write…';
       const finalBaseline=await readPerformance(pair);
       if (!finalBaseline) throw Error('Could not recheck the M6 starting state.');
-      const finalBytes=new Uint8Array(await finalBaseline.arrayBuffer()), firstBytes=new Uint8Array(baselineBytes);
+      const finalBytes=new Uint8Array(await awaitStep(()=>finalBaseline.arrayBuffer())), firstBytes=new Uint8Array(baselineBytes);
       if (finalBytes.length!==firstBytes.length || finalBytes.some((v,i)=>v!==firstBytes[i]))
         throw Error('The M6 starting state changed.');
       checkPair();
       if(!currentClean) {
         replayStatus.textContent='Preparing verified Init in the temporary edit buffer…';
         preparedInit=true;
-        if(!await sendVerifiedSound(pair,autoFrames,'verified Init',8,true)) return;
+        if(!await sendVerifiedSound(pair,autoFrames,'verified Init',8)) return replayStatus.textContent;
         checkPair();
         const prepared=await readPerformance(pair);
         checkPair();
-        if(!prepared || !await verifiedClean(await prepared.arrayBuffer()))
+        if(!prepared || !await awaitStep(async()=>verifiedClean(await prepared.arrayBuffer())))
           throw Error('Automatic Init did not recall the independently verified clean state.');
         checkPair();
       }
-      if (!await sendVerifiedSound(pair,frames,trial.title,8,true)) return;
+      if (!await sendVerifiedSound(pair,frames,trial.title,8)) return replayStatus.textContent;
       // Readback is a diagnostic, not an assertion of audible equivalence.
       replayStatus.textContent='Temporary write finished. Reading back the Performance…';
       try {
@@ -436,7 +475,7 @@
         const result=await readPerformance(pair);
         checkPair();
         if (!result) throw Error('No complete readback received.');
-        const readback=new Uint8Array(await result.arrayBuffer());
+        const readback=new Uint8Array(await awaitStep(()=>result.arrayBuffer()));
         const rows=new Map();
         for(let start=0,end;start<readback.length;start=end+1) {
           end=readback.indexOf(0xf7,start);
@@ -461,41 +500,72 @@
     } catch (error) {
       replayStatus.textContent=error.message+(preparedInit?' Temporary Init may have been written; '+trial.title+' was not sent. No Store command sent.':' No sound sent.');
     } finally {
-      trialBusy=false;
-      paintCapture();
+      finish();
     }
+    return replayStatus.textContent;
   };
 
+  let lastBusy = false, captureOrigin = null;
+  function discardReplacedCapture() {
+    if (!captureOrigin) return;
+    const {pair,port} = captureOrigin;
+    if (pair ? samePair(pair) : access?.inputs.get(input.value) === port && port.state === 'connected') return;
+    captureOrigin = null;
+    messages = []; bytes = 0;
+    captureStatus.textContent = 'MIDI ports changed. Previous capture discarded.';
+    download.disabled = true;
+  }
   function paintCapture(message) {
     paintReplay();
-    readCurrent.disabled = replaying || trialBusy || !!active || !selectedPair();
-    capture.disabled = replaying || trialBusy || (!active && !input.value);
+    readCurrent.disabled = midiBusy() || !uniquePair();
+    capture.disabled = !!operation || (!active && !input.value);
     capture.textContent = active ? 'Stop capture' : 'Start capture';
-    download.disabled = !!active || !messages.length;
-    captureStatus.textContent = message || (active ?
-      'Listening for MONTAGE M bulk data… ' + messages.length + ' messages received.' :
-      'Ready for local MIDI capture.');
+    download.disabled = midiBusy() || needsRead || !messages.length;
+    if (message || active || !captureStatus.textContent)
+      captureStatus.textContent = message || (active ?
+        'Listening for MONTAGE M bulk data… ' + messages.length + ' messages received.' :
+        'Ready for local MIDI capture.');
+    if (!active && needsRead && !captureStatus.textContent.includes(readHelp))
+      captureStatus.textContent += ' ' + readHelp;
+    if (lastBusy !== midiBusy()) {
+      lastBusy = midiBusy();
+      window.bridgeUpdateMidiActions?.();
+    }
   }
   function stopCapture(reason, complete = false) {
     if (!active) return;
     const wasRead = active.read === true, settle = active.settle;
     active.port.removeEventListener('midimessage', receive);
     clearTimeout(active.timer);
+    captureOrigin = messages.length && (!wasRead || complete)
+      ? {pair:active.pair,port:active.port} : null;
     active = null;
+    if (wasRead && complete) needsRead = false;
     if (wasRead && !complete) { messages = []; bytes = 0; }
     paintCapture(wasRead ?
       (complete ? 'Read complete: ' + messages.length + ' checked packets. This read did not write a sound.' : reason) :
       reason + ' ' + messages.length + ' bulk messages captured. Completeness not verified.');
-    if (settle) settle(complete ? new Blob(messages) : null);
+    discardReplacedCapture();
+    if (settle) settle(complete && captureOrigin ? new Blob(messages) : null);
   }
   function receive(e) {
     if (!active || e.currentTarget !== active.port) return;
+    if (active.read) {
+      // Drop early or already-queued events. A synchronous mock may respond
+      // inside send(), but must not complete the read if send() then throws.
+      if (!active.requested || e.timeStamp < active.requestedAt) return;
+      if (active.pending) {
+        active.pending.push({currentTarget:e.currentTarget,data:e.data,timeStamp:e.timeStamp});
+        return;
+      }
+    }
     const d = e.data;
     // Native MONTAGE M bulk dump: F0 43 0n 7F 1C bh bl 0D ... F7.
     if (!d || d.length < 14 || d[0] !== 0xf0 || d[1] !== 0x43 || d[2] > 0x0f ||
         d[3] !== 0x7f || d[4] !== 0x1c || d[7] !== 0x0d || d[d.length-1] !== 0xf7 ||
         d.subarray(1,d.length-1).some(b=>b>0x7f)) return;
     if (active.read) {
+      if (active.epoch !== replayEpoch || !samePair(active.pair)) return stopCapture('MIDI ports changed.');
       const addr = Array.from(d.subarray(8,12)).join(',');
       const header = addr === '4,4,0,0', footer = addr === '5,4,0,0';
       if (!active.framed && !header) return;
@@ -523,26 +593,26 @@
     paintCapture();
   }
   capture.onclick = async () => {
-    if (replaying || trialBusy) return;
+    if (operation) return;
     if (active) { stopCapture('Capture stopped.'); return; }
     const port = access?.inputs.get(input.value);
     if (!port || port.state !== 'connected') return;
-    messages = []; bytes = 0;
-    active = {port, timer:setTimeout(()=>stopCapture('Capture timed out.'),60000)};
+    captureOrigin = null; messages = []; bytes = 0;
+    const attempt = active = {port,pair:uniquePair(),timer:setTimeout(()=>stopCapture('Capture timed out.'),60000)};
     port.addEventListener('midimessage', receive);
     paintCapture('Opening the selected input…');
     try {
       await port.open();
-      if (active?.port === port) paintCapture();
+      if (active === attempt) paintCapture();
     } catch {
-      if (active?.port === port) stopCapture('Could not open the selected MIDI input.');
+      if (active === attempt) stopCapture('Could not open the selected MIDI input.');
     }
   };
   function readPerformance(pair) {
-    if (active || replaying || !pair) return Promise.resolve(null);
+    if (active || !pair) return Promise.resolve(null);
     return new Promise(resolve => {
-      const attempt = {port:pair.source,target:pair.target,read:true,framed:false,hasCommon:false,settle:resolve};
-      messages = []; bytes = 0;
+      const attempt = {port:pair.source,pair,epoch:replayEpoch,read:true,framed:false,hasCommon:false,settle:resolve};
+      captureOrigin = null; messages = []; bytes = 0;
       active = attempt;
       attempt.timer = setTimeout(()=>stopCapture('No complete reply on Port 1. Check MIDI Device Number 1; do not change Receive Bulk.'),10000);
       pair.source.addEventListener('midimessage',receive);
@@ -553,12 +623,20 @@
           if (active !== attempt) return;
           await pair.target.open();
           if (active !== attempt) return;
-          const now = selectedPair();
-          if (now?.source !== pair.source || now?.target !== pair.target) {
+          if (attempt.epoch !== replayEpoch || !samePair(pair)) {
             stopCapture('MIDI port changed. No request sent.'); return;
           }
           // Read-only current Performance request; never a Store or bulk write.
+          attempt.pending = [];
+          attempt.requestedAt = globalThis.performance?.now() ?? 0;
+          attempt.requested = true;
           pair.target.send([0xf0,0x43,0x20,0x7f,0x1c,0x0d,0x04,0x04,0x00,0x00,0xf7]);
+          const pending = attempt.pending;
+          attempt.pending = null;
+          for (const event of pending) {
+            if (active !== attempt) break;
+            receive(event);
+          }
           if (active === attempt) paintCapture();
         } catch {
           if (active === attempt) stopCapture('Could not request the current sound from the selected ports.');
@@ -567,11 +645,12 @@
     });
   }
   readCurrent.onclick = async () => {
-    if (active || replaying || trialBusy) return;
-    await readPerformance(selectedPair());
+    if (midiBusy()) return;
+    await readPerformance(uniquePair());
   };
   download.onclick = () => {
-    if (!active && messages.length) exportFile(new Blob(messages), 'MONTAGE-M-capture', '.syx');
+    discardReplacedCapture();
+    if (!midiBusy() && !needsRead && messages.length) exportFile(new Blob(messages), 'MONTAGE-M-capture', '.syx');
   };
 
   function renderPorts() {
@@ -580,7 +659,7 @@
       const options = list.map(port => new Option(port.name || 'Unnamed MIDI port',port.id));
       select.replaceChildren(new Option('Select a port',''),...options);
       const want = preferred[kind];
-      const montagePorts = list.filter(port => /montage[ -]?m(?:6|7|8x)?\b/i.test(port.name || ''));
+      const montagePorts = list.filter(montagePortOne);
       const found = findRemembered(list,want) || (want===undefined && montagePorts.length===1 ? montagePorts[0] : null);
       select.value = found?.id || '';
       if (found) preferred[kind] = portKey(found);
@@ -593,21 +672,23 @@
         renderPorts();
       };
     }
-    if (active && (access?.inputs.get(input.value) !== active.port || active.port.state !== 'connected' || (active.read && selectedPair()?.target !== active.target))) {
-      stopCapture('MIDI input changed or disconnected.');
-    } else if (!active && !messages.length) {
-      paintCapture();
+    discardReplacedCapture();
+    // A transient extra pair must invalidate pending work even if it disappears.
+    // Opening a connected port can itself fire statechange without changing the pair.
+    if (operation && !samePair(operation.pair)) ++replayEpoch;
+    if (operation && operation.epoch !== replayEpoch) operation.cancelStage?.();
+    if (active && (access?.inputs.get(input.value) !== active.port || active.port.state !== 'connected' ||
+        (active.read && active.epoch !== replayEpoch) || (active.pair && !samePair(active.pair)))) {
+      stopCapture('MIDI ports changed or disconnected.');
     } else {
-      capture.disabled = replaying || trialBusy || (!active && !input.value);
-      readCurrent.disabled = replaying || trialBusy || !!active || !selectedPair();
-      paintReplay();
+      paintCapture();
     }
     if (access) remember();
     status.textContent = !access ? 'Not connected.' :
-      input.value && output.value ? 'MIDI connected: ' + preferred.input.name + ' → ' + preferred.output.name + '.' :
+      uniquePair() ? 'MIDI connected: ' + preferred.input.name + ' → ' + preferred.output.name + '.' :
       ((preferred.input && !input.value) || (preferred.output && !output.value)) ?
-        'Waiting for the last MIDI ports. Reconnect the keyboard or choose different ports.' :
-        'MIDI access granted. Connect your keyboard and select its ports.';
+        'Waiting for the last MIDI ports. ' + pairHelp :
+        pairHelp;
   }
   async function connectMIDI(manual=false) {
     if (access || connecting) return;

@@ -12,6 +12,24 @@
     button.onclick = run;
     return button;
   }
+  const midiActions = new Set();
+  const locked = () => busy || designerBusy || !!window.bridgeMidiBusy?.();
+  let updateDesigner;
+  function midiAction(label, run) {
+    const button = action(label, () => {
+      if (!locked()) return run();
+    });
+    button.disabled = locked();
+    midiActions.add(button);
+    return button;
+  }
+  window.bridgeUpdateMidiActions = () => {
+    for (const button of midiActions) {
+      if (button.isConnected === false) midiActions.delete(button);
+      else button.disabled = locked();
+    }
+    updateDesigner?.();
+  };
   function libraryName() {
     return $('collection-name').value.trim().replace(/\.y2l$/i,'') || 'SoundMondo Collection';
   }
@@ -23,6 +41,7 @@
   function render(message) {
     updateExportButton();
     collection.replaceChildren();
+    window.bridgeUpdateMidiActions();
     entries.forEach((entry, index) => {
       const li = document.createElement('li'), label = document.createElement('span');
       label.textContent = entry.name;
@@ -37,24 +56,18 @@
       // Local MODX parameter dumps can go through the same compatibility
       // gate; selection alone never starts a MIDI operation.
       if(entry.bytes instanceof ArrayBuffer && Number.isInteger((entry.bytes.byteLength-8682)/4791) && entry.bytes.byteLength>=8682 && entry.bytes.byteLength<=8682+4791*7) {
-        const check=action('Check & Sync (experimental)',async()=>{
-          if(busy || designerBusy || !window.bridgeTrialRuben)return;
-          check.disabled=true;
-          try {
-            const name=entry.name.replace(/\.syx$/i,'');
-            await window.bridgeTrialRuben({name,model:'MODX'},null,()=>Promise.resolve(entry.bytes.slice(0)),
-              async original=>(await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',{name,bytes:original},[original])).bytes);
-          } finally {check.disabled=false;}
+        const check=midiAction('Check & Sync (experimental)',()=>{
+          const name=entry.name.replace(/\.syx$/i,'');
+          return window.bridgeTrialRuben({name,model:'MODX'},null,()=>Promise.resolve(entry.bytes.slice(0)),
+            async original=>(await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',{name,bytes:original},[original])).bytes);
         });
-        check.disabled=busy||designerBusy;check.title='Check a local MODX AWM2 file before temporary audition.';
-        const mix=action('Sound Designer',()=>openDesigner(entry));
-        mix.disabled=busy || designerBusy;
+        check.title='Check a local MODX AWM2 file before temporary audition.';
+        const mix=midiAction('Sound Designer',()=>openDesigner(entry));
         mix.title='Open a separate draft mixer for this eligible local AWM2 sound.';
         li.append(check,mix);
       }
       if(window.bridgeCanStageLocalM6?.(entry.bytes)){
-        const audition=action('Check native capture',()=>window.bridgeStageLocalM6(entry.bytes));
-        audition.disabled=busy||designerBusy;
+        const audition=midiAction('Check native capture',()=>window.bridgeStageLocalM6(entry.bytes));
         audition.title='Verify an exact reviewed native MONTAGE M capture, then audition in the MIDI panel.';
         li.append(audition);
       }
@@ -128,6 +141,7 @@
   }
   function paintDesigner() {
     const content=$('designer-content'),note=$('designer-status');
+    updateDesigner = null;
     content.replaceChildren();
     if(!designer){const close=action('Close Sound Designer',()=>{$('designer-panel').hidden=true;});content.append(close);return;}
     const d=designer, title=document.createElement('strong');title.textContent=d.meta.title;
@@ -138,13 +152,14 @@
     const reset=action('Reset original levels',()=>{d.levels=d.meta.parts.map(p=>p.volume);d.review=null;note.textContent='Original levels restored. No MIDI sent.';paintDesigner();});
     const download=action('Download draft .syx',()=>{if(d.review&&!designerBusy)exportFile(d.review.bytes,d.meta.title+' - Mix','.syx');});
     const sync=action('Check & Sync draft',async()=>auditionMix(d));
-    const close=action('Close Sound Designer',()=>{if(!designerBusy){designer=null;$('designer-panel').hidden=true;content.replaceChildren();}});
+    const close=action('Close Sound Designer',()=>{if(!designerBusy){designer=null;updateDesigner=null;$('designer-panel').hidden=true;content.replaceChildren();}});
+    updateDesigner = update;
     function update() {
       const changed=d.levels.some((v,i)=>v!==d.meta.parts[i].volume);
-      verify.disabled=designerBusy||!changed;reset.disabled=designerBusy||!changed;
-      download.disabled=sync.disabled=designerBusy||!d.review;
-      close.disabled=designerBusy;
-      for(const inp of controls)inp.disabled=designerBusy;
+      verify.disabled=locked()||!changed;reset.disabled=locked()||!changed;
+      download.disabled=sync.disabled=locked()||!d.review;
+      close.disabled=locked();
+      for(const inp of controls)inp.disabled=locked();
     }
     d.meta.parts.forEach((part,i)=>{
       const strip=document.createElement('div');strip.className='designer-strip';
@@ -154,13 +169,13 @@
       slider.min='0';slider.max='127';slider.step='1';slider.value=String(d.levels[i]);
       output.textContent=String(d.levels[i]);output.setAttribute('for',slider.id);
       original.textContent='Original: '+part.volume;
-      slider.oninput=()=>{if(designerBusy)return;d.levels[i]=Number(slider.value);output.textContent=slider.value;d.review=null;note.textContent='Draft changed. Verify the mix before sending or downloading.';update();};
+      slider.oninput=()=>{if(locked())return;d.levels[i]=Number(slider.value);output.textContent=slider.value;d.review=null;note.textContent='Draft changed. Verify the mix before sending or downloading.';update();};
       controls.push(slider);strip.append(label,output,slider,original);grid.append(strip);
     });
     buttons.append(verify,reset,download,sync,close);content.append(title,grid,buttons);update();
   }
   async function verifyMix(d) {
-    if(designerBusy||designer!==d)return;
+    if(locked()||designer!==d)return;
     const note=$('designer-status');designerBusy=true;d.review=null;paintDesigner();render();
     try{
       const levels=Uint8Array.from(d.levels);
@@ -180,14 +195,14 @@
     finally{designerBusy=false;paintDesigner();render();}
   }
   async function auditionMix(d) {
-    if(designerBusy||designer!==d||!d.review||!window.bridgeTrialRuben)return;
+    if(locked()||designer!==d||!d.review||!window.bridgeTrialRuben)return;
     const note=$('designer-status');designerBusy=true;paintDesigner();render();
     try{
       const review=d.review;
       note.textContent='Use the MIDI panel to review and confirm temporary audition.';
-      await window.bridgeTrialRuben({name:d.meta.title+' (mix draft)',model:'MODX'},null,
+      const result=await window.bridgeTrialRuben({name:d.meta.title+' (mix draft)',model:'MODX'},null,
         ()=>Promise.resolve(review.bytes.slice(0)),original=>designerForge(original,d.meta.title),review.sha);
-      note.textContent='See the MIDI panel for the result. Your original file is unchanged.';
+      note.textContent=result;
     }catch(e){note.textContent=e.message;}
     finally{designerBusy=false;paintDesigner();render();}
   }
@@ -223,22 +238,14 @@
     });
     row.append(addButton, syx);
     if (window.bridgeCanStageM6?.(sound,uid)) {
-      const sync = action('Sync',async () => {
-        sync.disabled = true;
-        try { await window.bridgeSyncM6(sound,uid,()=>fetchSound(entry)); }
-        finally { sync.disabled = false; }
-      });
+      const sync = midiAction('Sync', () => window.bridgeSyncM6(sound,uid,()=>fetchSound(entry)));
       row.append(sync);
     } else if (window.bridgeCanTrialRuben?.(sound,uid) || window.bridgeCanCheckAwm2?.(sound)) {
       const pinned=window.bridgeCanTrialRuben?.(sound,uid);
-      const trial = action(pinned?'Sync (experimental)':'Check & Sync (experimental)',async () => {
-        trial.disabled = true;
-        try {
-          await window.bridgeTrialRuben(sound,uid,()=>fetchSound(entry),
+      const trial = midiAction(pinned?'Sync (experimental)':'Check & Sync (experimental)',() =>
+        window.bridgeTrialRuben(sound,uid,()=>fetchSound(entry),
             async original => (await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',
-              {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name,bytes:original},[original])).bytes);
-        } finally { trial.disabled = false; }
-      });
+              {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name,bytes:original},[original])).bytes));
       trial.title = pinned?'Previously verified guarded legacy trial.':'Check AWM2 compatibility (Parts 1–8) before any MIDI write. Unsupported sounds are not sent.';
       row.append(trial);
     }

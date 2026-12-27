@@ -1,3 +1,4 @@
+<!-- FILE: docs/SOUND_DESIGN.md -->
 # Designing and validating a MONTAGE M Performance
 
 This guide carries forward the project's tested musical and engineering lessons.
@@ -411,8 +412,8 @@ the player has already found the natural sound they want.
 4. Use Library Builder → **Check native capture** → explicit **Audition**.
    Save unsaved edits, monitor low, and send only to the temporary edit buffer.
    After playing, **Read current sound, wait until complete, Download
-   capture**. The old Download button can otherwise contain the previous
-   sound. Check title and compare native addresses/payloads, then ask
+   capture**. A write attempt disables the old download until a fresh
+   read completes. Check title and compare native addresses/payloads, then ask
    about playability. No Store.
 
 ## 4. Testing and recording evidence

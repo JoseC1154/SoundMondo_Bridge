@@ -1,3 +1,4 @@
+// FILE: test_legacy_awm2_generic_browser.cjs
 const fs=require('fs'), vm=require('vm'), assert=require('assert/strict'), {webcrypto}=require('crypto');
 const ab=b=>Uint8Array.from(b).buffer;
 const fixtureRoot=process.env.SMBRIDGE_FIXTURE_ROOT;
@@ -129,6 +130,9 @@ async function test(mode){
  const statuses=tree(get('midi-panel')).map(e=>e.textContent);
  const expected={oversize:'Arp scene recall is not verified',stale:'The reviewed Sound Designer draft changed.',tampered:'Unexpected candidate fingerprint.',blocked:scenario==='single'?'Arp scene recall is not verified':'Unmapped legacy oscillator reserved field',cancel:'Experimental audition cancelled.',bad:'or remember a verified Init capture.',changed:'The M6 starting state changed.',good:`Readback: ${current.packets} / ${current.packets} exact blocks.`,auto:`Readback: ${current.packets} / ${current.packets} exact blocks.`,'auto-fail':`Temporary Init may have been written; ${current.title}${current.designer?' (mix draft)':''} was not sent.`};
  assert(statuses.some(s=>s.includes(expected[mode])),JSON.stringify(statuses));
+ if(current.designer)assert(get('designer-status').textContent.includes(expected[mode]));
+ if(mode==='good'||mode==='auto')
+   assert(!tree(get('midi-panel')).find(e=>e.textContent==='Download capture .syx').disabled);
  assert.equal(reads,{oversize:0,stale:0,tampered:1,blocked:0,cancel:0,bad:1,changed:2,good:3,auto:4,'auto-fail':3}[mode]);
  assert.equal(writes.length,mode==='good'?current.packets:mode==='auto'?263+current.packets:mode==='auto-fail'?263:0);
  if(mode.startsWith('auto'))assert.equal(Buffer.concat(writes.slice(0,263).map(x=>Buffer.from(x))).compare(good),0);

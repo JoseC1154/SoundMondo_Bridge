@@ -1,60 +1,1995 @@
 <!doctype html>
 <!-- SoundMondo Bridge | browser UI | source signature: smbridge-ui-v2 -->
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SoundMondo Bridge</title>
+<!-- SynthKitchen Studio — MONTAGE Edition | browser UI | source signature: smbridge-ui-v3-sks -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SynthKitchen Studio — MONTAGE Edition</title>
+<meta name="description" content="SynthKitchen Studio — MONTAGE Edition. Independent desktop-first workstation shell for SoundMondo Bridge, Library Builder, and draft AWM2 mixing.">
 <style>
-[hidden]{display:none!important}:root{color-scheme:dark;font:16px system-ui;background:#151720;color:#eff1f7}
-body{margin:0}main{max-width:48rem;margin:5vh auto;padding:1.25rem}h1{font-size:clamp(1.8rem,6vw,3rem);margin:.3rem 0}
-p,small{color:#bec5d5}form,li,nav{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
-label{width:100%;font-weight:600}button,input{font:inherit;padding:.6rem .8rem;border:1px solid #67718c;border-radius:.45rem}
-button{background:#b6caff;color:#152443;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:default}input{background:#222735;color:#fff;max-width:100%;width:14rem}
-ol{list-style:none;padding:0}li{padding:.8rem 0;border-top:1px solid #3b435a;justify-content:space-between}
-li span{display:grid;gap:.2rem;overflow-wrap:anywhere}iframe{display:none}a{color:#bdccff} .setup{list-style:decimal;padding-left:1.5rem}.setup li{display:list-item;border:0;padding:.25rem 0}#preview{border:1px solid #67718c;border-radius:.6rem;padding:1rem;margin-top:1rem}#preview h2{margin:0;font-size:1.1rem}
-.library-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.65rem;margin-top:.85rem}
-#library-status{margin:.5rem 0 .85rem;padding:.6rem .75rem;border-left:3px solid #b6caff;background:#222735;border-radius:.25rem;min-height:1.4em;color:#eff1f7;overflow-wrap:anywhere}
-#designer-panel{margin:1rem 0;padding:1rem;border:1px solid #67718c;border-radius:.75rem;background:#1c2030}
-#designer-panel h2{margin:0 0 .4rem;font-size:1.3rem}#designer-panel p{margin:.5rem 0}
-.designer-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.75rem;margin:1rem 0}
-.designer-strip{background:#252b3d;border:1px solid #46516d;border-radius:.5rem;padding:.75rem;display:grid;gap:.5rem}
-.designer-strip label{font-size:.9rem;overflow-wrap:anywhere}.designer-strip output{font-size:1.5rem;font-variant-numeric:tabular-nums;font-weight:700}
-.designer-strip input[type=range]{padding:0;width:100%;accent-color:#a9c0ff}.designer-strip small{font-size:.8rem}
-#designer-status{min-height:1.4em;color:#eff1f7;overflow-wrap:anywhere}
-@media(max-width:420px){.designer-grid{grid-template-columns:1fr}.designer-strip{gap:.3rem}}
+[hidden]{display:none!important}
+
+:root{
+  color-scheme:dark;
+  --font-sans:'Inter','SF Pro Text','Segoe UI',system-ui,-apple-system,sans-serif;
+  --font-mono:'JetBrains Mono','SF Mono','Fira Code',ui-monospace,SFMono-Regular,monospace;
+
+  --bg-recess:#0d0f12;
+  --bg-chassis:#121519;
+  --bg-sidebar-top:#1b1f26;
+  --bg-workspace:#16191e;
+  --bg-panel:#1d2128;
+  --bg-panel-elev:#232831;
+  --bg-control:#272d37;
+  --bg-control-hover:#313946;
+
+  --border-subtle:#2b313c;
+  --border-default:#353c49;
+  --border-strong:#434c5c;
+  --highlight-top:rgba(255,255,255,0.055);
+
+  --text-primary:#edf1f7;
+  --text-secondary:#b3bccb;
+  --text-muted:#7d8798;
+  --text-on-accent:#f5f9ff;
+
+  --accent-blue:#256fc4;
+  --accent-blue-top:#2d81dc;
+  --accent-blue-bottom:#1b569c;
+  --accent-blue-edge:#59a2f5;
+  --accent-blue-text:#87c0ff;
+  --accent-blue-soft:rgba(37,111,196,0.16);
+  --focus-ring:rgba(89,162,245,0.58);
+
+  --status-ok:#49b37d;
+  --status-warn:#d6a34a;
+  --status-error:#dc6868;
+  --status-off:#6e7889;
+
+  --sidebar-width:232px;
+  --radius-sm:4px;
+  --radius-md:6px;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+
+html,body{
+  margin:0;
+  padding:0;
+  height:100%;
+  overflow:hidden;
+  background:var(--bg-chassis);
+  color:var(--text-primary);
+  font:13px/1.45 var(--font-sans);
+  -webkit-font-smoothing:antialiased;
+}
+
+a{color:var(--accent-blue-text);text-decoration:none}
+a:hover{text-decoration:underline}
+
+code{
+  font:12px/1.4 var(--font-mono);
+  background:var(--bg-recess);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  padding:1px 5px;
+  color:var(--text-primary);
+}
+
+button,input,select{
+  font:inherit;
+  color:var(--text-primary);
+}
+
+button{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:7px 12px;
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius-sm);
+  background:linear-gradient(180deg,#2d3440 0%,#232933 100%);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+  color:var(--text-primary);
+  font-size:12.5px;
+  font-weight:600;
+  cursor:pointer;
+  transition:background 120ms ease,border-color 120ms ease,box-shadow 120ms ease;
+}
+
+button:hover:not(:disabled){
+  background:linear-gradient(180deg,#353d4b 0%,#2a313c 100%);
+  border-color:#535f73;
+}
+
+button:active:not(:disabled){
+  background:#1f252e;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,0.45);
+}
+
+button:disabled{
+  opacity:0.46;
+  cursor:not-allowed;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible,
+a:focus-visible{
+  outline:2px solid var(--accent-blue-edge);
+  outline-offset:-2px;
+}
+
+button.btn-primary,
+#find,
+#export-library{
+  background:linear-gradient(180deg,var(--accent-blue-top) 0%,var(--accent-blue-bottom) 100%);
+  border-color:var(--accent-blue-edge);
+  color:var(--text-on-accent);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.2);
+}
+
+button.btn-primary:hover:not(:disabled),
+#find:hover:not(:disabled),
+#export-library:hover:not(:disabled){
+  background:linear-gradient(180deg,#388be4 0%,#2263b0 100%);
+  border-color:#72b2f8;
+}
+
+button.btn-sm{
+  padding:5px 9px;
+  font-size:11.5px;
+}
+
+input[type="text"],
+input:not([type]),
+input[type="file"],
+select{
+  background:var(--bg-recess);
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-sm);
+  padding:7px 10px;
+  color:var(--text-primary);
+  font-size:12.5px;
+  max-width:100%;
+  box-shadow:inset 0 1px 2px rgba(0,0,0,0.4);
+}
+
+input::placeholder{color:var(--text-muted)}
+
+input[type="file"]{
+  padding:5px 8px;
+  font-size:12px;
+  cursor:pointer;
+}
+
+input[type="file"]::file-selector-button{
+  margin-right:8px;
+  padding:4px 9px;
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius-sm);
+  background:var(--bg-control);
+  color:var(--text-primary);
+  font:inherit;
+  font-weight:600;
+  cursor:pointer;
+}
+
+input[type="file"]::file-selector-button:hover{
+  background:var(--bg-control-hover);
+}
+
+select:disabled{
+  opacity:0.5;
+  cursor:not-allowed;
+}
+
+/* =========================================================
+   APP SHELL: Permanent full-height sidebar, no top header
+   ========================================================= */
+.app-shell{
+  display:grid;
+  grid-template-columns:var(--sidebar-width) minmax(0,1fr);
+  height:100vh;
+  height:100dvh;
+  width:100%;
+  overflow:hidden;
+  background:var(--bg-workspace);
+}
+
+/* --- Left Sidebar --- */
+.sidebar{
+  display:flex;
+  flex-direction:column;
+  height:100%;
+  min-height:0;
+  overflow:hidden;
+  background:linear-gradient(180deg,var(--bg-sidebar-top) 0%,var(--bg-chassis) 100%);
+  border-right:1px solid var(--border-strong);
+  box-shadow:inset -1px 0 0 rgba(0,0,0,0.5);
+  user-select:none;
+}
+
+/* Fixed Top Branding */
+.sidebar-brand{
+  flex:0 0 auto;
+  padding:15px 14px 13px;
+  border-bottom:1px solid var(--border-strong);
+  background:linear-gradient(180deg,#222730 0%,#191d24 100%);
+  box-shadow:inset 0 1px 0 var(--highlight-top),0 1px 0 rgba(0,0,0,0.55);
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+}
+
+.brand-lockup{
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+
+.brand-mark{
+  flex:0 0 28px;
+  width:28px;
+  height:28px;
+  display:block;
+}
+
+.brand-text{
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  gap:1px;
+}
+
+.brand-name{
+  font-size:13.5px;
+  font-weight:700;
+  letter-spacing:-0.015em;
+  line-height:1.15;
+  color:var(--text-primary);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.brand-edition{
+  font-family:var(--font-mono);
+  font-size:9.5px;
+  font-weight:600;
+  letter-spacing:0.1em;
+  text-transform:uppercase;
+  color:var(--accent-blue-text);
+  line-height:1.2;
+}
+
+.brand-tagline{
+  margin:2px 0 0;
+  padding-top:6px;
+  border-top:1px solid var(--border-subtle);
+  font-size:10.5px;
+  letter-spacing:0.03em;
+  color:var(--text-muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* Exactly 6 Equal Vertically Expanding Navigation Buttons */
+.sidebar-nav{
+  flex:1 1 0;
+  min-height:0;
+  display:grid;
+  grid-template-rows:repeat(6,1fr);
+  gap:0;
+  margin:0;
+  padding:0;
+  overflow:hidden;
+}
+
+.nav-btn{
+  position:relative;
+  width:100%;
+  height:100%;
+  min-height:0;
+  margin:0;
+  padding:0 14px 0 18px;
+  border:0;
+  border-radius:0;
+  border-bottom:1px solid #0b0d10;
+  background:linear-gradient(180deg,#1c2027 0%,#171a20 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,0.035);
+  color:var(--text-secondary);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  text-align:left;
+  cursor:pointer;
+  overflow:hidden;
+}
+
+.nav-btn::before{
+  content:'';
+  position:absolute;
+  left:0;
+  top:0;
+  bottom:0;
+  width:3px;
+  background:transparent;
+  transition:background 120ms ease;
+}
+
+.nav-btn:hover:not(:disabled){
+  background:linear-gradient(180deg,#252b34 0%,#1e232b 100%);
+  color:var(--text-primary);
+}
+
+.nav-btn:hover:not(:disabled)::before{
+  background:rgba(89,162,245,0.45);
+}
+
+button.nav-btn[aria-current="page"]:enabled{
+  background:linear-gradient(180deg,var(--accent-blue-top) 0%,var(--accent-blue-bottom) 100%);
+  color:var(--text-on-accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    inset 0 -1px 0 rgba(0,0,0,0.35);
+}
+
+.nav-btn[aria-current="page"]::before{
+  background:#8cc4ff;
+}
+
+.nav-btn:focus-visible{
+  box-shadow:inset 0 0 0 2px var(--focus-ring);
+}
+
+.nav-btn-left{
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-width:0;
+}
+
+.nav-icon{
+  flex:0 0 16px;
+  width:16px;
+  height:16px;
+  opacity:0.78;
+}
+
+.nav-btn[aria-current="page"] .nav-icon{
+  opacity:1;
+}
+
+.nav-copy{
+  display:flex;
+  flex-direction:column;
+  gap:2px;
+  min-width:0;
+}
+
+.nav-label{
+  font-size:13px;
+  font-weight:650;
+  letter-spacing:-0.01em;
+  line-height:1.15;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.nav-sub{
+  font-size:10.5px;
+  font-weight:500;
+  line-height:1.15;
+  color:var(--text-muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+.nav-btn[aria-current="page"] .nav-sub{
+  color:rgba(235,244,255,0.82);
+}
+
+.nav-led{
+  flex:0 0 6px;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:#313845;
+  box-shadow:inset 0 1px 1px rgba(0,0,0,0.65);
+}
+
+.nav-btn[aria-current="page"] .nav-led{
+  background:#cfe6ff;
+  box-shadow:0 0 6px rgba(140,196,255,0.85);
+}
+
+/* Fixed Bottom Controls (Settings + Hardware / Audio Status) */
+.sidebar-footer{
+  flex:0 0 auto;
+  border-top:1px solid var(--border-strong);
+  background:var(--bg-chassis);
+  display:flex;
+  flex-direction:column;
+}
+
+.settings-btn{
+  position:relative;
+  width:100%;
+  padding:10px 14px 10px 18px;
+  border:0;
+  border-radius:0;
+  border-bottom:1px solid var(--border-subtle);
+  background:linear-gradient(180deg,#1f242c 0%,#181c22 100%);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+  color:var(--text-secondary);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:12.5px;
+  font-weight:600;
+  text-align:left;
+}
+
+.settings-btn::before{
+  content:'';
+  position:absolute;
+  left:0;
+  top:0;
+  bottom:0;
+  width:3px;
+  background:transparent;
+}
+
+.settings-btn:hover:not(:disabled){
+  background:linear-gradient(180deg,#272d37 0%,#20252d 100%);
+  color:var(--text-primary);
+}
+
+button.settings-btn[aria-current="page"]:enabled{
+  background:linear-gradient(180deg,var(--accent-blue-top) 0%,var(--accent-blue-bottom) 100%);
+  color:var(--text-on-accent);
+}
+
+.settings-btn[aria-current="page"]::before{
+  background:#8cc4ff;
+}
+
+.settings-btn:focus-visible{
+  box-shadow:inset 0 0 0 2px var(--focus-ring);
+}
+
+.engine-status-btn{
+  width:100%;
+  border:0;
+  border-radius:0;
+  background:var(--bg-recess);
+  box-shadow:none;
+  padding:9px 14px 10px;
+  display:flex;
+  flex-direction:column;
+  align-items:stretch;
+  gap:5px;
+  text-align:left;
+  cursor:pointer;
+}
+
+.engine-status-btn:hover:not(:disabled){
+  background:#13161b;
+}
+
+.engine-status-btn:focus-visible{
+  box-shadow:inset 0 0 0 2px var(--focus-ring);
+}
+
+.status-line{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:10.5px;
+  line-height:1.25;
+}
+
+.status-key{
+  font-family:var(--font-mono);
+  font-size:9.5px;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--text-muted);
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  flex:0 0 auto;
+}
+
+.dot{
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:var(--status-off);
+  flex:0 0 6px;
+}
+
+.dot.is-ok{background:var(--status-ok)}
+.dot.is-warn{background:var(--status-warn)}
+
+.status-val{
+  font-family:var(--font-mono);
+  font-size:10px;
+  color:var(--text-secondary);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  min-width:0;
+}
+
+/* =========================================================
+   WORKSPACE: ONLY Scrollable Container
+   ========================================================= */
+.workspace{
+  height:100%;
+  min-height:0;
+  min-width:0;
+  overflow-y:auto;
+  overflow-x:hidden;
+  background:
+    radial-gradient(ellipse 900px 340px at 85% -120px,rgba(45,129,220,0.06),transparent 65%),
+    var(--bg-workspace);
+  padding:20px 26px 32px;
+}
+
+.workspace-inner{
+  max-width:1060px;
+  margin:0 auto;
+  display:flex;
+  flex-direction:column;
+  gap:16px;
+}
+
+.view{
+  display:flex;
+  flex-direction:column;
+  gap:14px;
+}
+
+.view-head{
+  display:flex;
+  align-items:flex-end;
+  justify-content:space-between;
+  gap:16px;
+  padding-bottom:12px;
+  border-bottom:1px solid var(--border-subtle);
+  flex-wrap:wrap;
+}
+
+.view-title-group{
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-width:0;
+}
+
+.view-title-row{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+
+.view-head h1,
+.view-head h2{
+  margin:0;
+  font-size:21px;
+  font-weight:700;
+  letter-spacing:-0.02em;
+  line-height:1.15;
+  color:var(--text-primary);
+}
+
+.view-head p{
+  margin:0;
+  font-size:12.5px;
+  color:var(--text-secondary);
+}
+
+/* Status Chips */
+.badge{
+  display:inline-flex;
+  align-items:center;
+  padding:2px 7px;
+  border-radius:3px;
+  font-family:var(--font-mono);
+  font-size:10px;
+  font-weight:600;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  border:1px solid var(--border-default);
+  background:var(--bg-recess);
+  color:var(--text-muted);
+  white-space:normal;
+}
+
+.badge-supported{
+  border-color:rgba(89,162,245,0.42);
+  background:var(--accent-blue-soft);
+  color:var(--accent-blue-text);
+}
+
+.badge-exp{
+  border-color:rgba(214,163,74,0.42);
+  background:rgba(214,163,74,0.12);
+  color:#e8c176;
+}
+
+.badge-planned{
+  border-color:var(--border-default);
+  background:rgba(110,120,137,0.1);
+  color:var(--text-muted);
+}
+
+/* Metallic Panels */
+.panel{
+  background:var(--bg-panel);
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-md);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+  padding:15px 16px;
+}
+
+.panel-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:10px;
+  flex-wrap:wrap;
+}
+
+.panel-head h2,
+.panel-head h3{
+  margin:0;
+  font-size:12px;
+  font-weight:700;
+  letter-spacing:0.05em;
+  text-transform:uppercase;
+  color:var(--text-secondary);
+}
+
+.panel p{
+  margin:0;
+  color:var(--text-secondary);
+}
+
+.panel-note{
+  font-size:11.5px;
+  color:var(--text-muted);
+  line-height:1.45;
+}
+
+/* Grids */
+.grid-2{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+}
+
+.grid-3{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+
+.grid-4{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:10px;
+}
+
+/* Home Action Tiles */
+.action-tile{
+  width:100%;
+  min-height:82px;
+  padding:13px 14px;
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-md);
+  background:linear-gradient(180deg,#222730 0%,#1b1f26 100%);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:8px;
+  text-align:left;
+}
+
+.action-tile:hover:not(:disabled){
+  background:linear-gradient(180deg,#29303b 0%,#20252d 100%);
+  border-color:var(--accent-blue-edge);
+}
+
+.action-tile-top{
+  width:100%;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+}
+
+.action-tile strong{
+  font-size:13.5px;
+  font-weight:650;
+  color:var(--text-primary);
+}
+
+.action-tile span:not(.badge){
+  font-size:11.5px;
+  font-weight:400;
+  color:var(--text-muted);
+  line-height:1.35;
+}
+
+/* Key-Value Data Rows */
+.spec-list{
+  display:flex;
+  flex-direction:column;
+  margin:0;
+  padding:0;
+  list-style:none;
+}
+
+.spec-row{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:14px;
+  padding:7px 0;
+  border-top:1px solid var(--border-subtle);
+  font-size:12px;
+}
+
+.spec-row:first-child{
+  border-top:0;
+  padding-top:2px;
+}
+
+.spec-row:last-child{
+  padding-bottom:2px;
+}
+
+.spec-key{
+  color:var(--text-secondary);
+  flex:0 0 auto;
+}
+
+.spec-val{
+  font-family:var(--font-mono);
+  font-size:11.5px;
+  color:var(--text-primary);
+  text-align:right;
+  overflow-wrap:anywhere;
+}
+
+.spec-val.is-muted{color:var(--text-muted)}
+.spec-val.is-warn{color:#e8c176}
+
+/* Offline Meter Wells (Truthful: NO fake signal values) */
+.offline-meters{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+
+.meter-well{
+  background:var(--bg-recess);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  padding:9px 11px;
+  display:flex;
+  flex-direction:column;
+  gap:6px;
+}
+
+.meter-well-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-family:var(--font-mono);
+  font-size:10px;
+  letter-spacing:0.06em;
+  text-transform:uppercase;
+  color:var(--text-muted);
+}
+
+.meter-track{
+  height:7px;
+  border-radius:2px;
+  background:#15181d;
+  border:1px solid #242933;
+}
+
+/* Inline MIDI Mirror Bar */
+.midi-mirror-bar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:8px 12px;
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  background:var(--bg-recess);
+  font-size:11.5px;
+  flex-wrap:wrap;
+}
+
+.midi-mirror-text{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  color:var(--text-secondary);
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+
+/* Alert / Notice Strip */
+.notice-banner{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  padding:9px 12px;
+  border-radius:var(--radius-sm);
+  border:1px solid rgba(214,163,74,0.35);
+  background:rgba(214,163,74,0.08);
+  color:#e8c176;
+  font-size:12px;
+  flex-wrap:wrap;
+}
+
+/* =========================================================
+   BRIDGE VIEW (Existing SoundMondo Controls & Lists)
+   ========================================================= */
+.bridge-forms{
+  display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+  gap:12px;
+}
+
+#search,
+#performance-search{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+  background:var(--bg-panel);
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-md);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+  padding:13px 14px;
+}
+
+#search label,
+#performance-search label{
+  width:100%;
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:0.05em;
+  text-transform:uppercase;
+  color:var(--text-secondary);
+}
+
+#user-id,
+#performance-id{
+  flex:1 1 160px;
+  min-width:130px;
+}
+
+#status,
+#library-status,
+#designer-status{
+  margin:0;
+  padding:8px 11px;
+  border-left:3px solid var(--accent-blue);
+  background:var(--bg-recess);
+  border-top:1px solid var(--border-subtle);
+  border-right:1px solid var(--border-subtle);
+  border-bottom:1px solid var(--border-subtle);
+  border-radius:0 var(--radius-sm) var(--radius-sm) 0;
+  min-height:1.4em;
+  font-size:12px;
+  color:var(--text-primary);
+  overflow-wrap:anywhere;
+}
+
+#sounds,
+#collection{
+  list-style:none;
+  margin:0;
+  padding:0;
+  display:flex;
+  flex-direction:column;
+  gap:0;
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-md);
+  background:var(--bg-panel);
+  overflow:hidden;
+}
+
+#sounds:empty,
+#collection:empty{
+  display:none;
+}
+
+#sounds li,
+#collection li{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:10px 13px;
+  border-top:1px solid var(--border-subtle);
+  background:var(--bg-panel);
+}
+
+#sounds li:first-child,
+#collection li:first-child{
+  border-top:0;
+}
+
+#sounds li:hover,
+#collection li:hover{
+  background:var(--bg-panel-elev);
+}
+
+#sounds li span,
+#collection li span{
+  flex:1 1 210px;
+  min-width:0;
+  display:grid;
+  gap:2px;
+  overflow-wrap:anywhere;
+}
+
+#sounds li strong{
+  font-size:13px;
+  font-weight:650;
+  color:var(--text-primary);
+}
+
+#sounds li small{
+  font-family:var(--font-mono);
+  font-size:11px;
+  color:var(--text-muted);
+}
+
+#sounds li button,
+#collection li button{
+  padding:5px 10px;
+  font-size:11.5px;
+}
+
+nav[aria-label="Sound pages"]{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+}
+
+#preview{
+  border:1px solid var(--border-strong);
+  border-left:3px solid var(--status-warn);
+  border-radius:var(--radius-md);
+  padding:14px 16px;
+  background:var(--bg-panel);
+}
+
+#preview h2{
+  margin:0 0 6px;
+  font-size:14px;
+  color:var(--text-primary);
+}
+
+#preview p{
+  margin:0 0 8px;
+  font-size:12.5px;
+  color:var(--text-secondary);
+}
+
+.setup{
+  margin:0;
+  padding-left:18px;
+  color:var(--text-secondary);
+  font-size:12.5px;
+}
+
+.setup li{
+  padding:2px 0;
+}
+
+.fine-print{
+  font-size:11.5px;
+  color:var(--text-muted);
+  line-height:1.45;
+  margin:0;
+}
+
+/* =========================================================
+   LIBRARY VIEW
+   ========================================================= */
+#library-builder{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+}
+
+.library-controls{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:12px;
+  align-items:end;
+}
+
+.field-group{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+}
+
+.field-group label{
+  font-size:11px;
+  font-weight:700;
+  letter-spacing:0.05em;
+  text-transform:uppercase;
+  color:var(--text-secondary);
+}
+
+.library-actions{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+
+/* =========================================================
+   DESIGNER VIEW (AWM2 Draft Layer Mixer + 16-Part Slot Map)
+   ========================================================= */
+#designer-panel{
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  padding:15px 16px;
+  border:1px solid var(--accent-blue-edge);
+  border-radius:var(--radius-md);
+  background:var(--bg-panel);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+}
+
+#designer-panel h2{
+  margin:0;
+  font-size:15px;
+  color:var(--text-primary);
+}
+
+#designer-panel p{
+  margin:0;
+}
+
+#designer-content > strong{
+  display:block;
+  font-size:14px;
+  color:var(--accent-blue-text);
+  margin-bottom:8px;
+  font-family:var(--font-mono);
+}
+
+.designer-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(130px,1fr));
+  gap:10px;
+  margin:10px 0 12px;
+}
+
+.designer-strip{
+  background:var(--bg-recess);
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-sm);
+  padding:10px;
+  display:grid;
+  gap:6px;
+}
+
+.designer-strip label{
+  font-size:11.5px;
+  font-weight:600;
+  color:var(--text-secondary);
+  overflow-wrap:anywhere;
+}
+
+.designer-strip output{
+  font-family:var(--font-mono);
+  font-size:20px;
+  font-variant-numeric:tabular-nums;
+  font-weight:700;
+  color:var(--text-primary);
+  line-height:1.1;
+}
+
+.designer-strip input[type="range"]{
+  padding:0;
+  width:100%;
+  accent-color:var(--accent-blue);
+  cursor:pointer;
+}
+
+.designer-strip small{
+  font-family:var(--font-mono);
+  font-size:10.5px;
+  color:var(--text-muted);
+}
+
+/* 16-Part Architecture Reference Grid */
+.parts-grid{
+  display:grid;
+  grid-template-columns:repeat(8,minmax(0,1fr));
+  gap:6px;
+}
+
+.part-slot{
+  background:var(--bg-recess);
+  border:1px solid var(--border-subtle);
+  border-radius:var(--radius-sm);
+  padding:7px 8px;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
+  min-width:0;
+}
+
+.part-slot.is-kbd{
+  border-color:rgba(89,162,245,0.3);
+}
+
+.part-slot-num{
+  font-family:var(--font-mono);
+  font-size:10px;
+  font-weight:700;
+  color:var(--text-secondary);
+  font-variant-numeric:tabular-nums;
+}
+
+.part-slot.is-kbd .part-slot-num{
+  color:var(--accent-blue-text);
+}
+
+.part-slot-meta{
+  font-size:9.5px;
+  font-family:var(--font-mono);
+  color:var(--text-muted);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+
+/* =========================================================
+   SETTINGS & MIDI PANEL
+   ========================================================= */
+#midi-panel{
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-md);
+  background:var(--bg-panel);
+  box-shadow:inset 0 1px 0 var(--highlight-top);
+  padding:12px 15px;
+}
+
+#midi-panel summary{
+  cursor:pointer;
+  font-size:13px;
+  font-weight:700;
+  letter-spacing:0.03em;
+  color:var(--text-primary);
+  list-style:none;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:2px 0;
+}
+
+#midi-panel summary::after{
+  content:'▸';
+  font-size:11px;
+  color:var(--text-muted);
+}
+
+#midi-panel[open] summary{
+  padding-bottom:10px;
+  margin-bottom:10px;
+  border-bottom:1px solid var(--border-subtle);
+}
+
+#midi-panel[open] summary::after{
+  content:'▾';
+}
+
+#midi-panel[open]{
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+
+#midi-panel[open]::details-content{
+  display:flex;
+  flex-direction:column;
+  gap:9px;
+}
+#midi-panel p[role="status"]:empty{display:none}
+
+#midi-panel p[role="status"]{
+  margin:0;
+  padding:7px 10px;
+  border-left:3px solid var(--border-strong);
+  background:var(--bg-recess);
+  border-radius:0 var(--radius-sm) var(--radius-sm) 0;
+  font-size:12px;
+  color:var(--text-primary);
+  overflow-wrap:anywhere;
+}
+
+#midi-panel small{
+  color:var(--text-muted);
+  font-size:11.5px;
+}
+
+#midi-panel label{
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+  font-weight:600;
+  color:var(--text-secondary);
+}
+
+#midi-panel select{
+  min-width:220px;
+  max-width:100%;
+}
+
+#midi-panel button{
+  align-self:flex-start;
+  margin-right:4px;
+}
+
+#midi-connect,
+#midi-disconnect{
+  display:inline-flex;
+}
+
+/* Empty / Unavailable States */
+.empty-panel{
+  border:1px dashed var(--border-strong);
+  border-radius:var(--radius-md);
+  background:rgba(13,15,18,0.55);
+  padding:22px 20px;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  gap:10px;
+}
+
+.empty-panel h3{
+  margin:0;
+  font-size:14.5px;
+  color:var(--text-primary);
+}
+
+.empty-panel p{
+  margin:0;
+  font-size:12.5px;
+  color:var(--text-secondary);
+  max-width:64ch;
+}
+
+iframe{display:none}
+
+/* =========================================================
+   RESPONSIVE DESKTOP ADJUSTMENTS
+   ========================================================= */
+@media (max-width: 1120px){
+  :root{--sidebar-width:210px}
+  .workspace{padding:16px 18px 26px}
+  .grid-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bridge-forms{grid-template-columns:1fr}
+  .parts-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+
+@media (max-width: 860px){
+  :root{--sidebar-width:188px}
+  .grid-2,
+  .grid-3,
+  .library-controls,
+  .offline-meters{grid-template-columns:1fr}
+}
+
+@media (max-height: 700px){
+  .sidebar-brand{padding:10px 12px 9px;gap:3px}
+  .brand-tagline{padding-top:4px;font-size:10px}
+  .nav-btn{padding:0 12px 0 15px}
+  .nav-sub{font-size:10px}
+  .settings-btn{padding:8px 12px 8px 15px}
+  .engine-status-btn{padding:7px 12px 8px}
+}
+
+@media (max-height: 580px){
+  .brand-tagline{display:none}
+  .nav-sub{display:none}
+}
+
+/* Keep the six full-height targets and the status strip visible on narrow screens. */
+@media (max-width: 860px){
+  .brand-name{white-space:normal}
+  .status-val{white-space:normal;text-align:right}
+  .spec-key{flex:0 1 auto}
+  .workspace{overflow-wrap:anywhere}
+  .panel-head,.meter-well-head,.action-tile-top,.notice-banner{flex-wrap:wrap}
+  .badge,.part-slot-meta{white-space:normal}
+  .field-group,.library-controls>*,.bridge-forms>*,#midi-panel label{min-width:0}
+  #midi-panel select,#user-id,#performance-id{min-width:0}
+  .workspace button{max-width:100%}
+}
+@media (max-width: 640px){
+  :root{--sidebar-width:104px}
+  .sidebar-brand{padding:10px 5px;text-align:center}
+  .brand-lockup,.nav-btn-left{flex-direction:column;gap:5px}
+  .brand-name{font-size:12px}
+  .brand-edition{font-size:8px;margin-top:3px}
+  .brand-tagline,.nav-sub,.nav-led{display:none}
+  .sidebar .nav-btn,.sidebar .settings-btn{justify-content:center;padding-inline:3px;text-align:center}
+  .nav-label,.settings-btn{font-size:12px}
+  .sidebar .engine-status-btn{padding:8px 3px;gap:8px}
+  .status-line{flex-direction:column;gap:1px}
+  .status-val{text-align:center}
+  .workspace{padding:12px 9px 24px}
+  .grid-4{grid-template-columns:1fr}
+  .brand-name{overflow-wrap:anywhere}
+  .parts-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .spec-row{flex-direction:column;gap:3px}
+  .spec-val{text-align:left}
+  .panel,#library-builder,#midi-panel,#designer-panel,.empty-panel{padding:10px}
+  .workspace input[type="file"]{width:100%}
+  .workspace button{min-height:36px}
+  .workspace .designer-grid{grid-template-columns:1fr}
+}
+@media (max-height: 460px){
+  .sidebar-brand{padding:5px}
+  .brand-tagline,.brand-mark,.nav-icon,.nav-sub,.brand-edition{display:none}
+  .sidebar .engine-status-btn,.sidebar .settings-btn{padding-block:4px}
+  .sidebar .engine-status-btn{gap:2px}
+}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{
+    transition:none!important;
+    animation:none!important;
+  }
+}
 </style>
-<main><h1>SoundMondo Bridge</h1><p>Find public sounds and export a library for your MONTAGE M.</p>
-<details id="midi-panel" hidden><summary>MIDI connection preview</summary>
-<p id="midi-status" role="status">Not connected. This check does not send anything to your keyboard.</p>
-<button type="button" id="midi-connect">Detect MIDI ports</button>
-<button type="button" id="midi-disconnect" disabled>Disconnect</button>
-<label for="midi-in">Input</label><select id="midi-in" disabled></select>
-<label for="midi-out">Output</label><select id="midi-out" disabled></select>
-</details>
-<form id="search"><label for="user-id">SoundMondo user ID</label><input id="user-id" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required placeholder="Profile number"><button id="find">Find sounds</button></form>
-<section id="preview" hidden aria-labelledby="preview-title"><h2 id="preview-title">Run the converter on your computer</h2><p>GitHub Pages can open a public SoundMondo profile, but it can’t run the Bridge’s sound lookup or .Y2L export.</p><ol class="setup"><li><a href="https://github.com/JoseC1154/SoundMondo_Bridge/archive/refs/heads/main.zip">Download the Bridge ZIP</a> and unzip it.</li><li>In Terminal, open the extracted folder and run <code>python3 bridge.py</code>.</li><li>Leave Terminal open and visit <a href="http://127.0.0.1:8765/">127.0.0.1:8765</a>.</li></ol></section>
-<form id="performance-search" hidden><label for="performance-id">Performance ID or SoundMondo link</label><input id="performance-id" required maxlength="300" placeholder="131049"><button>Find performance</button></form>
-<p role="status" id="status">Enter the number from the end of a SoundMondo profile link.</p>
-<ol id="sounds"></ol><nav aria-label="Sound pages"><button id="prev" hidden>Previous</button><button id="next" hidden>Next page</button></nav>
-<p><small>Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. Export does not write to your keyboard. Verified or experimental Sync requires explicit confirmation and uses the temporary edit buffer.</small></p>
-<section id="library-builder" hidden aria-labelledby="library-title">
-<h2 id="library-title">Library Builder</h2>
-<label for="collection-name">Library name</label><input id="collection-name" maxlength="60" placeholder="Jose Worship Collection">
-<label for="local-syx">Import local .syx files</label><input id="local-syx" type="file" accept=".syx" multiple>
-<div class="library-actions">
-<button id="export-library" type="button" aria-describedby="library-status">Export combined .Y2L</button>
-<button id="clear-library" type="button">Clear all</button>
+</head>
+<body>
+<div class="app-shell">
+  <!-- Permanent full-viewport-height left sidebar (no horizontal header above it) -->
+  <aside class="sidebar" aria-label="SynthKitchen Studio navigation">
+    <div class="sidebar-brand">
+      <div class="brand-lockup">
+        <!-- Original geometric SynthKitchen Studio vector mark (no vendor logos) -->
+        <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
+          <rect x="0.75" y="0.75" width="26.5" height="26.5" rx="4.5" fill="#121519" stroke="#3d4656" stroke-width="1.5"/>
+          <rect x="5" y="7" width="18" height="3" rx="1" fill="#59a2f5"/>
+          <rect x="5" y="12.5" width="12" height="3" rx="1" fill="#c7d1e0"/>
+          <rect x="19" y="12.5" width="4" height="3" rx="1" fill="#2d81dc"/>
+          <rect x="5" y="18" width="7" height="3" rx="1" fill="#7d8798"/>
+          <rect x="14" y="18" width="9" height="3" rx="1" fill="#3b89e0"/>
+        </svg>
+        <div class="brand-text">
+          <div class="brand-name">SynthKitchen Studio</div>
+          <div class="brand-edition">MONTAGE Edition</div>
+        </div>
+      </div>
+      <p class="brand-tagline">Create. Blend. Refine. Play.</p>
+    </div>
+
+    <!-- Exactly six equal vertically expanding navigation buttons -->
+    <nav class="sidebar-nav" aria-label="Workspace navigation">
+      <button type="button" class="nav-btn" data-view="home" aria-current="page">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 7.2L8 2.5l6 4.7V13.5a.5.5 0 0 1-.5.5h-3.8V9.5H6.3V14H2.5a.5.5 0 0 1-.5-.5V7.2Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+          </svg>
+          <span class="nav-copy">
+            <span class="nav-label">Home</span>
+            <span class="nav-sub">Workstation overview</span>
+          </span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="bridge">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2.5 5.5h9M9 3l2.5 2.5L9 8M13.5 10.5h-9M7 8l-2.5 2.5L7 13" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="nav-copy">
+            <span class="nav-label">Bridge</span>
+            <span class="nav-sub">Browse, export, sync</span>
+          </span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="designer">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.5 2.5v11M8 2.5v11M12.5 2.5v11" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" opacity=".55"/>
+            <rect x="2" y="4.5" width="3" height="2.4" rx=".6" fill="currentColor"/>
+            <rect x="6.5" y="8.5" width="3" height="2.4" rx=".6" fill="currentColor"/>
+            <rect x="11" y="6" width="3" height="2.4" rx=".6" fill="currentColor"/>
+          </svg>
+          <span class="nav-copy">
+            <span class="nav-label">Designer</span>
+            <span class="nav-sub">AWM2 draft mixer</span>
+          </span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="sound-match">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M2 8h2l1.6-4.5 2.4 9 2-6 1.5 1.5H14" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span class="nav-copy">
+            <span class="nav-label">Sound Match</span>
+            <span class="nav-sub">Planned</span>
+          </span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="editor">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="5" stroke="currentColor" stroke-width="1.35"/>
+            <path d="M8 8l3-2.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            <circle cx="8" cy="8" r="1.1" fill="currentColor"/>
+          </svg>
+          <span class="nav-copy">
+            <span class="nav-label">Editor</span>
+            <span class="nav-sub">Planned</span>
+          </span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="nav-btn" data-view="library">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="3" height="11" rx=".6" stroke="currentColor" stroke-width="1.3"/>
+            <rect x="6.5" y="4" width="3" height="9.5" rx=".6" stroke="currentColor" stroke-width="1.3"/>
+            <rect x="10.5" y="2.5" width="3" height="11" rx=".6" stroke="currentColor" stroke-width="1.3"/>
+          </svg>
+          <span class="nav-copy">
+            <span class="nav-label">Library</span>
+            <span class="nav-sub">Builder &amp; .syx import</span>
+          </span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+    </nav>
+
+    <!-- Fixed Bottom Settings & Truthful Hardware / Audio Engine Status -->
+    <div class="sidebar-footer">
+      <button type="button" class="settings-btn" data-view="settings">
+        <span class="nav-btn-left">
+          <svg class="nav-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="8" cy="8" r="2.2" stroke="currentColor" stroke-width="1.35"/>
+            <path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/>
+          </svg>
+          <span>Settings</span>
+        </span>
+        <span class="nav-led" aria-hidden="true"></span>
+      </button>
+
+      <button type="button" class="engine-status-btn" data-view="settings" aria-label="Hardware and audio engine status. Open Settings.">
+        <span class="status-line">
+          <span class="status-key"><span class="dot" id="sidebar-midi-dot"></span>MIDI</span>
+          <span class="status-val" id="sidebar-midi-state">Not connected</span>
+        </span>
+        <span class="status-line">
+          <span class="status-key"><span class="dot"></span>Audio</span>
+          <span class="status-val">Unavailable</span>
+        </span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Only scrollable region -->
+  <main class="workspace" id="workspace">
+    <div class="workspace-inner">
+
+      <!-- ============ VIEW 1: HOME ============ -->
+      <section class="view" id="view-home" data-view-panel="home" aria-labelledby="home-heading">
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h1 id="home-heading">SynthKitchen Studio</h1>
+              <span class="badge badge-supported">MONTAGE Edition</span>
+            </div>
+            <p>Create. Blend. Refine. Play. — Independent local workstation shell for MONTAGE M sound workflows.</p>
+          </div>
+          <span class="badge badge-planned">Desktop Shell Preview</span>
+        </div>
+
+        <div class="notice-banner" id="home-nonlocal-banner" hidden>
+          <span>Running in static preview mode. Lookup, Library Builder export, and Web MIDI require the local server (<code>python3 bridge.py</code>).</span>
+          <button type="button" class="btn-sm" data-view-jump="bridge">Open Setup Guide</button>
+        </div>
+
+        <div class="grid-4" aria-label="Workstation shortcuts">
+          <button type="button" class="action-tile" data-view-jump="bridge">
+            <span class="action-tile-top">
+              <strong>Bridge</strong>
+              <span class="badge badge-supported">Local</span>
+            </span>
+            <span>Look up public SoundMondo sounds, export <code>.Y2L</code>, or check experimental Sync.</span>
+          </button>
+
+          <button type="button" class="action-tile" data-view-jump="library">
+            <span class="action-tile-top">
+              <strong>Library</strong>
+              <span class="badge badge-supported">Local</span>
+            </span>
+            <span>Queue up to 32 sources, import local <code>.syx</code> files, and build combined libraries.</span>
+          </button>
+
+          <button type="button" class="action-tile" data-view-jump="designer">
+            <span class="action-tile-top">
+              <strong>Designer</strong>
+              <span class="badge badge-exp">Draft</span>
+            </span>
+            <span>Inspect and remix Part 1–8 volumes for compatible local MODX AWM2 files offline.</span>
+          </button>
+
+          <button type="button" class="action-tile" data-view-jump="settings">
+            <span class="action-tile-top">
+              <strong>MIDI &amp; Settings</strong>
+              <span class="badge badge-supported">Local</span>
+            </span>
+            <span>Configure Web MIDI Port 1, capture/readback, verified Init baseline, and safety checks.</span>
+          </button>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Hardware Capacity vs. Current Coverage</h2>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">Performance Parts (Hardware)</span><span class="spec-val">Up to 16 Parts</span></li>
+              <li class="spec-row"><span class="spec-key">Simultaneous Keyboard Control</span><span class="spec-val">Up to 8 Parts max</span></li>
+              <li class="spec-row"><span class="spec-key">General Legacy AWM2 Sync Gate</span><span class="spec-val is-warn">MODX Parts 1–8 only</span></li>
+              <li class="spec-row"><span class="spec-key">Native Capture Audition</span><span class="spec-val is-warn">Reviewed SHA-256 only</span></li>
+              <li class="spec-row"><span class="spec-key">Library Export Queue</span><span class="spec-val">32 sources (M limit: 24 .Y2L)</span></li>
+              <li class="spec-row"><span class="spec-key">Store / User-Bank Overwrite</span><span class="spec-val">Never sent</span></li>
+            </ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>Module Readiness</h2>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">SoundMondo Bridge &amp; Export</span><span class="spec-val" data-local-capability>Supported</span></li>
+              <li class="spec-row"><span class="spec-key">Library Builder &amp; Local .syx</span><span class="spec-val" data-local-capability>Supported</span></li>
+              <li class="spec-row"><span class="spec-key">Sound Designer (AWM2 Volume)</span><span class="spec-val is-warn" data-local-capability>Preview / Draft only</span></li>
+              <li class="spec-row"><span class="spec-key">Sound Match</span><span class="spec-val is-muted">Planned / Unavailable</span></li>
+              <li class="spec-row"><span class="spec-key">Full Patch Editor (FM-X / AN-X)</span><span class="spec-val is-muted">Planned / Unavailable</span></li>
+              <li class="spec-row"><span class="spec-key">ESP Host / Audio Engine</span><span class="spec-val is-muted">Unavailable</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Audio Engine &amp; Live Metering</h2>
+            <span class="badge badge-planned">Unavailable</span>
+          </div>
+          <div class="offline-meters" aria-label="Audio meters unavailable">
+            <div class="meter-well">
+              <div class="meter-well-head"><span>Main L / R Output</span><span>No engine</span></div>
+              <div class="meter-track" aria-hidden="true"></div>
+            </div>
+            <div class="meter-well">
+              <div class="meter-well-head"><span>Acoustic Level &amp; Feel</span><span>Hardware listen required</span></div>
+              <div class="meter-track" aria-hidden="true"></div>
+            </div>
+          </div>
+          <p class="panel-note" style="margin-top:9px">No audio engine, DSP meter, or ESP plugin host is connected in this shell preview. Numeric Part volumes and byte-level readbacks are never acoustic loudness measurements.</p>
+        </div>
+
+        <p class="fine-print">Independent project built on SoundMondo Bridge — not affiliated with or endorsed by Yamaha Corporation. Conversion uses checksum-pinned YSFC Forge v1.74 and Library Builder v15.93 locally without bundling proprietary assets.</p>
+      </section>
+
+      <!-- ============ VIEW 2: BRIDGE ============ -->
+      <section class="view" id="view-bridge" data-view-panel="bridge" aria-labelledby="bridge-heading" hidden>
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h2 id="bridge-heading">SoundMondo Bridge</h2>
+              <span class="badge badge-supported">Supported</span>
+            </div>
+            <p>Find public sounds and export a library for your MONTAGE M.</p>
+          </div>
+          <button type="button" class="btn-sm" data-view-jump="settings">MIDI Settings</button>
+        </div>
+
+        <div class="midi-mirror-bar">
+          <span class="midi-mirror-text"><span class="dot" data-midi-dot></span><span data-midi-mirror>MIDI: Not connected. Configure Port 1 in Settings for capture or audition.</span></span>
+          <button type="button" class="btn-sm" data-view-jump="settings">Open MIDI Panel</button>
+        </div>
+
+        <section id="preview" hidden aria-labelledby="preview-title">
+          <h2 id="preview-title">Run the converter on your computer</h2>
+          <p>GitHub Pages can open a public SoundMondo profile, but it can’t run the Bridge’s sound lookup or .Y2L export.</p>
+          <ol class="setup">
+            <li><a href="https://github.com/JoseC1154/SoundMondo_Bridge/archive/refs/heads/main.zip">Download the Bridge ZIP</a> and unzip it.</li>
+            <li>In Terminal, open the extracted folder and run <code>python3 bridge.py</code>.</li>
+            <li>Leave Terminal open and visit <a href="http://127.0.0.1:8765/">127.0.0.1:8765</a>.</li>
+          </ol>
+        </section>
+
+        <div class="bridge-forms">
+          <form id="search">
+            <label for="user-id">SoundMondo user ID</label>
+            <input id="user-id" inputmode="numeric" pattern="[1-9][0-9]{0,11}" required placeholder="Profile number">
+            <button id="find">Find sounds</button>
+          </form>
+
+          <form id="performance-search" hidden>
+            <label for="performance-id">Performance ID or SoundMondo link</label>
+            <input id="performance-id" required maxlength="300" placeholder="131049">
+            <button>Find performance</button>
+          </form>
+        </div>
+
+        <p role="status" id="status">Enter the number from the end of a SoundMondo profile link.</p>
+        <ol id="sounds"></ol>
+        <nav aria-label="Sound pages">
+          <button id="prev" hidden>Previous</button>
+          <button id="next" hidden>Next page</button>
+        </nav>
+
+        <p class="fine-print">Conversion uses <a href="https://github.com/YSFCforge/ysfc-forge" target="_blank" rel="noopener noreferrer">YSFC Forge v1.74</a>. Sounds that need missing samples or other unsupported data may be blocked. Export does not write to your keyboard. Verified or experimental Sync requires explicit confirmation and uses the temporary edit buffer.</p>
+      </section>
+
+      <!-- ============ VIEW 3: DESIGNER ============ -->
+      <section class="view" id="view-designer" data-view-panel="designer" aria-labelledby="designer-view-heading" hidden>
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h2 id="designer-view-heading">Sound Designer</h2>
+              <span class="badge badge-exp">AWM2 Draft Mixer</span>
+            </div>
+            <p>Offline volume-only draft mixer for compatible local MODX AWM2 Performances (contiguous Parts 1–8).</p>
+          </div>
+          <button type="button" class="btn-sm" data-view-jump="library">Import .syx in Library</button>
+        </div>
+
+        <div class="midi-mirror-bar">
+          <span class="midi-mirror-text"><span class="dot" data-midi-dot></span><span data-midi-mirror>MIDI: Not connected. Sliders never send MIDI.</span></span>
+          <button type="button" class="btn-sm" data-view-jump="settings">Open MIDI Panel</button>
+        </div>
+
+        <!-- Existing Sound Designer Panel (controlled by builder.js) -->
+        <section id="designer-panel" hidden aria-labelledby="designer-title">
+          <h2 id="designer-title">Sound Designer · Layer mixer</h2>
+          <p><small>Preview for compatible local MODX AWM2 sounds. Edit a separate draft, not the original file. Sliders never send MIDI.</small></p>
+          <div id="designer-content"></div>
+          <p id="designer-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <!-- Empty state when no local draft is open in builder.js -->
+        <div class="empty-panel" id="designer-empty">
+          <h3>No MODX AWM2 draft loaded</h3>
+          <p>Import a compatible local MODX pure AWM2 <code>.syx</code> file in <strong>Library</strong> and click <strong>Sound Designer</strong> on its row. The original file is never edited, and moving sliders never transmits MIDI.</p>
+          <button type="button" class="btn-primary" data-view-jump="library">Go to Library</button>
+        </div>
+
+        <!-- Truthful 16-Part Architecture & 8 Keyboard-Control Reference -->
+        <div class="panel">
+          <div class="panel-head">
+            <h3>16-Part Architecture &amp; Keyboard Control Slots</h3>
+            <span class="badge badge-planned">Reference Only · No Live Slot Read</span>
+          </div>
+          <div class="parts-grid" aria-label="16-Part architectural capacity">
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 01</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 02</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 03</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 04</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 05</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 06</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 07</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot is-kbd"><span class="part-slot-num">PART 08</span><span class="part-slot-meta">KBD 1–8 · AWM2</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 09</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 10</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 11</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 12</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 13</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 14</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 15</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+            <div class="part-slot"><span class="part-slot-num">PART 16</span><span class="part-slot-meta">Cap. · Gate N/A</span></div>
+          </div>
+          <p class="panel-note" style="margin-top:9px">MONTAGE M Performances support up to 16 Parts total, with up to 8 simultaneously keyboard-controlled. Current general legacy conversion covers contiguous pure MODX AWM2 Parts 1–8 only; FM-X, AN-X, mixed engines, and Parts 9–16 are outside this mixer.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Super Knob &amp; Performance Control Workflow</h3>
+            <span class="badge badge-planned">Documentation Checklist</span>
+          </div>
+          <ul class="spec-list">
+            <li class="spec-row"><span class="spec-key">Super Knob Range</span><span class="spec-val">0–1023 (M) · 0–127 (legacy MODX)</span></li>
+            <li class="spec-row"><span class="spec-key">Required Design Checkpoints</span><span class="spec-val">Start · Low (0%) · Mid (50%) · High (100%)</span></li>
+            <li class="spec-row"><span class="spec-key">Control Map Scope</span><span class="spec-val">Mod Wheel · Ribbon · AS1/AS2 · PB · Sustain/FC</span></li>
+            <li class="spec-row"><span class="spec-key">Live Control Programming</span><span class="spec-val is-muted">Unavailable in browser mixer</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ VIEW 4: SOUND MATCH (PLANNED) ============ -->
+      <section class="view" id="view-sound-match" data-view-panel="sound-match" aria-labelledby="sound-match-heading" hidden>
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h2 id="sound-match-heading">Sound Match</h2>
+              <span class="badge badge-planned">Planned · Unavailable</span>
+            </div>
+            <p>Future reference-to-Performance analysis workspace. Not implemented in this preview.</p>
+          </div>
+        </div>
+
+        <div class="empty-panel">
+          <h3>Sound Match is not yet available</h3>
+          <p>This module is reserved pending separate feasibility and Synth Intelligence schema work. No audio analysis, waveform matching, or automated patch generation runs in this shell.</p>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Planned Capability Matrix</h3>
+          </div>
+          <ul class="spec-list">
+            <li class="spec-row"><span class="spec-key">Reference Audio Input</span><span class="spec-val is-muted">Unavailable</span></li>
+            <li class="spec-row"><span class="spec-key">Spectral &amp; Envelope Analysis</span><span class="spec-val is-muted">Planned</span></li>
+            <li class="spec-row"><span class="spec-key">Synth Intelligence Schema Lookup</span><span class="spec-val is-muted">Planned (separate workstream)</span></li>
+            <li class="spec-row"><span class="spec-key">Stock-Level Gain Calibration Assistant</span><span class="spec-val is-muted">Planned</span></li>
+            <li class="spec-row"><span class="spec-key">Automated MIDI / SysEx Synthesis</span><span class="spec-val is-muted">Not available</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ VIEW 5: EDITOR (PLANNED) ============ -->
+      <section class="view" id="view-editor" data-view-panel="editor" aria-labelledby="editor-heading" hidden>
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h2 id="editor-heading">Editor</h2>
+              <span class="badge badge-planned">Planned · Unavailable</span>
+            </div>
+            <p>Reserved deep parameter editor for MONTAGE M engines. Parameter editing is not implemented here.</p>
+          </div>
+          <button type="button" class="btn-sm" data-view-jump="designer">Open Draft Mixer</button>
+        </div>
+
+        <div class="empty-panel">
+          <h3>Deep Parameter Editor is not yet available</h3>
+          <p>No live native MONTAGE M parameter editing, ESP integration, or arbitrary SysEx rewriting is supported. Use <strong>Designer</strong> for verified MODX AWM2 Part 1–8 volume drafts, or fine-tune directly on the keyboard.</p>
+        </div>
+
+        <div class="grid-3">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>AWM2</h3>
+              <span class="badge badge-planned">Unavailable</span>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">M Capacity</span><span class="spec-val">128 Elem / Part</span></li>
+              <li class="spec-row"><span class="spec-key">Legacy MODX</span><span class="spec-val">8 Elem / Part</span></li>
+              <li class="spec-row"><span class="spec-key">Browser Editor</span><span class="spec-val is-muted">Volume draft only</span></li>
+            </ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>FM-X</h3>
+              <span class="badge badge-planned">Unavailable</span>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">Operators</span><span class="spec-val">8 Operators</span></li>
+              <li class="spec-row"><span class="spec-key">Algorithms</span><span class="spec-val">88 Algorithms</span></li>
+              <li class="spec-row"><span class="spec-key">Browser Editor</span><span class="spec-val is-muted">Not available</span></li>
+            </ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>AN-X</h3>
+              <span class="badge badge-planned">Unavailable</span>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">Oscillators</span><span class="spec-val">3 Osc + Noise</span></li>
+              <li class="spec-row"><span class="spec-key">Legacy Gate</span><span class="spec-val is-muted">Rejected</span></li>
+              <li class="spec-row"><span class="spec-key">Browser Editor</span><span class="spec-val is-muted">Not available</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Performance Constraints</h3>
+          </div>
+          <ul class="spec-list">
+            <li class="spec-row"><span class="spec-key">Total Parts per Performance</span><span class="spec-val">16 Parts</span></li>
+            <li class="spec-row"><span class="spec-key">Keyboard-Controlled Simultaneously</span><span class="spec-val">8 Parts max</span></li>
+            <li class="spec-row"><span class="spec-key">ESP Plugin Integration</span><span class="spec-val is-muted">Unavailable (feasibility pending)</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ VIEW 6: LIBRARY ============ -->
+      <section class="view" id="view-library" data-view-panel="library" aria-labelledby="library-view-heading" hidden>
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h2 id="library-view-heading">Library Builder</h2>
+              <span class="badge badge-supported">Supported</span>
+            </div>
+            <p>Assemble public SoundMondo sounds and local <code>.syx</code> files into a combined <code>.Y2L</code> library.</p>
+          </div>
+          <button type="button" class="btn-sm" data-view-jump="bridge">Browse Sounds</button>
+        </div>
+
+        <div class="midi-mirror-bar">
+          <span class="midi-mirror-text"><span class="dot" data-midi-dot></span><span data-midi-mirror>MIDI: Not connected. Open Settings to connect Port 1 before auditioning.</span></span>
+          <button type="button" class="btn-sm" data-view-jump="settings">Open MIDI Panel</button>
+        </div>
+
+        <!-- Existing Library Builder section (controlled by builder.js) -->
+        <section id="library-builder" hidden aria-labelledby="library-title" class="panel">
+          <div class="panel-head">
+            <h2 id="library-title">Library Queue</h2>
+            <span class="badge badge-supported">Max 32 Sources</span>
+          </div>
+
+          <div class="library-controls">
+            <div class="field-group">
+              <label for="collection-name">Library name</label>
+              <input id="collection-name" maxlength="60" placeholder="Jose Worship Collection">
+            </div>
+            <div class="field-group">
+              <label for="local-syx">Import local .syx files</label>
+              <input id="local-syx" type="file" accept=".syx" multiple>
+            </div>
+          </div>
+
+          <div class="library-actions">
+            <button id="export-library" type="button" aria-describedby="library-status">Export combined .Y2L</button>
+            <button id="clear-library" type="button">Clear all</button>
+          </div>
+
+          <p id="library-status" role="status" aria-atomic="true"></p>
+          <ol id="collection"></ol>
+        </section>
+
+        <!-- Shown only in non-local preview when builder.js does not run -->
+        <div class="empty-panel" id="library-unavailable" hidden>
+          <h3>Library Builder requires the local Bridge server</h3>
+          <p>Run <code>python3 bridge.py</code> on your computer and open <code>http://127.0.0.1:8765</code> to import local <code>.syx</code> files, queue public sounds, and export combined <code>.Y2L</code> libraries.</p>
+          <button type="button" class="btn-sm" data-view-jump="bridge">Open Setup Guide</button>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>Library Constraints &amp; Safety</h3>
+          </div>
+          <ul class="spec-list">
+            <li class="spec-row"><span class="spec-key">Bridge Queue Limit</span><span class="spec-val">32 sources per export</span></li>
+            <li class="spec-row"><span class="spec-key">MONTAGE M OS v3.0 Limit</span><span class="spec-val">24 installed .Y2L libraries</span></li>
+            <li class="spec-row"><span class="spec-key">Local .syx Privacy</span><span class="spec-val">Processed locally by the browser and Bridge</span></li>
+            <li class="spec-row"><span class="spec-key">File Merging Engine</span><span class="spec-val">YSFC Library Builder v15.93 (checksum-pinned)</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ============ VIEW 7: SETTINGS ============ -->
+      <section class="view" id="view-settings" data-view-panel="settings" aria-labelledby="settings-heading" hidden>
+        <div class="view-head">
+          <div class="view-title-group">
+            <div class="view-title-row">
+              <h2 id="settings-heading">Settings &amp; Hardware</h2>
+              <span class="badge badge-supported">Local Only</span>
+            </div>
+            <p>Web MIDI Port 1 connection preview, capture/readback, verified Init baseline, and engine status.</p>
+          </div>
+        </div>
+
+        <!-- Existing MIDI Panel (controlled by midi_preview.js) -->
+        <details id="midi-panel" hidden>
+          <summary>MIDI connection preview</summary>
+          <p id="midi-status" role="status">Not connected. This check does not send anything to your keyboard.</p>
+          <div class="library-actions">
+            <button type="button" id="midi-connect">Detect MIDI ports</button>
+            <button type="button" id="midi-disconnect" disabled>Disconnect</button>
+          </div>
+          <label for="midi-in">Input <select id="midi-in" disabled></select></label>
+          <label for="midi-out">Output <select id="midi-out" disabled></select></label>
+        </details>
+
+        <!-- Shown only in non-local mode when midi_preview.js does not run -->
+        <div class="empty-panel" id="midi-unavailable" hidden>
+          <h3>Web MIDI preview requires the local Bridge server</h3>
+          <p>Start <code>python3 bridge.py</code> locally and open <code>http://127.0.0.1:8765</code> in a Web MIDI-capable browser (Chrome or Edge) to inspect ports, read the current Performance, or run guarded auditions.</p>
+        </div>
+
+        <div class="grid-2">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Audio Engine &amp; ESP Status</h3>
+              <span class="badge badge-planned">Unavailable</span>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">Audio Output Engine</span><span class="spec-val is-muted">Unavailable</span></li>
+              <li class="spec-row"><span class="spec-key">Level / Peak Meters</span><span class="spec-val is-muted">Unavailable</span></li>
+              <li class="spec-row"><span class="spec-key">ESP Integration</span><span class="spec-val is-muted">Unavailable (feasibility pending)</span></li>
+              <li class="spec-row"><span class="spec-key">Monitoring Policy</span><span class="spec-val">Keep physical volume low</span></li>
+            </ul>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>MIDI safeguards</h3>
+            </div>
+            <ul class="spec-list">
+              <li class="spec-row"><span class="spec-key">Write Target</span><span class="spec-val">Temporary edit buffer only</span></li>
+              <li class="spec-row"><span class="spec-key">Store / User Overwrite</span><span class="spec-val">Blocked (never sent)</span></li>
+              <li class="spec-row"><span class="spec-key">Confirmation</span><span class="spec-val">Explicit prompt required</span></li>
+              <li class="spec-row"><span class="spec-key">Port Pairing</span><span class="spec-val">MONTAGE M Port 1 required</span></li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h3>About SynthKitchen Studio — MONTAGE Edition</h3>
+          </div>
+          <p class="panel-note">Tagline: <strong>Create. Blend. Refine. Play.</strong> Independent browser workstation UI for SoundMondo Bridge. Not affiliated with, sponsored by, or endorsed by Yamaha Corporation. No proprietary Yamaha logos, samples, presets, or converter binaries are included in this repository.</p>
+        </div>
+      </section>
+
+    </div>
+  </main>
 </div>
-<p id="library-status" role="status" aria-atomic="true"></p>
-<ol id="collection"></ol>
-<section id="designer-panel" hidden aria-labelledby="designer-title">
-<h2 id="designer-title">Sound Designer · Layer mixer</h2>
-<p><small>Preview for compatible local MODX AWM2 sounds. Edit a separate draft, not the original file. Sliders never send MIDI.</small></p>
-<div id="designer-content"></div>
-<p id="designer-status" role="status" aria-live="polite"></p>
-</section>
-</section>
+
+<!-- Sandboxed converter & merger frames preserved outside scrolling views -->
 <iframe id="merge-frame" title="Local library builder" sandbox="allow-scripts"></iframe>
 <iframe id="forge" title="Local conversion engine" sandbox="allow-scripts"></iframe>
-</main>
+
+<!-- Core Bridge script preserved verbatim for existing Node VM test extraction -->
 <script>
 const $=id=>document.getElementById(id),frame=$('forge'), status=$('status');
 let activeUser='',page=1,serial=0,job=null;
@@ -163,4 +2098,187 @@ if(isLocal){
   };
 }
 $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeUser,page+1);
-</script><script src="builder.js"></script><script src="midi_preview.js"></script></html>
+</script>
+<script src="builder.js"></script>
+<script src="midi_preview.js"></script>
+
+<!-- Independent shell navigation & truthful state mirroring -->
+<script id="shell-nav-script">
+(() => {
+  const validViews = new Set(['home', 'bridge', 'designer', 'sound-match', 'editor', 'library', 'settings']);
+  const navButtons = Array.from(document.querySelectorAll('[data-view]'));
+  const panels = Array.from(document.querySelectorAll('[data-view-panel]'));
+  const workspace = document.getElementById('workspace');
+  const designerPanel = document.getElementById('designer-panel');
+  const designerEmpty = document.getElementById('designer-empty');
+  const libraryBuilder = document.getElementById('library-builder');
+  const libraryUnavailable = document.getElementById('library-unavailable');
+  const midiPanel = document.getElementById('midi-panel');
+  const midiUnavailable = document.getElementById('midi-unavailable');
+  const midiStatus = document.getElementById('midi-status');
+  const sidebarMidiState = document.getElementById('sidebar-midi-state');
+  const sidebarMidiDot = document.getElementById('sidebar-midi-dot');
+  const nonLocalBanner = document.getElementById('home-nonlocal-banner');
+  const midiMirrors = Array.from(document.querySelectorAll('[data-midi-mirror]'));
+  const midiDots = Array.from(document.querySelectorAll('[data-midi-dot]'));
+  const sidebarNavButtons = Array.from(document.querySelectorAll('.sidebar-nav .nav-btn'));
+
+  let activeView = 'home';
+
+  function syncMidiState() {
+    const raw = (midiStatus?.textContent || '').trim();
+    const unavailable = !isLocal || (midiPanel && midiPanel.hidden);
+    let shortText = 'Not connected';
+    let tone = '';
+
+    if (unavailable) {
+      shortText = 'Local server req.';
+      tone = '';
+    } else if (/^MIDI connected:/i.test(raw)) {
+      // Mirror only the label accepted by the MIDI guard, never infer device identity.
+      const model = raw.match(/montage[ -]?(m(?:6|7|8x)?)\b/i);
+      shortText = model ? model[1].toUpperCase() + ' · Port 1' : 'Ports selected';
+      tone = 'is-ok';
+    } else if (/Waiting for/i.test(raw) || /^(?:MIDI access granted|Connect exactly one MONTAGE M)/i.test(raw)) {
+      shortText = 'Port pending';
+      tone = 'is-warn';
+    } else if (/unavailable|not granted/i.test(raw)) {
+      shortText = 'Unavailable';
+      tone = '';
+    }
+
+    if (sidebarMidiState) sidebarMidiState.textContent = shortText;
+    const statusButton = sidebarMidiState.closest('button');
+    statusButton.title = unavailable ? shortText : raw;
+    statusButton.setAttribute('aria-label', 'MIDI ' + (tone === 'is-ok' ? 'ports selected ' : '') + shortText + '. Audio unavailable. Open Settings.');
+    if (sidebarMidiDot) sidebarMidiDot.className = 'dot' + (tone ? ' ' + tone : '');
+
+    const mirrorMsg = unavailable
+      ? 'Web MIDI requires running python3 bridge.py locally.'
+      : (raw || 'MIDI: Not connected.');
+    for (const el of midiMirrors) el.textContent = mirrorMsg;
+    for (const dot of midiDots) dot.className = 'dot' + (tone ? ' ' + tone : '');
+  }
+
+  function syncConditionalPanels() {
+    if (nonLocalBanner) nonLocalBanner.hidden = isLocal;
+    if (designerEmpty && designerPanel) designerEmpty.hidden = !designerPanel.hidden;
+    if (libraryUnavailable && libraryBuilder) libraryUnavailable.hidden = !libraryBuilder.hidden;
+    if (midiUnavailable && midiPanel) midiUnavailable.hidden = !midiPanel.hidden;
+    syncMidiState();
+  }
+
+  function showView(viewName, { updateHash = true } = {}) {
+    if (!validViews.has(viewName)) viewName = 'home';
+    const leavingSettings = activeView === 'settings' && viewName !== 'settings';
+    activeView = viewName;
+
+    for (const panel of panels) {
+      panel.hidden = panel.dataset.viewPanel !== viewName;
+    }
+
+    for (const btn of navButtons) {
+      const isSelected = btn.dataset.view === viewName && !btn.classList.contains('engine-status-btn');
+      if (isSelected) btn.setAttribute('aria-current', 'page');
+      else btn.removeAttribute('aria-current');
+    }
+
+    if (midiPanel && !midiPanel.hidden) {
+      if (viewName === 'settings') {
+        midiPanel.open = true;
+      } else if (leavingSettings) {
+        midiPanel.open = false;
+      }
+    }
+
+    if (workspace) workspace.scrollTop = 0;
+
+    if (updateHash) {
+      try {
+        history.replaceState(null, '', viewName === 'home' ? location.pathname + location.search : '#' + viewName);
+      } catch { /* Restricted origin or file:// fallback */ }
+    }
+  }
+
+  for (const btn of navButtons) {
+    btn.addEventListener('click', () => showView(btn.dataset.view));
+  }
+
+  for (const jump of document.querySelectorAll('[data-view-jump]')) {
+    jump.addEventListener('click', () => showView(jump.dataset.viewJump));
+  }
+
+  // Keyboard navigation across the 6 primary sidebar buttons
+  sidebarNavButtons.forEach((btn, idx) => {
+    btn.addEventListener('keydown', e => {
+      let next = null;
+      if (e.key === 'ArrowDown') next = sidebarNavButtons[(idx + 1) % sidebarNavButtons.length];
+      else if (e.key === 'ArrowUp') next = sidebarNavButtons[(idx - 1 + sidebarNavButtons.length) % sidebarNavButtons.length];
+      else if (e.key === 'Home') next = sidebarNavButtons[0];
+      else if (e.key === 'End') next = sidebarNavButtons[sidebarNavButtons.length - 1];
+      if (next) {
+        e.preventDefault();
+        next.focus();
+      }
+    });
+  });
+
+  // React cleanly when builder.js reveals or hides the Sound Designer panel
+  if (designerPanel) {
+    new MutationObserver(() => {
+      const isOpen = !designerPanel.hidden;
+      if (designerEmpty) designerEmpty.hidden = isOpen;
+      if (isOpen && activeView !== 'designer') {
+        showView('designer');
+      }
+    }).observe(designerPanel, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // Reopening a mixer from Library does not change an already-visible
+  // panel's hidden attribute. Builder clears its content while inspecting.
+  const designerContent = document.getElementById('designer-content');
+  new MutationObserver(() => {
+    if (activeView === 'library' && !designerPanel.hidden && !designerContent.childElementCount)
+      showView('designer');
+  }).observe(designerContent, { childList: true });
+
+  if (libraryBuilder) {
+    new MutationObserver(syncConditionalPanels).observe(libraryBuilder, { attributes: true, attributeFilter: ['hidden'] });
+  }
+
+  // React cleanly when midi_preview.js opens the MIDI panel during Sync / Audition flows
+  if (midiPanel) {
+    new MutationObserver(mutations => {
+      for (const m of mutations) {
+        if (m.attributeName === 'hidden') syncConditionalPanels();
+        if (m.attributeName === 'open' && !midiPanel.hidden && midiPanel.open && activeView !== 'settings') {
+          showView('settings');
+        }
+      }
+    }).observe(midiPanel, { attributes: true, attributeFilter: ['hidden', 'open'] });
+  }
+
+  if (midiStatus) {
+    new MutationObserver(syncMidiState).observe(midiStatus, { childList: true, characterData: true, subtree: true });
+  }
+
+  window.addEventListener('hashchange', () => {
+    const hashView = location.hash.slice(1);
+    if (validViews.has(hashView)) showView(hashView, { updateHash: false });
+  });
+
+  if (!isLocal) {
+    for (const value of document.querySelectorAll('#view-home .spec-val[data-local-capability]'))
+      value.textContent = 'Local server required';
+    for (const badge of document.querySelectorAll('.action-tile .badge, #view-bridge .view-title-row .badge, #view-library .view-title-row .badge')) {
+      badge.textContent = 'Requires Bridge';
+      badge.className = 'badge badge-planned';
+    }
+  }
+  syncConditionalPanels();
+  const initialHash = location.hash.slice(1);
+  showView(validViews.has(initialHash) ? initialHash : 'home', { updateHash: false });
+})();
+</script>
+</body>
+</html>

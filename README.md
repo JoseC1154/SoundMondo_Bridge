@@ -60,7 +60,20 @@ a file to change its type or load a User file as a quick audition.
 The MIDI connection preview requests Web MIDI SysEx permission, lists available
 input/output ports, and updates when devices reconnect. **Start capture** only listens. **Read current
 sound** sends one request for the current Performance (Device Number 1) when
-the selected MONTAGE M input and output are both Port 1. The response stays
+exactly one MONTAGE M Port 1 input and one Port 1 output are connected and
+selected. The same rule applies to every audition and Sync. Connect only one
+keyboard. Port names and manufacturers must match (ignoring case and extra
+spaces). Use a full MONTAGE M Port 1 label, optionally prefixed by Yamaha.
+Both manufacturers must be Yamaha (including Corp. or Corporation) or both
+blank. Check the displayed output in the confirmation. Labels cannot
+establish physical identity. A selection
+change or loss of the unique pair interrupts a transfer. Other MIDI actions
+are disabled during checking, confirmation, capture and transfer. Legacy
+preparation waits up to 30 seconds per external step and drops late results
+after cancellation. Changing the originating pair discards its capture.
+Read requests ignore replies before dispatch and events timestamped earlier.
+There is no transaction ID to distinguish a second dump arriving after
+dispatch, so close other MIDI applications and verify the title. The response stays
 local; the app checks block boundaries, lengths and checksums before enabling
 `.syx` download. The read command does not write a Performance or send Store. Port
 selection uses the OS port label, not hardware identity verification. See Yamaha's
@@ -81,6 +94,8 @@ access. Keep private sounds local; no login or credentials are needed.
 
 App source signatures: see the `source signature` markers in the application
 files. Review exact changed lines against the previous version in Git.
+
+Run `node --test test_midi_safety.cjs` for fixture-free mock MIDI checks.
 
 ### Public Sync preview
 
@@ -530,8 +545,10 @@ MIDI preview. Only the exact reviewed file fingerprint is accepted.
 The client independently validates the checksummed, complete native
 edit-buffer packet framing and address families and sends only after
 explicit confirmation. Save current edits and monitor at low volume;
-this is not Store. Select **Read current sound** after the write and
-download the capture to compare recall. The native preview has 1,163
+this is not Store. A write attempt, even a partial one, disables the prior
+download. Use **Read current sound → wait for read complete → Download
+capture .syx** to compare recall. Legacy Sync still reads back automatically.
+The native preview has 1,163
 packets; exact hardware recall is pending. This is not a generic native
 editor or a legacy FM-X converter. No raw user capture or preset data is
 bundled in this repository; the browser simulation uses a separate
