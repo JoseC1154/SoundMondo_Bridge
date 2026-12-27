@@ -2,14 +2,14 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),{webcrypto,createHash}=require('crypto');
 const root=process.env.SMBRIDGE_FIXTURE_ROOT;if(!root)throw Error('Set SMBRIDGE_FIXTURE_ROOT');
 const scenario=process.env.NATIVE_SCENARIO||'romance';
-assert(['romance','stock','jose','factory'].includes(scenario));
-const factory=scenario==='factory';
-const jose=scenario==='jose',stock=jose||scenario==='stock';
+assert(['romance','stock','jose','factory','grid'].includes(scenario));
+const factory=scenario==='factory',grid=scenario==='grid';
+const jose=scenario==='jose',stock=grid||jose||scenario==='stock';
 const title=factory?'CFX + FM EP':stock?'JC FM Velvet Grand':'JC FM Romance';
-const label=jose?title+' (Jose Edit)':title;
+const label=grid?title+' (Jose Edit - Grid Clean)':jose?title+' (Jose Edit)':title;
 const packets=factory?429:stock?1191:1163;
-const hash=factory?'e51069af3e959f5c4997ecefb1e242f4e890412d92b91ef75bb3f12cc1e76524':jose?'f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa':stock?'067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791':'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b';
-const original=fs.readFileSync(factory?root+'/dec26-designer/stock-reference/MONTAGE-M-capture.syx':jose?process.env.SMBRIDGE_JOSE_EDIT:root+'/dec26-designer/'+(stock?'native-stock-blend':'native-fm-romance')+'/'+title+'.syx');
+const hash=grid?'c4113ae89ef609a7d6a1bb2357d7a59eb95b64f316f27e86353fa9dab6704974':factory?'e51069af3e959f5c4997ecefb1e242f4e890412d92b91ef75bb3f12cc1e76524':jose?'f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa':stock?'067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791':'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b';
+const original=fs.readFileSync(grid?process.env.SMBRIDGE_GRID_CLEAN:factory?root+'/dec26-designer/stock-reference/MONTAGE-M-capture.syx':jose?process.env.SMBRIDGE_JOSE_EDIT:root+'/dec26-designer/'+(stock?'native-stock-blend':'native-fm-romance')+'/'+title+'.syx');
 assert.equal(createHash('sha256').update(original).digest('hex'),hash);
 const reference=fs.readFileSync(root+'/dec26-designer/live-captures/MONTAGE-M-capture my Dx beaut.syx');
 const ab=b=>Uint8Array.from(b).buffer;
@@ -35,6 +35,7 @@ async function test(mode){
    if(rows.length===3)assert.equal(Buffer.concat(rows).length,62);
    for(const data of rows)receive({currentTarget:source,data:Uint8Array.from(data)});
  }};
+ if(mode==='wrong-target')target.name='MONTAGE M7 Port 1';
  const access={inputs:new Map([['in',source]]),outputs:new Map([['out',target]]),addEventListener(){},removeEventListener(){}};
  const ctx=vm.createContext({document:{getElementById:get,createElement:t=>new Element(t)},location:{hostname:'127.0.0.1',protocol:'http:'},navigator:{requestMIDIAccess:async()=>access},localStorage:{getItem:()=>null,setItem(){},removeItem(){}},atob,btoa,console,addEventListener(){},removeEventListener(){},Option:class{constructor(text,value){Object.assign(this,{text,value})}},crypto:webcrypto,ArrayBuffer,Uint8Array,Blob,DataView,Response,URL,URLSearchParams,confirm:msg=>{prompts.push(msg);return mode!=='cancel'},setTimeout:(f,ms)=>setTimeout(f,ms===8?0:ms),clearTimeout});
  ctx.window=ctx;vm.runInContext(html,ctx);vm.runInContext(fs.readFileSync('builder.js','utf8'),ctx);vm.runInContext(fs.readFileSync('midi_preview.js','utf8'),ctx);
@@ -100,7 +101,10 @@ async function test(mode){
   await stage.onclick();
  }
  const panel=tree(get('midi-panel')),row=tree(get('collection'));
- if(['unknown','tampered','reference','offline'].includes(mode)){
+ if(mode==='wrong-target'){
+  assert(row.some(e=>e.textContent.includes(label)&&e.textContent.includes('Connect exactly one')));
+  assert.equal(prompts.length+reads+writes.length,0);
+ }else if(['unknown','tampered','reference','offline'].includes(mode)){
   const msg=mode==='offline'?'Verified native capture: '+label:'differs from the verified preview';
   assert(panel.some(e=>e.textContent.includes(msg)));
   assert(row.some(e=>e.textContent.includes(msg)));
@@ -148,7 +152,12 @@ async function test(mode){
      assert(row.some(e=>e.textContent.startsWith('Download readback #')&&!e.disabled));
     }
     if(mode==='good'){
+     const save=row.find(e=>e.textContent.startsWith('Download readback #'));
+     const downloads=[];ctx.exportFile=blob=>downloads.push(blob);
+     save.onclick();assert.equal(downloads.length,1);
+     assert.equal(createHash('sha256').update(Buffer.from(await downloads[0].arrayBuffer())).digest('hex'),hash);
      await panel.find(e=>e.textContent==='Read current sound').onclick();
+     save.onclick();assert.equal(downloads.length,1);
      assert(!panel.find(e=>e.textContent==='Download capture .syx').disabled);
      assert(panel.some(e=>e.textContent.includes('Manual read')));
      assert(!tree(get('collection')).some(e=>e.textContent.startsWith('Download readback #')));
@@ -160,4 +169,4 @@ async function test(mode){
 }
 (async()=>{
  if(jose)for(const mode of ['orphan-manual','orphan-passive'])await test(mode);
- for(const mode of ['reference','tampered','cancel','good',...(jose?['unknown','picker','switch','offline','partial-row','partial-picker']:[])])await test(mode)})().catch(e=>{console.error(e);process.exitCode=1});
+ for(const mode of ['reference','tampered','cancel','good',...(grid?['unknown','wrong-target','picker','partial-row']:[]),...(jose?['unknown','picker','switch','offline','partial-row','partial-picker']:[])])await test(mode)})().catch(e=>{console.error(e);process.exitCode=1});

@@ -108,7 +108,8 @@ evidence independently. No integrated renderer or hardware parity is established
   JC Eight Layer Test matched all expected packets with two extras. JC FM
   Velvet Grand matched exactly. The player restored the silent Stock FM EP
   by lowering Part 7 Assignable Knob 1 on the M6. The private Jose Edit
-  preserves the full adjustment. Its separate hardware recall is pending.
+  preserves the full adjustment. Its M6 readback matched 1,191/1,191 packets.
+  Grid Clean is a separate offline-only revision.
   For every new layer [trace donor controls, screen each knob-to-Volume
   route and solo the layer](docs/SOUND_DESIGN.md#checking-a-transplanted-layer).
   Never conflate simulated MIDI, valid file bytes, hardware recall and

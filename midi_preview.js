@@ -139,7 +139,8 @@
   const nativeStockBlend={bytes:82025,count:1191,sha:'067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791',title:'JC FM Velvet Grand',nativeDraft:true};
   // The edit keeps the original embedded name and size. Only its digest identifies it.
   const joseEdit={...nativeStockBlend,sha:'f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa',label:'JC FM Velvet Grand (Jose Edit)'};
-  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit];
+  const gridClean={...nativeStockBlend,sha:'c4113ae89ef609a7d6a1bb2357d7a59eb95b64f316f27e86353fa9dab6704974',label:'JC FM Velvet Grand (Jose Edit - Grid Clean)'};
+  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit,gridClean];
   const localCandidates=size=>localExamples.filter(m=>m.bytes===size);
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};

@@ -640,7 +640,18 @@ change. The reviewed edit's SHA-256 is
 Use **Check & Sync** and check for **JC FM Velvet Grand (Jose Edit)**
 in the audition prompt before confirming the temporary Port 1 transfer.
 The keyboard still shows the original name. The original fingerprint remains
-available separately. Other edits require their own review. A fresh hardware
-audition and readback of the delivered revision remain pending.
+available separately. Other edits require their own review. On build
+`89d860e8a831`, the player used Library Builder → **Check & Sync** on
+Jose Edit and downloaded the row readback. All 1,191 packets matched in
+order, byte for byte, including Part 7 Knob 1 at 512. This verifies M6
+data recall. A separate listening assessment remains open.
+
+**Grid Clean (offline only).** The separate private revision restores
+the inactive Ribbon Grid settings and Common Knob 7 label **Assign 7**.
+It retains the Part 7 Ribbon-to-Cutoff and negative Volume assignments.
+Look for **JC FM Velvet Grand (Jose Edit - Grid Clean)** in the confirmation.
+The embedded name, 82,025-byte size and 1,191-packet count are unchanged.
+Only SHA-256 `c4113ae89ef609a7d6a1bb2357d7a59eb95b64f316f27e86353fa9dab6704974`
+identifies this revision. Hardware recall and listening remain untested.
 
 See the [unified Sync workflow](docs/PROJECT_HANDOFF.md#unified-sync) for the safety checks.

@@ -61,8 +61,9 @@ busy/staging UI-state issues; no double MIDI transmission was observed.
 The [two M6 trials](../README.md#m6-hardware-results-on-2026-12-27) cover
 one eight-Part legacy file and one native blend. The player restored Part 7
 audibility by lowering its Assignable Knob 1. The complete private Jose Edit
-was delivered unchanged. File comparison is complete. Hardware recall
-and listening for this revision remain pending.
+was delivered unchanged. Its unified Sync M6 readback matched all 1,191
+packets. Listening remains unconfirmed. Grid Clean is a separate revision
+with offline evidence only.
 Other five-to-eight-Part files need individual validation.
 Use the existing fixture-backed tests
 locally if available; do not reconstruct or publish private fixtures.
