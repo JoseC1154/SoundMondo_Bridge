@@ -63,6 +63,11 @@ evidence independently. No integrated renderer or hardware parity is established
   useful Common/Part assignable knobs or Scenes. Document the purpose, target,
   default/resting state, range or on/off behavior, and mapping verification.
   Leave a control intentionally unassigned when it has no musical job.
+- Run the [required control preflight](docs/SOUND_DESIGN.md#required-control-preflight)
+  for every new sound and Part replacement. Start unused controls unassigned.
+  Check Common and Part routes, Ribbon Grid, labels, receive switches and
+  Scenes even when the copied Part matches its donor exactly. Preserve saved
+  player files, including the Jose Edit, unless a separate edit is requested.
 - Normal keys should start with Portamento off. Preserve intentional glide in
   imported sounds and synth leads; do not silently change them globally.
 - Create a separate named revision; preserve the original file. Provide a
@@ -98,9 +103,14 @@ evidence independently. No integrated renderer or hardware parity is established
   route; request preview publication approval before changing the remote.
   Do not loosen the guard just to make a file load.
 - Known real M6 results: one-Part generic 261/261, two-Part 399/399, three-Part
-  537/537; prior pinned/native successes are documented in README. As of
-  2026-12-26, the published eight-Part and native stock keyboard blend
-  previews passed offline/simulated tests, not yet confirmed on the instrument.
+  537/537; prior pinned/native successes are documented in README.
+  See the [two additional M6 trials](README.md#m6-hardware-results-on-2026-12-27).
+  JC Eight Layer Test matched all expected packets with two extras. JC FM
+  Velvet Grand matched exactly. The player restored the silent Stock FM EP
+  by lowering Part 7 Assignable Knob 1 on the M6. The private Jose Edit
+  preserves the full adjustment. Its separate hardware recall is pending.
+  For every new layer [trace donor controls, screen each knob-to-Volume
+  route and solo the layer](docs/SOUND_DESIGN.md#checking-a-transplanted-layer).
   Never conflate simulated MIDI, valid file bytes, hardware recall and
   subjective audible quality.
 

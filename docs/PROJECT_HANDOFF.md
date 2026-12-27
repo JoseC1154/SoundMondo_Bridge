@@ -57,9 +57,14 @@ buy licenses, or disclose private material without the relevant authorization.
 Independent review should report suspected, statically verified, mock-reproduced
 and hardware-verified findings distinctly. The current independent mock audit
 confirmed ambiguous port pairing, stale download after native audition, and
-busy/staging UI-state issues; no double MIDI transmission was observed. Real
-M6 readback/listening for five-to-eight Part general Sync and the revised native
-stock EP/grand blend is still pending. Use the existing fixture-backed tests
+busy/staging UI-state issues; no double MIDI transmission was observed.
+The [two M6 trials](../README.md#m6-hardware-results-on-2026-12-27) cover
+one eight-Part legacy file and one native blend. The player restored Part 7
+audibility by lowering its Assignable Knob 1. The complete private Jose Edit
+was delivered unchanged. File comparison is complete. Hardware recall
+and listening for this revision remain pending.
+Other five-to-eight-Part files need individual validation.
+Use the existing fixture-backed tests
 locally if available; do not reconstruct or publish private fixtures.
 
 ## 3. Mandatory visual design
@@ -102,6 +107,36 @@ as working.
 UI must be truthful regarding capability: placeholder state is acceptable
 during incremental delivery, not an enabled control that simulates a success.
 Keep the proven native and legacy pathways fail-closed; do not bypass safeguards.
+
+### Unified Sync proposal
+
+Today Library Builder's **Check native capture** opens Settings for a
+separate **Audition**. The player must then choose **Read current sound**.
+Legacy **Check & Sync (experimental)** combines preparation and transfer
+with automatic readback.
+
+For both formats, keep the player in one flow and show each stage in place.
+
+1. **Check.** Identify the file and run its existing checks without writing.
+   Native requires the exact reviewed SHA-256, size, packet inventory,
+   checksums and address checks. Legacy retains its own compatibility,
+   conversion and independent candidate checks. Explain unsupported inputs
+   and stop. Never fall back to another writer.
+2. **Confirm explicitly.** Show the exact file and connected Port 1 pair,
+   warn about unsaved edits and require a deliberate choice. Block ambiguous
+   ports. A changed file or connection requires a new check and confirmation.
+3. **Transfer temporarily.** Write only to the edit buffer on Port 1.
+   Never use Port 4 or issue Store. Invalidate stale downloads on any
+   write attempt and report interrupted transfers as unverified.
+4. **Read back automatically.** Request a fresh capture from the same pair
+   after transfer. Compare against the checked candidate using its format
+   rules. Report missing, changed and additional blocks separately. Keep
+   transfer, verified recall and player listening results distinct.
+
+**Future build identification.** Show local or web mode and the actual
+running build ID in Settings. Match local startup output, mark a modified
+checkout dirty and show unknown when identity cannot be established.
+This should help diagnose stale updates without guessing from a branch name.
 
 ## 5. ESP feasibility before a full engine
 

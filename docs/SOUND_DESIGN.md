@@ -236,6 +236,46 @@ plus the intended behavior of the Mod Wheel, Ribbon and both Assignable
 Switches, and any pedal/knob/Scene functions that matter. Say explicitly which
 controls are intentionally unused or not yet programmed.
 
+### Required control preflight
+
+For every new sound or Part substitution, start with all unused controls
+**unassigned**. Keep only routes with an explicit musical purpose. Apply
+this check to a separate design copy. Preserve the saved Jose Edit exactly
+unless the player separately requests a revision.
+
+1. Inventory every Common and Part control at startup and after each Scene
+   recall. Mark each **intentional** or **unassigned**. For intentional
+   routes record the source, slot, destination, purpose, starting value,
+   range, return behavior and receive switch. Track display names separately.
+2. Trace Super Knob links through Common and Part assignable knobs. Check
+   Mod Wheel, Ribbon, Assignable Switches 1/2, sustain, expression, foot
+   controllers and switches, pitch bend and aftertouch. Check Ribbon Grid
+   mode, target Part, destination and step values independently of each
+   Part's Ribbon assignment. A receive switch alone establishes no route.
+3. Compare the removed Part, donor and final slot. Follow incoming Common
+   links and outgoing Part routes to the actual engine and effect type.
+   Recheck every parameter number against the new effect. Inspect disabled
+   rows, knob nicknames and Scene overrides for stale targets or labels.
+4. Clear verified unintended routes and stale labels using only documented,
+   supported addresses and unassigned values for the target format. Never
+   guess a reset byte. Decode the result and check the inventory again.
+   An unresolved inherited route fails preflight. Leave unsupported new
+   ideas **unprogrammed** and describe them only as proposals.
+5. With player approval, audition each layer solo and in the blend. Test
+   intended controls and confirm unused controls cause no unintended change
+   at recall, through the Super Knob sweep and after Scene changes. Record
+   what the player verified and leave untested responses pending.
+
+**Why the Grid needs its own check.** The original Organ in Part 7 used
+Ribbon Grid in three-step mode targeting Insert A Parameter 16, Rotary
+Speaker 1 Speed Control (Slow/Fast). Both Velvet Grand files retain that
+Common Grid target. Their G Chorus effect has no defined parameter 16.
+The separate Part 7 Ribbon route matches the donor's Part 2 assignment
+to FM-X Filter Cutoff (102). Common Knob 7 also still reads “Organ” even
+though its two former links to Part 7 knobs 8 and 6 are disabled. These
+are capture and [Yamaha Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf)
+findings. The audible Grid response remains unverified.
+
 ### What actual feedback taught us
 
 - Simply substituting a sampled DX waveform into a sine-test template sounded
@@ -266,6 +306,58 @@ controls are intentionally unused or not yet programmed.
   data, the original FM-X engine/attack layers preserved, and stale Common
   controller links to the replaced organ disabled. Verify the whole
   destination context, not just engine bytes.
+
+### Checking a transplanted layer
+
+The [Velvet Grand M6 trial](../README.md#m6-hardware-results-on-2026-12-27)
+exposed a silent Stock FM EP despite exact recall and a high Part level.
+In the original file Part 7 Assignable Knob 1 starts at 1023 with a −64
+Volume mapping. The donor's Common-to-Part controller mapping was omitted.
+**Player-confirmed control issue.** Lowering Part 7's Assignable Knob 1
+on the M6 made the Stock FM EP audible. That knob also modulates an effect
+parameter. The listening check did not isolate Volume's contribution or
+measure the level change in dB.
+
+**Preserve the complete Jose Edit.** The player changed the Part 7 knob
+start to 512 and retained the −64 Volume assignment. Part 7 volume is 78,
+reverb send 14 and variation send 33. Operator levels for 1, 3, 7 and 8 are
+63, 74, 74 and 84 respectively. Master volume is 127. Six unmuted Parts
+have Keyboard Control on. Part 5 remains muted with Keyboard Control on,
+and Part 8 has Keyboard Control off. Part 2 portamento is off. Master and
+Scene 1 arp switches are on while every Part arp switch is off. Common
+assignments are unchanged. These findings describe the reviewed capture
+only. Keep the entire file, including differences outside this summary.
+No other native or legacy eligibility follows from its switch settings.
+
+**Required offline check for new designs.** For every Part Assignable Knob
+routed to Volume, obtain the actual start and signed depth from the instrument
+or a verified mapping. Run the following check per route with those values.
+The examples reproduce the original and adjusted Part 7 settings in order.
+
+```bash
+python3 -m synth_intelligence.volume_route --start 1023 --volume-depth -64
+python3 -m synth_intelligence.volume_route --start 512 --volume-depth -64
+```
+
+Exit 1 flags a maximum start with negative Volume depth. Review its musical
+intent, donor links and solo response before accepting that layer. Exit 0
+only clears this one pattern. Missing or unverified data leaves the review
+open. The tool accepts manually reviewed numbers and cannot decode native
+files, check every curve or authorize MIDI. Never substitute 512 globally
+or change a player's file to clear a warning.
+
+1. Trace donor and destination routes from Super Knob through Common and
+   Part assignments to each destination. Check initial values, curves,
+   polarity, depth, scene overrides and remapped Part numbers. Record any
+   missing links and their intended replacements.
+2. For an approved listening check, monitor low in case output returns
+   suddenly. Solo the layer, keep the fader fixed and vary one control at
+   a time. Repeat the same note and velocity and log every linked destination.
+   A single knob movement can change several parameters together.
+3. Check each intended layer solo across its playable notes and velocities,
+   then in the mix. Record the designed Super Knob start and low/mid/high
+   behavior separately from the programmed links and what the player heard.
+   Mark untested responses pending even when the bytes match.
 
 ## 2. Authoritative parameter documentation
 
@@ -429,6 +521,9 @@ SMBRIDGE_FIXTURE_ROOT=/path/to/fixtures BRIDGE_URL=http://127.0.0.1:8765 \
   SMBRIDGE_SCENARIO=designed8 node test_legacy_awm2_generic_browser.cjs
 SMBRIDGE_FIXTURE_ROOT=/path/to/fixtures NATIVE_SCENARIO=stock \
   node test_native_romance_browser.cjs
+# Set SMBRIDGE_JOSE_EDIT to the authorized private revision outside Git.
+SMBRIDGE_FIXTURE_ROOT=/path/to/fixtures NATIVE_SCENARIO=jose \
+  SMBRIDGE_JOSE_EDIT="$SMBRIDGE_JOSE_EDIT" node test_native_romance_browser.cjs
 ```
 
 Other generic browser scenarios include `single`, `synthetic2` through

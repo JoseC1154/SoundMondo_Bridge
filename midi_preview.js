@@ -125,12 +125,15 @@
   // Exact reviewed user-owned native Performance draft. No sound bytes are bundled.
   const nativeRomance = {bytes:79975,count:1163,sha:'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b',title:'JC FM Romance',nativeDraft:true};
   const nativeStockBlend={bytes:82025,count:1191,sha:'067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791',title:'JC FM Velvet Grand',nativeDraft:true};
-  const localExamples=[localExample,nativeRomance,nativeStockBlend];
+  // The edit keeps the original embedded name and size. Only its digest identifies it.
+  const joseEdit={...nativeStockBlend,sha:'f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa',label:'JC FM Velvet Grand (Jose Edit)'};
+  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit];
+  const localCandidates=size=>localExamples.filter(m=>m.bytes===size);
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
-  let replayTitle = '', replayNativeDraft = false;
-  async function nativeOperation(meta, getBytes, send = false) {
-    if (midiBusy() || (meta && typeof getBytes !== 'function')) return false;
+  let replayTitle = '', replayName = '', replayNativeDraft = false;
+  async function nativeOperation(candidates, getBytes, send = false) {
+    if (midiBusy() || (candidates && typeof getBytes !== 'function')) return false;
     const pair = uniquePair();
     panel.open = true;
     if (send && !pair) {
@@ -140,29 +143,30 @@
     begin(pair);
     try {
       if (send) {
-        if (!await confirmTemporarySound(pair,meta?.title ?? replayTitle)) {
+        if (!await confirmTemporarySound(pair,candidates?.[0]?.title ?? replayTitle)) {
           replayStatus.textContent = 'Audition cancelled. No sound sent.';
           return false;
         }
         checkPair();
       }
-      if (meta) {
+      if (candidates) {
         replayStatus.textContent = 'Checking the exact native MONTAGE M file…';
         // Release the UI on a port change even if the fetch never settles.
         // Verification owns only local copies and cannot commit after losing the race.
         const interrupted = new Promise((_,reject) => {
           operation.cancelStage = () => reject(Error('MIDI ports changed. ' + pairHelp));
         });
-        const frames = await Promise.race([verifyExample(meta, getBytes), interrupted]);
+        const {frames,meta} = await Promise.race([verifyExample(candidates, getBytes), interrupted]);
         delete operation.cancelStage;
         checkPair();
         replayFrames = frames;
-        replayTitle = meta.title;
+        replayName = meta.title;
+        replayTitle = meta.label ?? meta.title;
         replayNativeDraft = !!meta.nativeDraft;
         replayFile.value = '';
         replayStatus.textContent = 'Verified ' + replayTitle + '. Choose a different preset with no unsaved edits before auditioning.';
       }
-      return send ? await sendVerifiedSound(pair,replayFrames,replayTitle,replayNativeDraft?8:3) : true;
+      return send ? await sendVerifiedSound(pair,replayFrames,replayName,replayNativeDraft?8:3) : true;
     } catch (error) {
       replayStatus.textContent = error.message + ' No sound sent.' + (replayFrames ? ' Still staged: ' + replayTitle + '.' : '');
       return false;
@@ -170,12 +174,14 @@
       finish();
     }
   }
-  async function verifyExample(meta, getBytes) {
+  async function verifyExample(candidates, getBytes) {
+    if (!candidates.length) throw Error('This sound differs from the verified preview.');
     const data = new Uint8Array(await getBytes()).slice();
-    if (data.length !== meta.bytes) throw Error('This sound differs from the verified preview.');
+    if (!candidates.some(m=>m.bytes===data.length)) throw Error('This sound differs from the verified preview.');
     const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
       n=>n.toString(16).padStart(2,'0')).join('');
-    if (hash !== meta.sha) throw Error('This sound differs from the verified preview.');
+    const meta = candidates.find(m=>m.bytes===data.length && m.sha===hash);
+    if (!meta) throw Error('This sound differs from the verified preview.');
     const frames = [];
     for (let start=0,end;start<data.length;start=end+1) {
       end = data.indexOf(0xf7,start);
@@ -199,27 +205,25 @@
           Array.from(frames[frames.length-1].slice(8,12)).join(',')!=='5,4,0,0')
         throw Error('Unexpected native edit-buffer boundaries.');
     }
-    return frames;
+    return {frames,meta};
   }
   replayFile.onchange = async () => {
     const file = replayFile.files[0];
     if (!file || midiBusy()) return;
     replayFile.value = '';
-    const meta=localExamples.find(m=>m.bytes===file.size)||localExample;
-    await nativeOperation(meta,()=>file.arrayBuffer());
+    await nativeOperation(localCandidates(file.size),()=>file.arrayBuffer());
   };
   window.bridgeCanStageLocalM6=bytes=>bytes instanceof ArrayBuffer&&localExamples.some(m=>m.bytes===bytes.byteLength);
   window.bridgeStageLocalM6=async bytes=>{
     if(!window.bridgeCanStageLocalM6(bytes)||midiBusy())return;
-    const meta=localExamples.find(m=>m.bytes===bytes.byteLength);
-    await nativeOperation(meta,()=>Promise.resolve(bytes.slice(0)));
+    await nativeOperation(localCandidates(bytes.byteLength),()=>Promise.resolve(bytes.slice(0)));
     replayButton.scrollIntoView({block:'nearest'});
   };
   window.bridgeCanStageM6 = (sound,owner)=>sound?.model==='MMONTAGEM' &&
     String(sound.id)===publicExample.id && String(owner)===publicExample.owner;
   window.bridgeStageM6 = async (sound,owner,getBytes) => {
     if (!window.bridgeCanStageM6(sound,owner) || midiBusy()) return;
-    await nativeOperation(publicExample,getBytes);
+    await nativeOperation([publicExample],getBytes);
     replayButton.scrollIntoView({block:'nearest'});
   };
   function destination(pair) {
@@ -230,7 +234,7 @@
   }
   window.bridgeSyncM6 = async (sound,owner,getBytes) => {
     if (!window.bridgeCanStageM6(sound,owner)) return false;
-    return nativeOperation(publicExample,getBytes,true);
+    return nativeOperation([publicExample],getBytes,true);
   };
   replayButton.onclick = () => replayFrames && nativeOperation(null,null,true);
   async function sendVerifiedSound(pair,frames,title,interval=3) {

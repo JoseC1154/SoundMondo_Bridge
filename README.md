@@ -566,8 +566,8 @@ external samples, Arp/Scene or active Motion Sequence. For example the
 user-supplied five-Part reference still fails Arp Scene verification; the
 Part-count expansion alone cannot make that Performance compatible.
 The separate 5–8 fixtures pass preflight, HTTP and simulated MIDI tests.
-The new original JC Eight Layer Test includes a Common assignment to
-Part 8, passes 1,227-packet simulated recall, and awaits a real M6 test.
+JC Eight Layer Test includes a Common assignment to Part 8 and passed
+1,227-packet simulated recall before the hardware trial.
 
 JC FM Velvet Grand is another exact reviewed native local file. It
 combines the user's FM-X EP and stereo attack layers with the previously
@@ -578,4 +578,46 @@ quiet. Former organ Common controller destinations are disabled rather
 than applied to the replacement EP. The exact native 1,191-packet file
 can use the same **Check native capture** and **Audition** workflow.
 It contains no published patch bytes and is not a generic native or
-legacy FM-X converter. Hardware listening and readback are still needed.
+legacy FM-X converter.
+
+#### M6 hardware results on 2026-12-27
+
+These results cover the two tested files. The evidence comes from MONTAGE M6
+readback comparisons and player feedback. Firmware was not reported.
+
+- **JC Eight Layer Test (legacy AWM2).** The 42,219-byte source contained
+  592 packets. The converted candidate contained 1,227 packets. The M6
+  returned 1,229. All 1,227 expected packets matched
+  exactly in order, with zero missing or changed. The two additional blocks
+  were at previously omitted addresses `06 00 09 00` and `06 09 00 00`.
+  The motion flag was off. This result does not authorize ignoring unexpected
+  blocks in other files. All eight Parts were internal with Keyboard Control
+  enabled. The inventory included 32 Part assignments, one Common assignment,
+  16 insertion and five global effect blocks. Captured master volume was 55.
+  Later mixer changes on the keyboard are absent from this file.
+- **JC FM Velvet Grand (native).** All 1,191 packets matched byte for byte
+  (82,025 bytes). The file had six layers configured for play, master volume
+  127, 288 assignment rows, 16 insertion and five global effect blocks.
+  The player liked the overall volume and playability but heard **no sound
+  from Part 7 (Stock FM EP)** even solo and dry at Part volume 127.
+
+**Player follow-up on the M6.** Lowering Part 7's Assignable Knob 1 made
+the Stock FM EP audible. The [same knob modulates Volume and an effect
+parameter](docs/SOUND_DESIGN.md#checking-a-transplanted-layer). The
+1,191/1,191 result applies only to the original file.
+
+**Jose Edit (private revision).** The player received the complete adjusted
+capture. It retains the internal name `JC FM Velvet Grand`. Both versions
+have 82,025 bytes and 1,191 checksummed packets. The edit changes 39 payload
+bytes across 19 packets, preserving the addresses and order. Keep every
+change. The reviewed edit's SHA-256 is
+`f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa`.
+
+Use **Check native capture** and check for **JC FM Velvet Grand (Jose Edit)**
+in the audition prompt before confirming the temporary Port 1 transfer.
+The keyboard still shows the original name. The original fingerprint remains
+available separately. Other edits require their own review. A fresh hardware
+audition and readback of the delivered revision remain pending.
+
+See the [proposed unified Sync workflow](docs/PROJECT_HANDOFF.md#unified-sync-proposal)
+for the distinction between current controls and future plans.
