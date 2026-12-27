@@ -3,7 +3,7 @@
 
 **Working on sound design or conversion?** Start with [AGENTS.md](AGENTS.md) and the [Performance sound-design guide](docs/SOUND_DESIGN.md). They contain the shared design checklist, verified workflow, and test handoff.
 
-Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
+Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. Browsing and export use public data and send no MIDI. Local Check & Sync is a separate, confirmed temporary audition.
 
 ## Run locally
 
@@ -78,11 +78,45 @@ local; the app checks block boundaries, lengths and checksums before enabling
 `.syx` download. The read command does not write a Performance or send Store. Port
 selection uses the OS port label, not hardware identity verification. See Yamaha's
 [MONTAGE M Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=212)
-for the M-generation message format. **Audition captured sound** is an experimental hardware test for one known factory CFX + FM EP capture only. It accepts the exact verified file by SHA-256, then asks before replaying those bytes to the temporary edit buffer. Select a different preset with no unsaved edits first. This function does not send Store or accept arbitrary files; verify the title and sound on the keyboard. A legacy MODX dump is not a native
-MONTAGE M dump. Before enabling Sync, verify the target model and temporary
-edit-buffer address with a native M6 capture, verify checksums and sequencing,
-then test one sound with no Store/User-bank operation. Library files are
-not MIDI messages. The file conversion path does not generate native MIDI dumps.
+for the M-generation message format.
+
+### Check & Sync
+
+Choose **Check & Sync** on the public sound or Library Builder row. The
+row checks the file even with no MIDI connection. Use **Open MIDI settings**
+to select ports if needed, then check again. Size alone never qualifies a file.
+Native Sync requires an exact reviewed SHA-256 and packet checks. Pinned
+MODX trials require exact source and Forge fingerprints. General MODX AWM2
+uses the conversion preflight below. After confirmation, legacy Sync also
+checks the starting state and final conversion before any write.
+
+Save unsaved edits and lower monitoring volume. Verify the name and Port 1
+destination before confirming. Keep the keyboard untouched until automatic
+readback finishes. The optional Settings file picker and **Audition** use the
+same guarded native transfer. No path sends Store.
+
+**Download readback** on a row saves only that transfer's checked reply.
+Compare exact, missing, changed and additional address blocks. Differences
+are diagnostic. Missing or wrong-size expected blocks prevent both row
+and Settings downloads. Complete replies with changed values or extra
+blocks remain available for diagnosis with recall marked unverified.
+Even exact blocks cannot establish how the sound plays.
+Settings identifies the latest capture separately by number and origin.
+Cancellation before writing can leave a previous capture available there.
+Changing ports, starting a replacement capture or attempting a write
+invalidates the old download. Internal Init checks never become downloads.
+If interrupted, treat the buffer as unverified. Select a preset to recover.
+On the same pair after a failed write or readback, a manual retry must
+contain the attempted transfer's addresses and block sizes. A successful
+retry saves a separate Settings snapshot and leaves the failed row unchanged.
+Standalone reads and passive captures require the observed Performance and
+Part Common layout and valid framing through the footer. Each Part identified
+by AWM2, FM-X or AN-X data requires its own shared Part Common blocks
+([MONTAGE M Data List, p. 219](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=219)).
+Without a candidate, these checks cannot establish the complete engine
+inventory or detect a Part absent from both Common and engine data.
+For a fresh manual snapshot after edits, use **Read current sound → wait
+for read complete → Download capture .syx**.
 
 Only publicly listed sounds are available over the Bridge's browser. A
 performance found by ID must also appear in its owner's public list; that
@@ -99,12 +133,10 @@ Run `node --test test_midi_safety.cjs` for fixture-free mock MIDI checks.
 
 ### Public Sync preview
 
-Find SoundMondo Performance **150280**, **NordLead2 Voice**. **Sync** asks before replacing the temporary sound,
-verifies the exact public native dump, then sends it without a second app
-button. Select MONTAGE M Port 1 for both directions and choose a factory
+Find SoundMondo Performance **150280**, **NordLead2 Voice**. **Check & Sync** verifies the exact public native dump before asking to replace the temporary sound. Select MONTAGE M Port 1 for both directions and choose a factory
 preset with no unsaved edits first. Look for **NL2 Voice** on your M6. That is the actual title
 embedded in the native Performance. One public sound is enabled for this
-experiment; legacy MODX/MONTAGE dumps still use the file conversion path.
+native experiment. See the separate legacy rules below.
 
 ### Legacy Sync development probe (offline only)
 
@@ -278,7 +310,7 @@ from the actual M6 and independently checked for single internal AWM2
 Part, matching mapped Common controllers, rotary/grid disabled and motion
 control flag off. The omitted settings' post-receive behavior is still
 unknown. The Python module itself never transmits MIDI. There is a local-only,
-one-sound **Sync (experimental)** button for public MODX Performance
+one-sound **Check & Sync** button for public MODX Performance
 131049 (owner 6460). It does not enable general legacy Sync. After an
 explicit temporary-buffer confirmation, it reads the current Performance
 and verifies one of two exact independently validated clean baselines, the original
@@ -292,7 +324,7 @@ The live readback is only a diagnostic, not proof of audible equivalence.
 For the first hardware trial, save all unsaved edits, select factory Init
 Normal (AWM2), light PART VOLUME, set Super Knob to 512, set monitoring low, connect exactly one
 MONTAGE M Port 1 input/output pair, and leave the keyboard untouched
-through the readback. Click Sync (experimental), confirm the warning, and
+through the readback. Click **Check & Sync**, confirm the warning, and
 only play after transfer completes. Compare with the working imported
 Ruben Salsa and download the readback .syx for verification. Select a
 different preset if the sound is wrong. No automatic Store or overwrite;
@@ -377,9 +409,7 @@ uses imported Forge Super Knob link/LED behavior rather than guessing the
 nonzero undocumented original extension. No Store command. Hardware
 verification still pending; compare with your existing CJ library sound
 at low monitoring volume and send the completed readback capture. Six
-simulated flow cases passed for both pinned sounds. Only these two legacy
-performances have the experimental Sync button; everything else remains
-export-only.
+simulated flow cases passed for both pinned sounds. See the general compatibility gate below for other MODX rows.
 
 ### Offline compatibility classifier (development only)
 
@@ -423,7 +453,7 @@ source is enabled.
 
 The three hardware-verified legacy trials (Ruben Salsa, CJ WorShip Pad and
 String Creator~1) retain their exact source and candidate fingerprints.
-Other MODX rows offer **Check & Sync (experimental)**. This is a reusable
+Other MODX rows offer **Check & Sync**. This is a reusable
 compatibility gate, not a claim that every legacy sound is compatible.
 Local MODX .syx files of a supported record size can also be queued in
 the Library Builder and checked via the same button.
@@ -540,14 +570,8 @@ capture stays unchanged; all other Parts remain present but muted to
 avoid guessing at undocumented engine/Scene links.
 
 Import the separately supplied native SYX into Library Builder and
-choose **Check native capture**, then **Audition JC FM Romance** in the
-MIDI preview. Only the exact reviewed file fingerprint is accepted.
-The client independently validates the checksummed, complete native
-edit-buffer packet framing and address families and sends only after
-explicit confirmation. Save current edits and monitor at low volume;
-this is not Store. A write attempt, even a partial one, disables the prior
-download. Use **Read current sound → wait for read complete → Download
-capture .syx** to compare recall. Legacy Sync still reads back automatically.
+choose **Check & Sync**. Confirm **JC FM Romance** only after saving edits
+and lowering monitoring volume. Wait for the automatic readback.
 The native preview has 1,163
 packets; exact hardware recall is pending. This is not a generic native
 editor or a legacy FM-X converter. No raw user capture or preset data is
@@ -576,7 +600,7 @@ captured factory CFX grand (full 18-element engine) and factory FM-X EP
 replaced, bass and Syn Voice are muted, and the supporting pad remains
 quiet. Former organ Common controller destinations are disabled rather
 than applied to the replacement EP. The exact native 1,191-packet file
-can use the same **Check native capture** and **Audition** workflow.
+can use the same **Check & Sync** workflow.
 It contains no published patch bytes and is not a generic native or
 legacy FM-X converter.
 
@@ -613,11 +637,10 @@ bytes across 19 packets, preserving the addresses and order. Keep every
 change. The reviewed edit's SHA-256 is
 `f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa`.
 
-Use **Check native capture** and check for **JC FM Velvet Grand (Jose Edit)**
+Use **Check & Sync** and check for **JC FM Velvet Grand (Jose Edit)**
 in the audition prompt before confirming the temporary Port 1 transfer.
 The keyboard still shows the original name. The original fingerprint remains
 available separately. Other edits require their own review. A fresh hardware
 audition and readback of the delivered revision remain pending.
 
-See the [proposed unified Sync workflow](docs/PROJECT_HANDOFF.md#unified-sync-proposal)
-for the distinction between current controls and future plans.
+See the [unified Sync workflow](docs/PROJECT_HANDOFF.md#unified-sync) for the safety checks.

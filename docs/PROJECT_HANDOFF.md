@@ -108,14 +108,11 @@ UI must be truthful regarding capability: placeholder state is acceptable
 during incremental delivery, not an enabled control that simulates a success.
 Keep the proven native and legacy pathways fail-closed; do not bypass safeguards.
 
-### Unified Sync proposal
+### Unified Sync
 
-Today Library Builder's **Check native capture** opens Settings for a
-separate **Audition**. The player must then choose **Read current sound**.
-Legacy **Check & Sync (experimental)** combines preparation and transfer
-with automatic readback.
-
-For both formats, keep the player in one flow and show each stage in place.
+Public and Library Builder rows use **Check & Sync**. Show each stage in
+place. Keep each downloadable readback tied to its operation and ports.
+The Settings native audition remains available with automatic readback.
 
 1. **Check.** Identify the file and run its existing checks without writing.
    Native requires the exact reviewed SHA-256, size, packet inventory,
@@ -133,10 +130,20 @@ For both formats, keep the player in one flow and show each stage in place.
    rules. Report missing, changed and additional blocks separately. Keep
    transfer, verified recall and player listening results distinct.
 
-**Future build identification.** Show local or web mode and the actual
-running build ID in Settings. Match local startup output, mark a modified
-checkout dirty and show unknown when identity cannot be established.
-This should help diagnose stale updates without guessing from a branch name.
+**Build identification.** In Settings → About, copy the local Bridge
+startup line and compare it with the terminal. The random ID and UTC time
+identify one launch. The short Git revision and clean/dirty state describe
+the checkout at startup, including nonignored untracked files outside
+Python cache directories. The lookup uses a fixed system Git path on
+POSIX (Command Line Tools on macOS), a minimal environment and no global
+or system Git config. Its limits are 1.5 seconds and 64 KiB of output.
+An unsupported platform, missing Git, extracted archive, lookup failure
+or exceeded limit gives an unknown revision. Repository settings can
+still affect Git, so run the Bridge only from a trusted checkout.
+GET `/api/build` returns this snapshot without paths or branch names.
+It cannot detect later edits or certify which page
+was loaded. Restart and reload after updates. Static previews show an
+unknown page build and make no build request.
 
 ## 5. ESP feasibility before a full engine
 

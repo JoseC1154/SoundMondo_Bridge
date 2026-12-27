@@ -1,6 +1,14 @@
 # SoundMondo Bridge | local server | source signature: smbridge-server-v2
 """Local SoundMondo Bridge. Python 3.10+, no dependencies."""
 import argparse
+from datetime import datetime, timezone
+from functools import cache
+import os
+import secrets
+import selectors
+import signal
+import subprocess
+import sys
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -27,6 +35,100 @@ FORGE_CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-
              "img-src data:; base-uri 'none'; form-action 'none'; sandbox allow-scripts")
 MODELS = {"MONTAGE", "MODX", "MODXPLUS", "MMONTAGEM", "MMODXM"}
 MAX = 5_000_000
+
+
+_STATUS_LIMIT = 64 * 1024
+_STATUS_TIMEOUT = 1.5
+
+
+def _git_status():
+    """Best-effort local checkout metadata. The repository must still be trusted."""
+    if os.name != "posix":
+        return None
+    # Avoid the macOS developer-tools launcher, which can prompt to install Git.
+    git = ("/Library/Developer/CommandLineTools/usr/bin/git" if sys.platform == "darwin"
+           else "/usr/bin/git")
+    args = [git, "--no-optional-locks", "-c", "core.fsmonitor=false",
+            "-c", "core.hooksPath=/dev/null", "status", "--porcelain=v2",
+            "--branch", "-z", "--no-ahead-behind", "--no-renames",
+            "--untracked-files=normal", "--", ".", ":(exclude,glob)**/__pycache__/**"]
+    env = {"PATH": "/usr/bin:/bin", "LC_ALL": "C", "HOME": "/dev/null",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+           "GIT_TERMINAL_PROMPT": "0", "GIT_NO_LAZY_FETCH": "1", "GIT_ALLOW_PROTOCOL": ""}
+    deadline = monotonic() + _STATUS_TIMEOUT
+    proc = subprocess.Popen(args, cwd=ROOT, env=env, shell=False, start_new_session=True,
+                            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, bufsize=0)
+    try:
+        data = bytearray()
+        with selectors.DefaultSelector() as ready:
+            ready.register(proc.stdout, selectors.EVENT_READ)
+            while True:
+                remaining = deadline - monotonic()
+                if remaining <= 0 or not ready.select(remaining):
+                    return None
+                chunk = os.read(proc.stdout.fileno(), min(8192, _STATUS_LIMIT + 1 - len(data)))
+                if not chunk:
+                    break
+                if len(data) + len(chunk) > _STATUS_LIMIT:
+                    return None
+                data.extend(chunk)
+        if proc.wait(timeout=max(0, deadline - monotonic())) or monotonic() > deadline:
+            return None
+        return bytes(data)
+    finally:
+        proc.stdout.close()
+        if proc.returncode is None:
+            # Also stop helpers holding the output pipe open on timeout.
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            proc.wait(timeout=0.1)
+
+
+def startup_revision():
+    """Read this checkout once. Never expose Git diagnostics, refs or filenames."""
+    unknown = ("unknown", "unknown")
+    try:
+        if not (ROOT / ".git").exists():
+            return unknown  # A ZIP unpacked inside a different repository.
+        output = _git_status()
+        if not output:
+            return unknown
+    except (OSError, subprocess.SubprocessError):
+        return unknown
+
+    # NUL records keep unusual filenames separate from the branch headers.
+    records = output.split(b"\0")
+    if len(records) < 3 or records.pop() != b"":
+        return unknown
+    oid = re.fullmatch(rb"# branch\.oid ([0-9a-f]{40}|[0-9a-f]{64})", records[0])
+    if not oid or not oid[1].strip(b"0") or not re.fullmatch(rb"# branch\.head .+", records[1]):
+        return unknown
+    dirty = False
+    for row in records[2:]:
+        if not dirty and row.startswith((b"# branch.upstream ", b"# branch.ab ")):
+            continue
+        if not row.startswith((b"1 ", b"u ", b"? ")):
+            return unknown
+        dirty = True
+    return oid[1][:12].decode("ascii"), "dirty" if dirty else "clean"
+
+
+@cache
+def startup_build():
+    started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    revision, state = startup_revision()
+    return {"revision": revision, "state": state, "started": started,
+            "startupId": secrets.token_hex(8)}
+
+
+def startup_label(build):
+    revision = ("revision unknown" if build["revision"] == "unknown"
+                else "{revision} ({state})".format(**build))
+    return f"Local Bridge at startup · {revision} · {build['started']} · ID {build['startupId']}"
+
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
@@ -279,6 +381,11 @@ class Handler(BaseHTTPRequestHandler):
             q = parse_qs(p.query)
             if p.path == "/":
                 self.reply(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            elif p.path == "/api/build":
+                if len(self.headers.get_all("Host", [])) != 1:
+                    self.send_error(403)
+                    return
+                self.reply(200, json.dumps(startup_build()).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
             elif p.path in {"/builder.js", "/midi_preview.js"}:
@@ -330,5 +437,6 @@ if __name__ == "__main__":
         server.forge=prepare_forge(cfg.forge_html)
         server.merger=None
         server.merger_path=cfg.merger_html
-        print(f"Open http://127.0.0.1:{server.server_port}",flush=True)
+        label = startup_label(startup_build())
+        print(f"Open http://127.0.0.1:{server.server_port}\n{label}", flush=True)
         server.serve_forever()

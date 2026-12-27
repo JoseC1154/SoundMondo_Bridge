@@ -42,7 +42,7 @@
   const captureHelp = document.createElement('small');
   captureHelp.textContent = 'Capture is local and read-only. Experimental Sync writes only after confirmation. Save any unsaved edits first.';
   panel.append(captureHelp, captureStatus, capture, readCurrent, download);
-  let active = null, messages = [], bytes = 0;
+  let active = null;
   function montagePortOne(port) {
     return port?.state === 'connected' &&
       /^(?:Yamaha )?MONTAGE[ -]?M(?:6|7|8x)?(?: (?:MIDI )?Port |[- ])1$/i.test(normalize(port.name)) &&
@@ -69,7 +69,7 @@
       now?.outputName === pair?.outputName && now?.outputMaker === pair?.outputMaker;
   }
 
-  // First hardware audition: only the exact verified factory Performance dump.
+  // Settings also accepts the original verified factory Performance dump.
   const verifiedFactoryHash = 'e51069af3e959f5c4997ecefb1e242f4e890412d92b91ef75bb3f12cc1e76524';
   const replayLabel = document.createElement('label'), replayFile = document.createElement('input');
   const replayButton = document.createElement('button'), replayStatus = document.createElement('p');
@@ -84,15 +84,27 @@
   let replayFrames = null, replayEpoch = 0, operation = null, needsRead = false;
   const midiBusy = () => !!(operation || active);
   window.bridgeMidiBusy = midiBusy;
-  function begin(pair) {
-    operation = {pair, epoch:++replayEpoch};
+  function begin(pair, row) {
+    discardReplacedCapture();
+    operation = {pair, row, epoch:++replayEpoch};
     paintCapture();
   }
+  function progress(message, settings = false) {
+    replayStatus.textContent = message;
+    operation.row?.show(message, settings);
+    return message;
+  }
   function finish() {
+    discardReplacedCapture();
     operation = null;
     paintCapture();
   }
+  function checkRow() {
+    if (operation.row && !operation.row.current())
+      throw Error('The selected row changed. Check the file again.');
+  }
   function checkPair() {
+    if (!operation.attempted) checkRow();
     if (operation.epoch !== replayEpoch || !samePair(operation.pair))
       throw Error('The MIDI connection or selection changed. ' + pairHelp);
   }
@@ -132,43 +144,50 @@
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
   let replayTitle = '', replayName = '', replayNativeDraft = false;
-  async function nativeOperation(candidates, getBytes, send = false) {
+  async function nativeOperation(candidates, getBytes, send = false, row) {
     if (midiBusy() || (candidates && typeof getBytes !== 'function')) return false;
     const pair = uniquePair();
-    panel.open = true;
-    if (send && !pair) {
-      replayStatus.textContent = pairHelp;
-      return false;
-    }
-    begin(pair);
+    begin(pair, row);
     try {
+      let frames = replayFrames, title = replayTitle, name = replayName, draft = replayNativeDraft;
+      if (candidates) {
+        progress('Checking the exact native MONTAGE M file…');
+        const verified = await awaitStep(()=>verifyExample(candidates, getBytes));
+        checkPair();
+        frames = verified.frames;
+        name = verified.meta.title;
+        title = verified.meta.label ?? name;
+        draft = !!verified.meta.nativeDraft;
+      }
+      if (!frames) throw Error('No reviewed native capture selected.');
       if (send) {
-        if (!await confirmTemporarySound(pair,candidates?.[0]?.title ?? replayTitle)) {
-          replayStatus.textContent = 'Audition cancelled. No sound sent.';
+        progress('Verified native capture: ' + title + '.');
+        checkPair();
+        if (!pair) {
+          progress('Verified native capture: ' + title + '. No sound sent. ' + pairHelp, true);
+          return false;
+        }
+        if (!await awaitStep(()=>confirmTemporarySound(pair,title))) {
+          progress('Audition cancelled. No sound sent.');
           return false;
         }
         checkPair();
       }
-      if (candidates) {
-        replayStatus.textContent = 'Checking the exact native MONTAGE M file…';
-        // Release the UI on a port change even if the fetch never settles.
-        // Verification owns only local copies and cannot commit after losing the race.
-        const interrupted = new Promise((_,reject) => {
-          operation.cancelStage = () => reject(Error('MIDI ports changed. ' + pairHelp));
-        });
-        const {frames,meta} = await Promise.race([verifyExample(candidates, getBytes), interrupted]);
-        delete operation.cancelStage;
-        checkPair();
-        replayFrames = frames;
-        replayName = meta.title;
-        replayTitle = meta.label ?? meta.title;
-        replayNativeDraft = !!meta.nativeDraft;
-        replayFile.value = '';
-        replayStatus.textContent = 'Verified ' + replayTitle + '. Choose a different preset with no unsaved edits before auditioning.';
+      // Staging is transactional. A failed or declined row never substitutes
+      // the previous Settings selection for the requested sound.
+      replayFrames = frames;
+      replayTitle = title;
+      replayName = name;
+      replayNativeDraft = draft;
+      replayFile.value = '';
+      if (!send) {
+        progress('Verified ' + title + '. Choose a different preset with no unsaved edits before auditioning.');
+        return true;
       }
-      return send ? await sendVerifiedSound(pair,replayFrames,replayName,replayNativeDraft?8:3) : true;
+      if (!await sendVerifiedSound(pair,frames,draft?8:3)) return false;
+      return await verifyReadback(pair, frames, title, name);
     } catch (error) {
-      replayStatus.textContent = error.message + ' No sound sent.' + (replayFrames ? ' Still staged: ' + replayTitle + '.' : '');
+      progress(error.message + ' No sound sent.' + (replayFrames ? ' Still staged: ' + replayTitle + '.' : ''), !uniquePair());
       return false;
     } finally {
       finish();
@@ -219,6 +238,8 @@
     await nativeOperation(localCandidates(bytes.byteLength),()=>Promise.resolve(bytes.slice(0)));
     replayButton.scrollIntoView({block:'nearest'});
   };
+  window.bridgeSyncLocalM6 = (bytes,row) =>
+    nativeOperation(localCandidates(bytes.byteLength),()=>bytes.slice(0),true,row);
   window.bridgeCanStageM6 = (sound,owner)=>sound?.model==='MMONTAGEM' &&
     String(sound.id)===publicExample.id && String(owner)===publicExample.owner;
   window.bridgeStageM6 = async (sound,owner,getBytes) => {
@@ -230,46 +251,113 @@
     return pair.outputName + ' (' + (pair.outputMaker || 'manufacturer unavailable') + ')';
   }
   function confirmTemporarySound(pair,title) {
-    return confirm('Send ' + title + ' to ' + destination(pair) + '? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound. Keep monitoring volume low.');
+    return confirm('Send ' + title + ' to ' + destination(pair) + '? This replaces the current temporary sound and discards any unsaved edits. It will not Store or overwrite a saved sound. Keep monitoring volume low and leave the keyboard untouched through automatic readback.');
   }
-  window.bridgeSyncM6 = async (sound,owner,getBytes) => {
+  window.bridgeSyncM6 = async (sound,owner,getBytes,row) => {
     if (!window.bridgeCanStageM6(sound,owner)) return false;
-    return nativeOperation([publicExample],getBytes,true);
+    return nativeOperation([publicExample],getBytes,true,row);
   };
   replayButton.onclick = () => replayFrames && nativeOperation(null,null,true);
-  async function sendVerifiedSound(pair,frames,title,interval=3) {
+  const blockKey = frame => Array.from(frame.subarray(8,12)).join(',');
+  // A failed readback can be retried with Read current sound. Remember only
+  // the required addresses and sizes, never the failed reply or its row.
+  let retryInventory = null;
+  async function sendVerifiedSound(pair,frames,interval,stage='Sound') {
     let sent = 0;
     try {
       await awaitStep(()=>pair.target.open());
+      // Recheck before each distinct send (including after automatic Init).
+      // Once sending, finish that exact stream even if its page is hidden.
+      checkRow();
       for (const frame of frames) {
         checkPair();
         if (!sent) {
           // Even a partial transfer can replace the temporary sound.
-          captureOrigin = null; messages = []; bytes = 0; needsRead = true;
-          paintCapture(readHelp);
+          operation.attempted = true;
+          retryInventory = {pair, sizes:new Map(frames.map(f=>[blockKey(f),f.length]))};
+          invalidateCapture();
+          needsRead = true;
+          paintCapture('Writing the temporary edit buffer…');
         }
+        checkPair();
         pair.target.send(frame);
         sent++;
-        if (sent % 24 === 1) replayStatus.textContent = 'Sending ' + sent + ' / ' + frames.length + ' packets…';
+        if (sent % 24 === 1) progress(stage + ' · Sending ' + sent + ' / ' + frames.length + ' packets…');
         await new Promise(done=>setTimeout(done,interval));
       }
       checkPair();
-      replayStatus.textContent = 'Sent ' + sent + ' packets. Check the M6 for ' + title + ' and play a few keys. No Store command sent.';
       return true;
     } catch (error) {
-      replayStatus.textContent = error.message + ' Stopped after ' + sent + ' packets. Select a preset on the keyboard to clear the temporary edit buffer.';
+      if (operation.attempted) paintCapture('Write interrupted.');
+      progress(stage + ' · ' + error.message + ' Stopped after ' + sent + ' packets. ' +
+        (operation.attempted ? 'Temporary buffer unverified. Select a preset to recover.' : 'No sound sent.') +
+        ' No Store command sent.', !uniquePair());
       return false;
     }
   }
 
-  const rubenTrial = {id:'131049',owner:'6460',title:'Ruben Salsa',
+  // Only the post-write request may publish a Sync capture. A completed
+  // mismatch is diagnostic evidence, never confirmation of a sound.
+  async function verifyReadback(pair, frames, title, name = title) {
+    try {
+      checkPair();
+      progress('Temporary write finished. Reading back ' + title + '…');
+      const reply = await readPerformance(pair);
+      checkPair();
+      if (!reply) throw Error('No complete readback received.');
+      const key = blockKey;
+      const rows = new Map(reply.map(f=>[key(f),f]));
+      let matches=0, missing=0, changed=0, wrongSize=0;
+      for (const frame of frames) {
+        const returned=rows.get(key(frame));
+        if (!returned) missing++;
+        else if (returned.length===frame.length && returned.every((v,i)=>v===frame[i])) matches++;
+        else {
+          changed++;
+          if (returned.length!==frame.length) wrongSize++;
+        }
+        rows.delete(key(frame));
+      }
+      const exact = !missing && !changed && !rows.size;
+      const nameFrame = reply.find(f=>key(f)==='6,0,0,0');
+      const observed = String.fromCharCode(...nameFrame.slice(12,-2).subarray(0,20))
+        .split('\0')[0].replace(/[^ -~]/g,'?').trim() || 'unidentified';
+      const counts = title + ' · Readback: ' + matches + ' / ' + frames.length +
+        ' exact blocks. Missing ' + missing + ', changed ' + changed + ', additional ' + rows.size + '. ';
+      if (missing || wrongSize) {
+        throw Error(counts + 'Incomplete readback. Unexpected block sizes: ' + wrongSize +
+          '. Recall unverified. No download. Open MIDI settings and use Read current sound.');
+      }
+      const result = counts + (exact ? 'Check the M6 for ' + name + ' and listen at low volume. Sound unverified.' :
+          'Differences detected. Returned title: ' + observed + '. Recall unverified. Review the capture before playing.') +
+        ' No Store command sent.';
+      publishCapture(pair, reply, 'Reply after Sync to ' + destination(pair), result);
+      progress(result);
+      return exact;
+    } catch (error) {
+      invalidateCapture();
+      needsRead = true;
+      paintCapture(readHelp);
+      progress('Temporary write sent, but readback could not be verified: ' + error.message +
+        ' Select a preset if anything sounds wrong. No Store command sent.', true);
+      return false;
+    }
+  }
+
+  const rubenTrial = {
+    forgeSha:'efe59779868ab242f29d1281d65526c1046daf1db9a81e90711a610804eadefa',
+    sourceSha:'d31e2e1b2d590649119cf4d50aefb62676508412f16f0c151bc18b37f6b24141',id:'131049',owner:'6460',title:'Ruben Salsa',
     sha:'5aaa13c648a5cae9635df898c726ef92ade891574aa06c22c9df84efe80d41d4',bytes:83983,count:1218,
     sourceSize:23055,forgeSize:72880,endpoint:'/api/experimental-ruben-audition'};
-  const cjTrial={id:'75228',owner:'6460',title:'*CJ WorShip Pad*',
+  const cjTrial={
+    forgeSha:'53c50a9ea2bc18e1a8844e92a6d238c305773ecbd66ceab2945a3d2e1ca005f1',
+    sourceSha:'e57548f9887d99e8451e6983ce045a870f8c3e034c8a63f2c2334574c9210f1a',id:'75228',owner:'6460',title:'*CJ WorShip Pad*',
     sha:'4fa3aebea55cab9a4514c9e37c86a1b61813598506520344fb4eace9d7a7479a',bytes:46215,count:675,
     sourceSize:23021,forgeSize:39788,endpoint:'/api/experimental-cj-audition',
     warning:' Uses the verified library-import Super Knob link and LED behavior; undocumented original MODX settings may differ.'};
-  const tutorialTrial={id:'93680',owner:'32',title:'String Creator~1',
+  const tutorialTrial={
+    forgeSha:'1b8bb1385d3f17b586b824b03c5c283e088c8eb391af23137ab2fb587619119b',
+    sourceSha:'5979e6d005ebfd498f28a2ef156f01deee49ccaf3b841819410a836ff19c10be',id:'93680',owner:'32',title:'String Creator~1',
     sha:'df2ac79e26d6807040be6a1048ef361306e9fa60644e59440ed7e7caaeb5b3b4',bytes:17418,count:261,
     sourceSize:8682,forgeSize:14969,endpoint:'/api/experimental-tutorial-audition',
     warning:' Previously verified single-Part AWM2 tutorial trial.'};
@@ -305,10 +393,9 @@
     if(frames.length!==count) throw Error('Unexpected packet count.');
     return frames;
   }
-  // Independent client-side wire envelope for contiguous Parts 1–8.
-  // It cannot contain parameter-change, Store, unexpected Parts or other model data.
-  function validateGenericFrames(frames,parts) {
-    if(!Number.isInteger(parts)||parts<1||parts>8)throw Error("Unexpected AWM2 Part count.");
+  // Observed shared Performance and Part Common layout. Standalone reads
+  // have no engine-specific candidate to validate against.
+  function commonLayout(partTops) {
     const expected=[];
     const add=(top,row,i,size)=>expected.push([top,row,i,0,size]);
     const family=(top,row,count,size)=>{for(let i=0;i<count;i++)add(top,row,i,size);};
@@ -319,13 +406,22 @@
     add(6,0,18,20);
     for(const [row,count,size] of [[1,8,102],[2,8,19],[3,8,44],[4,8,16],[5,32,18]])family(6,row,count,size);
     motion(6);
-    for(let p=0;p<parts;p++){
-      [20,81,94,62,52,52,100,68,26,64].forEach((size,i)=>add(16+p,0,i,size));
-      for(const [row,count,size] of [[3,8,80],[4,8,16],[5,32,18]])family(16+p,row,count,size);
-      motion(16+p);
+    for(const top of partTops){
+      [20,81,94,62,52,52,100,68,26,64].forEach((size,i)=>add(top,0,i,size));
+      for(const [row,count,size] of [[3,8,80],[4,8,16],[5,32,18]])family(top,row,count,size);
+      motion(top);
     }
-    for(let p=0;p<parts;p++)[43,40,54,48,108].forEach((size,row)=>family(32+p,row,8,size));
-    add(5,4,0,0);
+    return expected;
+  }
+  // Independent client-side wire envelope for contiguous Parts 1–8.
+  // It cannot contain parameter-change, Store, unexpected Parts or other model data.
+  function validateGenericFrames(frames,parts) {
+    if(!Number.isInteger(parts)||parts<1||parts>8)throw Error("Unexpected AWM2 Part count.");
+    const expected=commonLayout(Array.from({length:parts},(_,i)=>16+i));
+    for(let p=0;p<parts;p++)[43,40,54,48,108].forEach((size,row)=>{
+      for(let i=0;i<8;i++)expected.push([32+p,row,i,0,size]);
+    });
+    expected.push([5,4,0,0,0]);
     if(frames.length!==expected.length)throw Error('Unexpected general Sync packet inventory.');
     for(let i=0;i<frames.length;i++) {
       const f=frames[i], [a,b,c,d,size]=expected[i];
@@ -377,33 +473,33 @@
   restoreClean();
   window.bridgeCanTrialRuben = (sound,owner)=>!!getTrial(sound,owner);
   window.bridgeCanCheckAwm2 = sound=>sound?.model==='MODX';
-  window.bridgeTrialRuben = async (sound,owner,getBytes,getForge,reviewedSha=null) => {
+  window.bridgeTrialRuben = async (sound,owner,getBytes,getForge,reviewedSha=null,row) => {
     const pinned=getTrial(sound,owner);
     const trial=pinned || (window.bridgeCanCheckAwm2(sound) && {
       generic:true,title:String(sound.name||'MODX sound'),endpoint:'/api/experimental-awm2-audition',
       warning:' This is a compatibility-checked experimental AWM2 transfer, not a guaranteed hardware match.'});
     if (!trial) return 'Unsupported sound. No sound sent.';
     if (midiBusy()) return 'MIDI busy. Finish or stop the current operation first.';
-    panel.open=true;
     const pair=uniquePair();
-    if (!pair) {
-      replayStatus.textContent = pairHelp;
-      return pairHelp;
-    }
-    begin(pair);
+    begin(pair,row);
     let preparedInit=false;
     try {
-      replayStatus.textContent=trial.generic ? 'Checking compatibility and preparing the MODX source…' : 'Preparing the pinned MODX source and verified Forge conversion…';
-      const original=await awaitStep(getBytes);
+      progress(trial.generic ? 'Checking compatibility and preparing the MODX source…' : 'Preparing the pinned MODX source and verified Forge conversion…');
+      let original=await awaitStep(getBytes);
       if (!(original instanceof ArrayBuffer))throw Error('Invalid source data.');
+      original=original.slice(0);
       if(trial.generic){
         const parts=1+(original.byteLength-8682)/4791;
         if(!Number.isInteger(parts)||parts<1||parts>8)throw Error('General Sync currently supports recent MODX sounds with contiguous AWM2 Parts 1–8 only.');
         Object.assign(trial,{parts,sourceSize:original.byteLength,forgeSize:14969+8273*(parts-1),bytes:17418+9599*(parts-1),count:261+138*(parts-1)});
       }else if(original.byteLength!==trial.sourceSize)throw Error('Unexpected source size.');
+      if(pinned && await awaitStep(()=>sha256Hex(original))!==trial.sourceSha)
+        throw Error('Unexpected pinned MODX source fingerprint.');
       const forge=await awaitStep(()=>getForge(original.slice(0)));
       if (!(forge instanceof ArrayBuffer) || forge.byteLength!==trial.forgeSize) throw Error(trial.generic?'This source is not a compatible pure AWM2 record.':'Unexpected Forge record size.');
       checkPair();
+      if(pinned && await awaitStep(()=>sha256Hex(forge))!==trial.forgeSha)
+        throw Error('Unexpected pinned Forge fingerprint.');
       let expectedSha=trial.sha;
       if(trial.generic) {
         const lengths=new ArrayBuffer(12), header=new DataView(lengths);
@@ -415,31 +511,48 @@
         if(result?.parts!==trial.parts||result?.bytes!==trial.bytes||result?.packets!==trial.count||!(/^[0-9a-f]{64}$/.test(result?.candidate_sha256||'')))
           throw Error('Unexpected compatibility response.');
         expectedSha=result.candidate_sha256;
+        // The preflight validated the MODX envelope and printable title.
+        const src=new Uint8Array(original);
+        for(let pos=0;pos<src.length;) {
+          const end=src.indexOf(0xf7,pos);
+          if(end<0) throw Error('Invalid source framing.');
+          if(src[pos+8]===0x30 && src[pos+9]===0x40 && src[pos+10]===0) {
+            const embedded=String.fromCharCode(...src.slice(pos+11,pos+31)).split('\0')[0].trimEnd();
+            if(embedded) trial.title=embedded+(reviewedSha!==null?' (mix draft)':'');
+            break;
+          }
+          pos=end+1;
+        }
         if(reviewedSha!==null && expectedSha!==reviewedSha)throw Error("The reviewed Sound Designer draft changed. Verify the mix again.");
         checkPair();
       }
+      checkPair();
+      if (!pair) return progress('Checked MODX conversion: '+trial.title+'. No sound sent. '+pairHelp,true);
       const autoBytes=cleanCapture?.slice(0), autoFrames=autoBytes && await awaitStep(()=>verifiedClean(autoBytes));
       const manual='Select factory Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, and turn monitoring volume low.';
       const automatic='The Bridge will prepare the verified factory Init in the temporary edit buffer if necessary. Turn monitoring volume low.';
       checkPair();
-      if (!await confirm('Experimental '+trial.title+' audition to '+destination(pair)+'.'+(trial.warning||'')+' Save any edits first. '+(autoFrames?automatic:manual)+
-        ' This replaces the current temporary sound and discards unsaved edits, but never Stores or overwrites saved sounds. Keep the keyboard untouched until the test finishes. Continue?')) {
-        replayStatus.textContent='Experimental audition cancelled. No sound sent.';
+      progress('Checked MODX conversion: '+trial.title+'. Awaiting confirmation…');
+      if (!await awaitStep(()=>confirm('Experimental '+trial.title+' audition to '+destination(pair)+'.'+(trial.warning||'')+
+        ' Candidate SHA-256 starts '+expectedSha.slice(0,12)+'. Save any edits first. '+(autoFrames?automatic:manual)+
+        ' This replaces the current temporary sound and discards unsaved edits, but never Stores or overwrites saved sounds. Keep the keyboard untouched until the test finishes. Continue?'))) {
+        progress('Experimental audition cancelled. No sound sent.');
         return replayStatus.textContent;
       }
       checkPair();
-      replayStatus.textContent='Reading the current M6 state (no write)…';
-      const baseline=await readPerformance(pair);
+      progress('Reading the current M6 state (no write)…');
+      const baseline=await readBaseline(pair);
       if (!baseline) throw Error('Could not read the M6 starting state.');
       checkPair();
       const baselineBytes=await awaitStep(()=>baseline.arrayBuffer());
       const currentClean=await awaitStep(()=>verifiedClean(baselineBytes));
-      if(!currentClean && !autoFrames) throw Error('Select Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, or remember a verified Init capture.');
+      if(!currentClean && !autoFrames)
+        return progress('Select Init Normal (AWM2), light PART VOLUME, set Super Knob to 512, or remember a verified Init capture. No sound sent.',true);
       // Validate the source-derived candidate before making ANY temporary write.
       const validationBytes=currentClean ? baselineBytes : autoBytes;
       const lengths=new ArrayBuffer(12), header=new DataView(lengths);
       [original,forge,validationBytes].forEach((v,i)=>header.setUint32(i*4,v.byteLength));
-      replayStatus.textContent='Checking the exact starting state and source-derived conversion…';
+      progress('Checking the exact starting state and source-derived conversion…');
       const response=await awaitStep(()=>fetch(trial.endpoint,{
         method:'POST',cache:'no-store',headers:{'Content-Type':'application/octet-stream'},
         body:new Blob([lengths,original,forge,validationBytes])}));
@@ -453,104 +566,137 @@
       if(trial.generic)validateGenericFrames(frames,trial.parts);
       // Re-read the current sound before any write. Don't overwrite an edited or changed sound.
       checkPair();
-      replayStatus.textContent='Rechecking the M6 state before the temporary write…';
-      const finalBaseline=await readPerformance(pair);
+      progress('Rechecking the M6 state before the temporary write…');
+      const finalBaseline=await readBaseline(pair);
       if (!finalBaseline) throw Error('Could not recheck the M6 starting state.');
       const finalBytes=new Uint8Array(await awaitStep(()=>finalBaseline.arrayBuffer())), firstBytes=new Uint8Array(baselineBytes);
       if (finalBytes.length!==firstBytes.length || finalBytes.some((v,i)=>v!==firstBytes[i]))
         throw Error('The M6 starting state changed.');
       checkPair();
       if(!currentClean) {
-        replayStatus.textContent='Preparing verified Init in the temporary edit buffer…';
+        progress('Preparing verified Init in the temporary edit buffer…');
         preparedInit=true;
-        if(!await sendVerifiedSound(pair,autoFrames,'verified Init',8)) return replayStatus.textContent;
+        if(!await sendVerifiedSound(pair,autoFrames,8,'Automatic Init')) return replayStatus.textContent;
         checkPair();
-        const prepared=await readPerformance(pair);
+        const prepared=await readBaseline(pair);
         checkPair();
         if(!prepared || !await awaitStep(async()=>verifiedClean(await prepared.arrayBuffer())))
           throw Error('Automatic Init did not recall the independently verified clean state.');
         checkPair();
       }
-      if (!await sendVerifiedSound(pair,frames,trial.title,8)) return replayStatus.textContent;
-      // Readback is a diagnostic, not an assertion of audible equivalence.
-      replayStatus.textContent='Temporary write finished. Reading back the Performance…';
-      try {
-        checkPair();
-        const result=await readPerformance(pair);
-        checkPair();
-        if (!result) throw Error('No complete readback received.');
-        const readback=new Uint8Array(await awaitStep(()=>result.arrayBuffer()));
-        const rows=new Map();
-        for(let start=0,end;start<readback.length;start=end+1) {
-          end=readback.indexOf(0xf7,start);
-          if(end<0 || readback[start]!==0xf0) throw Error('Invalid readback framing.');
-          const frame=readback.slice(start,end+1);
-          const key=Array.from(frame.subarray(8,12)).join(',');
-          if(rows.has(key)) throw Error('Duplicate readback block.');
-          rows.set(key,frame);
-        }
-        let matches=0;
-        for(const frame of frames) {
-          const returned=rows.get(Array.from(frame.subarray(8,12)).join(','));
-          if(returned?.length===frame.length && returned.every((v,i)=>v===frame[i])) matches++;
-        }
-        replayStatus.textContent='Experimental write sent. Readback: '+matches+' / '+frames.length+
-          ' exact blocks. Play a few keys at low volume and check '+trial.title+' and its controls. '+
-          'Download capture .syx to report the result. No Store command sent.';
-      } catch (error) {
-        replayStatus.textContent='Experimental write sent, but readback could not be verified: '+error.message+
-          ' Select a preset if anything sounds wrong. No Store command sent.';
-      }
+      if (!await sendVerifiedSound(pair,frames,8,preparedInit?'Sound after Init':'Sound')) return replayStatus.textContent;
+      await verifyReadback(pair,frames,trial.title);
     } catch (error) {
-      replayStatus.textContent=error.message+(preparedInit?' Temporary Init may have been written; '+trial.title+' was not sent. No Store command sent.':' No sound sent.');
+      if (preparedInit) paintCapture('Init check interrupted.');
+      progress(error.message+(preparedInit?' Temporary Init may have been written; '+trial.title+' was not sent. No Store command sent.':' No sound sent.'), !uniquePair());
     } finally {
       finish();
     }
     return replayStatus.textContent;
   };
 
-  let lastBusy = false, captureOrigin = null;
-  function discardReplacedCapture() {
+  let lastBusy = false, captureOrigin = null, captureNumber = 0;
+  function invalidateCapture() {
+    const old = captureOrigin;
+    captureOrigin = null;
+    download.disabled = true;
+    old?.row?.expire?.(old.id);
+  }
+  function discardReplacedCapture(selectionChanged = false) {
+    if (retryInventory && (selectionChanged || !samePair(retryInventory.pair))) retryInventory = null;
     if (!captureOrigin) return;
     const {pair,port} = captureOrigin;
-    if (pair ? samePair(pair) : access?.inputs.get(input.value) === port && port.state === 'connected') return;
-    captureOrigin = null;
-    messages = []; bytes = 0;
+    if (!selectionChanged && (pair ? samePair(pair) : access?.inputs.get(input.value) === port && port.state === 'connected')) return;
+    invalidateCapture();
     captureStatus.textContent = 'MIDI ports changed. Previous capture discarded.';
-    download.disabled = true;
+  }
+  function publishCapture(pair, frames, title, result, port = pair?.source) {
+    invalidateCapture();
+    retryInventory = null;
+    const row = operation?.row, id = ++captureNumber;
+    const label = '#' + id + ' · ' + title + ' · ' + port.name;
+    captureOrigin = {id, pair, port, row, blob:new Blob(frames)};
+    captureStatus.textContent = label + ' · ' + result;
+    needsRead = false;
+    // The callback keeps only the receipt number. A detached or previously
+    // rendered button cannot download a later operation's bytes.
+    row?.ready?.(id,()=>saveCapture(id));
+  }
+  function saveCapture(id) {
+    discardReplacedCapture();
+    if (!midiBusy() && !needsRead && captureOrigin && captureOrigin.id===id)
+      exportFile(captureOrigin.blob, 'MONTAGE-M-capture-'+id, '.syx');
   }
   function paintCapture(message) {
     paintReplay();
     readCurrent.disabled = midiBusy() || !uniquePair();
     capture.disabled = !!operation || (!active && !input.value);
     capture.textContent = active ? 'Stop capture' : 'Start capture';
-    download.disabled = midiBusy() || needsRead || !messages.length;
+    download.disabled = midiBusy() || needsRead || !captureOrigin;
     if (message || active || !captureStatus.textContent)
       captureStatus.textContent = message || (active ?
-        'Listening for MONTAGE M bulk data… ' + messages.length + ' messages received.' :
+        'Listening for MONTAGE M bulk data… ' + active.frames.length + ' messages received.' :
         'Ready for local MIDI capture.');
-    if (!active && needsRead && !captureStatus.textContent.includes(readHelp))
+    if (!active && !operation && needsRead && !captureStatus.textContent.includes(readHelp))
       captureStatus.textContent += ' ' + readHelp;
     if (lastBusy !== midiBusy()) {
       lastBusy = midiBusy();
       window.bridgeUpdateMidiActions?.();
     }
   }
+  function snapshotComplete(attempt) {
+    const sizes = new Map(attempt.frames.map(f=>[blockKey(f), f.length]));
+    if (retryInventory && samePair(retryInventory.pair)) {
+      for (const [address,length] of retryInventory.sizes)
+        if (sizes.get(address)!==length) return false;
+      return true;
+    }
+    // MONTAGE M Data List p. 219: 1p Part Common, 2p Normal (AWM2),
+    // 3p FM-X and 4p AN-X all identify the same zero-based Part p.
+    // Engine data still requires its Common group if that group is absent.
+    const parts = new Set();
+    for (const frame of attempt.frames) {
+      const top = frame[8];
+      if (top >= 0x10 && top <= 0x4f) parts.add(0x10 | (top & 0x0f));
+    }
+    return parts.size>0 && commonLayout(parts).every(([top,row,i,offset,size])=>
+      sizes.get([top,row,i,offset].join(','))===size+14);
+  }
   function stopCapture(reason, complete = false) {
     if (!active) return;
-    const wasRead = active.read === true, settle = active.settle;
-    active.port.removeEventListener('midimessage', receive);
-    clearTimeout(active.timer);
-    captureOrigin = messages.length && (!wasRead || complete)
-      ? {pair:active.pair,port:active.port} : null;
+    const attempt = active;
+    const {port, pair, frames} = attempt;
+    port.removeEventListener('midimessage', attempt.listener);
+    clearTimeout(attempt.timer);
     active = null;
-    if (wasRead && complete) needsRead = false;
-    if (wasRead && !complete) { messages = []; bytes = 0; }
-    paintCapture(wasRead ?
-      (complete ? 'Read complete: ' + messages.length + ' checked packets. This read did not write a sound.' : reason) :
-      reason + ' ' + messages.length + ' bulk messages captured. Completeness not verified.');
+    if (!operation && complete && !snapshotComplete(attempt)) {
+      complete = false;
+      reason = 'Incomplete Performance or unsupported layout. No download. Use Read current sound again.';
+    }
+    if (attempt.read) {
+      const valid = complete && attempt.epoch===replayEpoch && samePair(pair);
+      if (!operation && valid) {
+        publishCapture(pair, frames, 'Manual read', 'Read complete: ' + frames.length + ' checked packets. Manual snapshot only. Full engine inventory unverified.');
+      }
+      // Baseline and Init are private to the transfer, never downloadable.
+      if (valid) attempt.resolve(frames);
+      else if (operation) attempt.reject(Error(reason || 'Read interrupted.'));
+      else attempt.resolve(null);
+      paintCapture(operation ? (captureOrigin ? attempt.prior : 'Internal check. No capture available.') :
+        valid ? captureStatus.textContent : reason || 'Read interrupted.');
+    } else {
+      const valid = complete && !needsRead && (!pair || samePair(pair));
+      if (valid) publishCapture(pair, frames, 'Passive capture', frames.length + ' checked packets. Full engine inventory unverified.', port);
+      paintCapture(valid ? captureStatus.textContent : (reason || 'No download. Use Read current sound.'));
+    }
     discardReplacedCapture();
-    if (settle) settle(complete && captureOrigin ? new Blob(messages) : null);
+  }
+  function listen(attempt) {
+    // A queued callback from a removed listener must not feed its successor.
+    attempt.listener = event => {
+      if (active === attempt) receive(event);
+    };
+    attempt.port.addEventListener('midimessage',attempt.listener);
   }
   function receive(e) {
     if (!active || e.currentTarget !== active.port) return;
@@ -559,6 +705,9 @@
       // inside send(), but must not complete the read if send() then throws.
       if (!active.requested || e.timeStamp < active.requestedAt) return;
       if (active.pending) {
+        active.pendingBytes += e.data?.length || 0;
+        if (active.pending.length >= 10000 || active.pendingBytes > 5_000_000)
+          return stopCapture('Too many pending replies.');
         active.pending.push({currentTarget:e.currentTarget,data:e.data,timeStamp:e.timeStamp});
         return;
       }
@@ -567,33 +716,36 @@
     // Native MONTAGE M bulk dump: F0 43 0n 7F 1C bh bl 0D ... F7.
     if (!d || d.length < 14 || d[0] !== 0xf0 || d[1] !== 0x43 || d[2] > 0x0f ||
         d[3] !== 0x7f || d[4] !== 0x1c || d[7] !== 0x0d || d[d.length-1] !== 0xf7 ||
-        d.subarray(1,d.length-1).some(b=>b>0x7f)) return;
-    if (active.read) {
-      if (active.epoch !== replayEpoch || !samePair(active.pair)) return stopCapture('MIDI ports changed.');
-      const addr = Array.from(d.subarray(8,12)).join(',');
-      const header = addr === '4,4,0,0', footer = addr === '5,4,0,0';
-      if (!active.framed && !header) return;
-      // Match the observed Device Number 1 response and validate count + checksum.
-      const count = d[5] * 128 + d[6], sum = d.subarray(7,d.length-1).reduce((a,x)=>a+x,0);
-      if (d[2] !== 0 || count !== d.length - 9 || sum % 128 ||
-          (header && active.framed) || ((header || footer) && d.length !== 14)) {
-        stopCapture('The M6 reply was incomplete or did not pass validation. No file saved.'); return;
-      }
-      if (header) active.framed = true;
-      if (addr === '6,0,0,0' && d.length > 14) active.hasCommon = true;
-      if (footer && !active.hasCommon) {
-        stopCapture('The reply did not include Performance Common data. No file saved.'); return;
-      }
-      if (footer) {
-        messages.push(d.slice());
-        stopCapture('',true);
-        return;
-      }
+        d.subarray(1,d.length-1).some(b=>b>0x7f)) {
+      if (active.framed && d?.[0]===0xf0 && d[1]===0x43)
+        stopCapture('Malformed Yamaha packet during readback.');
+      return;
     }
-    if (messages.length >= 10000 || bytes + d.length > 5_000_000) {
-      stopCapture('Capture limit reached; file may be incomplete.'); return;
+    if (active.frames.length >= 10000 || active.bytes + d.length > 5_000_000)
+      return stopCapture('Capture limit reached; file may be incomplete.');
+    if (active.read && (active.epoch !== replayEpoch || !samePair(active.pair))) return stopCapture('MIDI ports changed.');
+    const addr = blockKey(d);
+    const header = addr === '4,4,0,0', footer = addr === '5,4,0,0';
+    if (!active.framed && !header) return;
+    // Match the observed Device Number 1 response and validate count + checksum.
+    const count = d[5] * 128 + d[6], sum = d.subarray(7,d.length-1).reduce((a,x)=>a+x,0);
+    if (d[2] !== 0 || count !== d.length - 9 || sum % 128 ||
+        (header && active.framed) || ((header || footer) && d.length !== 14)) {
+      stopCapture('The M6 reply was incomplete or did not pass validation. No file saved.'); return;
     }
-    messages.push(d.slice()); bytes += d.length;
+    if (active.addresses.has(addr)) return stopCapture('Duplicate readback block.');
+    active.addresses.add(addr);
+    if (header) active.framed = true;
+    if (addr === '6,0,0,0' && d.length > 14) active.hasCommon = true;
+    if (footer && !active.hasCommon) {
+      stopCapture('The reply did not include Performance Common data. No file saved.'); return;
+    }
+    if (footer) {
+      active.frames.push(d.slice());
+      stopCapture('',true);
+      return;
+    }
+    active.frames.push(d.slice()); active.bytes += d.length;
     paintCapture();
   }
   capture.onclick = async () => {
@@ -601,9 +753,12 @@
     if (active) { stopCapture('Capture stopped.'); return; }
     const port = access?.inputs.get(input.value);
     if (!port || port.state !== 'connected') return;
-    captureOrigin = null; messages = []; bytes = 0;
-    const attempt = active = {port,pair:uniquePair(),timer:setTimeout(()=>stopCapture('Capture timed out.'),60000)};
-    port.addEventListener('midimessage', receive);
+    invalidateCapture();
+    const attempt = active = {port,frames:[],addresses:new Set(),bytes:0,pair:uniquePair()};
+    attempt.timer = setTimeout(()=>{
+      if (active === attempt) stopCapture('Capture timed out.');
+    },60000);
+    listen(attempt);
     paintCapture('Opening the selected input…');
     try {
       await port.open();
@@ -612,26 +767,37 @@
       if (active === attempt) stopCapture('Could not open the selected MIDI input.');
     }
   };
-  function readPerformance(pair) {
+  function requestFrames(pair) {
     if (active || !pair) return Promise.resolve(null);
-    return new Promise(resolve => {
-      const attempt = {port:pair.source,pair,epoch:replayEpoch,read:true,framed:false,hasCommon:false,settle:resolve};
-      captureOrigin = null; messages = []; bytes = 0;
+    return new Promise((resolve,reject) => {
+      const attempt = {port:pair.source,pair,epoch:replayEpoch,read:true,framed:false,hasCommon:false,resolve,reject};
+      attempt.frames = [];
+      attempt.bytes = 0;
+      attempt.addresses = new Set();
+      attempt.prior = captureStatus.textContent;
+      if (!operation) invalidateCapture();
       active = attempt;
-      attempt.timer = setTimeout(()=>stopCapture('No complete reply on Port 1. Check MIDI Device Number 1; do not change Receive Bulk.'),10000);
-      pair.source.addEventListener('midimessage',receive);
+      attempt.timer = setTimeout(()=>{
+        if (active === attempt) stopCapture('No complete reply on Port 1. Check MIDI Device Number 1; do not change Receive Bulk.');
+      },10000);
+      listen(attempt);
       paintCapture('Opening the selected Port 1 pair…');
       (async () => {
         try {
           await pair.source.open();
           if (active !== attempt) return;
+          if (attempt.epoch !== replayEpoch || !samePair(pair)) {
+            stopCapture('MIDI port changed. No request sent.'); return;
+          }
           await pair.target.open();
           if (active !== attempt) return;
           if (attempt.epoch !== replayEpoch || !samePair(pair)) {
             stopCapture('MIDI port changed. No request sent.'); return;
           }
           // Read-only current Performance request; never a Store or bulk write.
+          if (operation) checkPair();
           attempt.pending = [];
+          attempt.pendingBytes = 0;
           attempt.requestedAt = globalThis.performance?.now() ?? 0;
           attempt.requested = true;
           pair.target.send([0xf0,0x43,0x20,0x7f,0x1c,0x0d,0x04,0x04,0x00,0x00,0xf7]);
@@ -648,14 +814,21 @@
       })();
     });
   }
+  async function readPerformance(pair) {
+    checkPair();
+    const frames = await requestFrames(pair);
+    checkPair();
+    return frames;
+  }
+  async function readBaseline(pair) {
+    const frames = await readPerformance(pair);
+    return frames && new Blob(frames);
+  }
   readCurrent.onclick = async () => {
     if (midiBusy()) return;
-    await readPerformance(uniquePair());
+    await requestFrames(uniquePair());
   };
-  download.onclick = () => {
-    discardReplacedCapture();
-    if (!midiBusy() && !needsRead && messages.length) exportFile(new Blob(messages), 'MONTAGE-M-capture', '.syx');
-  };
+  download.onclick = () => saveCapture(captureOrigin?.id);
 
   function renderPorts() {
     for (const [kind, select, ports] of [['input',input,access?.inputs],['output',output,access?.outputs]]) {
@@ -671,6 +844,7 @@
       select.onchange = () => {
         const chosen = list.find(port=>port.id===select.value);
         ++replayEpoch;
+        discardReplacedCapture(true);
         preferred[kind] = chosen ? portKey(chosen) : null;
         remember();
         renderPorts();

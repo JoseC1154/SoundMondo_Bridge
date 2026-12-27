@@ -96,7 +96,7 @@ evidence independently. No integrated renderer or hardware parity is established
   active Arp/Scene/Motion Sequence or unsupported zones are still rejected.
   MODX+, original MONTAGE, and arbitrary legacy FM-X/AN-X are not supported by
   the general gate. Keep previously pinned successful routes intact.
-- Native `Check native capture` / `Audition` supports reviewed exact native
+- Native `Check & Sync` / `Audition` supports reviewed exact native
   fingerprints, including the current FM-X / CFX keyboard variants. It is
   **not** a generic native file loader. For a new native draft, explicitly
   verify and add its exact fingerprint and packet inventory to the reviewed
@@ -131,10 +131,10 @@ evidence independently. No integrated renderer or hardware parity is established
    temporary edit buffer. No Store, overwrite of saved sounds, backup restore,
    unsolicited MIDI write, or silent modification of the current Performance.
    Save existing edits first and monitor at low volume.
-5. A native audition does not itself refresh the capture; after playback,
-   **Read current sound → wait for completion → Download capture**. Verify its
-   title before comparing it. Legacy Check & Sync performs its own completed
-   readback. Never compare an old enabled Download result to the new patch.
+5. Native and legacy Sync request fresh readback automatically. Keep each
+   download tied to the checked reply and originating ports. After manual
+   edits, **Read current sound → wait for completion → Download capture**.
+   Verify the title. Never compare an old download to a new patch.
 6. Test independently before publication. Do not regress the existing native,
    pinned legacy, generic AWM2, automatic Init, library export or draft paths.
    Record exact tested commit, separate hardware verification and outstanding

@@ -435,7 +435,7 @@ separate local/authorized fixtures, intentionally not stored in Git.
    rejects something, investigate the documented mapping or choose a safe
    validated alternative. Do not relax the gate to bypass a missing feature.
 5. Deliver the **original MODX SysEx draft** to the player. Library Builder →
-   **Check & Sync (experimental)** independently builds/verifies the native
+   **Check & Sync** independently builds/verifies the native
    candidate, confirms the temporary send, checks/auto-prepares verified Init,
    and reads it back. Do not deliver a native candidate as if it were legacy.
    Unsupported sources may still export through the separate Y2L library
@@ -501,9 +501,10 @@ the player has already found the natural sound they want.
    requires a reviewed local native guard entry and regression test in the
    current implementation; **don't just add an arbitrary hash to bypass the
    gate**.
-4. Use Library Builder → **Check native capture** → explicit **Audition**.
+4. Use Library Builder → **Check & Sync** → explicit confirmation.
    Save unsaved edits, monitor low, and send only to the temporary edit buffer.
-   After playing, **Read current sound, wait until complete, Download
+   Wait for automatic readback. After further edits, **Read current sound,
+   wait until complete, Download
    capture**. A write attempt disables the old download until a fresh
    read completes. Check title and compare native addresses/payloads, then ask
    about playability. No Store.

@@ -28,8 +28,72 @@
       if (button.isConnected === false) midiActions.delete(button);
       else button.disabled = locked();
     }
+    $('clear-library').disabled = locked() || !entries.length;
     updateDesigner?.();
   };
+  // Each row owns its status and a revocable download receipt. Keep that
+  // state with the entry across library reorder/render, never with its index.
+  function syncControls(li, entry, run) {
+    const state = entry.syncState ??= {};
+    const note = document.createElement('small');
+    note.className = 'sync-result';
+    note.setAttribute('role','status');
+    const settings = action('Open MIDI settings',()=>window.bridgeOpenMidiSettings());
+    const receipt = document.createElement('div');
+    const view = {
+      current: () => li.isConnected !== false,
+      paint() {
+        note.textContent = state.message || '';
+        note.hidden = !state.message;
+        settings.hidden = !state.settings;
+        receipt.hidden = !state.save;
+        receipt.replaceChildren();
+        if (state.save) {
+          const save = state.save;
+          const download = midiAction('Download readback #' + state.id + ' .syx',save);
+          receipt.append(download);
+        }
+      }
+    };
+    state.view = view;
+    view.paint();
+    const check = midiAction('Check & Sync',()=>{
+      if (!view.current() || state.view !== view) return;
+      const row = {
+        current: () => state.view.current(),
+        show(message, openSettings) {
+          state.message = message;
+          state.settings = openSettings;
+          state.view.paint();
+        },
+        ready(id, save) {
+          state.id = id;
+          state.save = save;
+        },
+        expire(id) {
+          if (state.id !== id) return;
+          state.save = null;
+          state.view.paint();
+        }
+      };
+      // A new result never borrows the last receipt, even on the same row.
+      state.save = null;
+      row.show('Checking…',false);
+      return run(row);
+    });
+    li.append(check, note, settings, receipt);
+  }
+  function publicSync(li, entry) {
+    const {sound,uid} = entry;
+    const getBytes = ()=>fetchSound(entry);
+    if (window.bridgeCanStageM6?.(sound,uid)) {
+      syncControls(li,entry,row=>window.bridgeSyncM6(sound,uid,getBytes,row));
+    } else if (window.bridgeCanTrialRuben?.(sound,uid) || window.bridgeCanCheckAwm2?.(sound)) {
+      syncControls(li,entry,row=>window.bridgeTrialRuben(sound,uid,getBytes,
+        original=>designerForge(original,({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name),
+        null,row));
+    }
+  }
   function libraryName() {
     return $('collection-name').value.trim().replace(/\.y2l$/i,'') || 'SoundMondo Collection';
   }
@@ -50,30 +114,26 @@
       down.setAttribute('aria-label', 'Move ' + entry.name + ' down');
       up.disabled = busy || index === 0;
       down.disabled = busy || index === entries.length - 1;
-      const remove = action('Remove', () => { entries.splice(index, 1); render(); });
-      remove.disabled = busy;
+      const remove = midiAction('Remove', () => { entries.splice(index, 1); render(); });
       li.append(label, up, down, remove);
-      // Local MODX parameter dumps can go through the same compatibility
-      // gate; selection alone never starts a MIDI operation.
-      if(entry.bytes instanceof ArrayBuffer && Number.isInteger((entry.bytes.byteLength-8682)/4791) && entry.bytes.byteLength>=8682 && entry.bytes.byteLength<=8682+4791*7) {
-        const check=midiAction('Check & Sync (experimental)',()=>{
-          const name=entry.name.replace(/\.syx$/i,'');
-          return window.bridgeTrialRuben({name,model:'MODX'},null,()=>Promise.resolve(entry.bytes.slice(0)),
-            async original=>(await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',{name,bytes:original},[original])).bytes);
-        });
-        check.title='Check a local MODX AWM2 file before temporary audition.';
-        const mix=midiAction('Sound Designer',()=>openDesigner(entry));
-        mix.title='Open a separate draft mixer for this eligible local AWM2 sound.';
-        li.append(check,mix);
-      }
-      if(window.bridgeCanStageLocalM6?.(entry.bytes)){
-        const audition=midiAction('Check native capture',()=>window.bridgeStageLocalM6(entry.bytes));
-        audition.title='Verify an exact reviewed native MONTAGE M capture, then audition in the MIDI panel.';
-        li.append(audition);
+      if (entry.sound) {
+        publicSync(li,entry);
+      } else if (window.bridgeCanStageLocalM6?.(entry.bytes)) {
+        syncControls(li,entry,row=>window.bridgeSyncLocalM6(entry.bytes,row));
+      } else if (entry.bytes instanceof ArrayBuffer && Number.isInteger((entry.bytes.byteLength-8682)/4791) &&
+          entry.bytes.byteLength>=8682 && entry.bytes.byteLength<=8682+4791*7) {
+        const name=entry.name.replace(/\.syx$/i,'');
+        syncControls(li,entry,row=>window.bridgeTrialRuben({name,model:'MODX'},null,
+          ()=>entry.bytes.slice(0),original=>designerForge(original,name),null,row));
+        li.append(midiAction('Sound Designer',()=>openDesigner(entry)));
+      } else {
+        const reason = document.createElement('small');
+        reason.textContent = 'Sync unavailable: file size matches neither a reviewed native capture nor a supported local MODX layout.';
+        label.append(reason);
       }
       collection.append(li);
     });
-    $('clear-library').disabled = $('export-library').disabled = busy || !entries.length;
+    $('export-library').disabled = busy || !entries.length;
     $('local-syx').disabled = busy;
     notice.textContent = message || entries.length + ' performance' + (entries.length !== 1 ? 's' : '');
   }
@@ -199,9 +259,10 @@
     const note=$('designer-status');designerBusy=true;paintDesigner();render();
     try{
       const review=d.review;
-      note.textContent='Use the MIDI panel to review and confirm temporary audition.';
+      note.textContent='Checking the reviewed mix before confirmation…';
       const result=await window.bridgeTrialRuben({name:d.meta.title+' (mix draft)',model:'MODX'},null,
-        ()=>Promise.resolve(review.bytes.slice(0)),original=>designerForge(original,d.meta.title),review.sha);
+        ()=>Promise.resolve(review.bytes.slice(0)),original=>designerForge(original,d.meta.title),review.sha,
+        {current:()=>designer===d, show:message=>{note.textContent=message}});
       note.textContent=result;
     }catch(e){note.textContent=e.message;}
     finally{designerBusy=false;paintDesigner();render();}
@@ -211,10 +272,10 @@
     return (await request('/api/sysex?' + query)).arrayBuffer();
   }
   window.addBridgeActions = (row,sound,uid,page) => {
-    const entry = {name:sound.name,uid,sid:sound.id,page,key:'sound:' + sound.id};
+    const entry = {sound,name:sound.name,uid,sid:sound.id,page,key:'sound:' + sound.id};
     const addButton = action('Add to Library', () => {
       if (busy) return;
-      if (!add(entry)) {
+      if (!add({...entry, syncState:null})) {
         render(entry.name + ' is already queued, or the ' + limit + '-item limit was reached.');
         return;
       }
@@ -237,18 +298,7 @@
       finally { syx.disabled = false; }
     });
     row.append(addButton, syx);
-    if (window.bridgeCanStageM6?.(sound,uid)) {
-      const sync = midiAction('Sync', () => window.bridgeSyncM6(sound,uid,()=>fetchSound(entry)));
-      row.append(sync);
-    } else if (window.bridgeCanTrialRuben?.(sound,uid) || window.bridgeCanCheckAwm2?.(sound)) {
-      const pinned=window.bridgeCanTrialRuben?.(sound,uid);
-      const trial = midiAction(pinned?'Sync (experimental)':'Check & Sync (experimental)',() =>
-        window.bridgeTrialRuben(sound,uid,()=>fetchSound(entry),
-            async original => (await callFrame(frame,'legacy-dpfm','legacy-dpfm-result',
-              {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name,bytes:original},[original])).bytes));
-      trial.title = pinned?'Previously verified guarded legacy trial.':'Check AWM2 compatibility (Parts 1–8) before any MIDI write. Unsupported sounds are not sent.';
-      row.append(trial);
-    }
+    publicSync(row,entry);
   };
   const bulkButton = action('Add all to Library', async () => {
     if (busy) return;
@@ -277,7 +327,7 @@
           if (seen.has(key)) { duplicates++; continue; }
           if (entries.length + pending.length >= limit) { capped = true; break; }
           seen.add(key);
-          pending.push({key,name:sound.name,uid,sid:sound.id,page});
+          pending.push({key,sound,name:sound.name,uid,sid:sound.id,page});
         }
         if (capped || !more) break;
         if (page >= 100) throw Error('Could not finish checking every page.');
@@ -305,24 +355,24 @@
     const files = Array.from(e.target.files); e.target.value = '';
     busy = true;
     render('Reading local files…');
-    let skipped = 0;
+    const skipped = [];
     try {
       for (const file of files) {
-        if (!/\.syx$/i.test(file.name) || file.size < 3 || file.size > maxBytes || entries.length >= limit) {
-          skipped++; continue;
-        }
+        if (!/\.syx$/i.test(file.name)) { skipped.push('expected .syx'); continue; }
+        if (file.size < 3 || file.size > maxBytes) { skipped.push('outside 3–5,000,000 byte limit'); continue; }
+        if (entries.length >= limit) { skipped.push('collection full'); continue; }
         const bytes = await file.arrayBuffer();
         const digest = await crypto.subtle.digest('SHA-256', bytes);
         const key = 'local:' + Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('');
-        if (entries.some(entry => entry.key === key)) { skipped++; continue; }
+        if (entries.some(entry => entry.key === key)) { skipped.push('duplicate'); continue; }
         entries.push({key, name:file.name, bytes});
       }
-      render(skipped ? entries.length + ' queued. Skipped ' + skipped + ' duplicate, oversized, or unsupported file(s).' : undefined);
+      render(skipped.length ? entries.length + ' queued. Skipped ' + skipped.length + ' (' + [...new Set(skipped)].join(', ') + ').' : undefined);
     } catch (err) { notice.textContent = err.message; }
     finally { busy = false; render(notice.textContent); }
   };
   $('clear-library').onclick = () => {
-    if (!busy && confirm('Clear this collection? Original files and keyboard data will not change.')) {
+    if (!locked() && confirm('Clear this collection? Original files and keyboard data will not change.')) {
       entries.length = 0; render();
     }
   };
