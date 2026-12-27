@@ -1380,6 +1380,17 @@ iframe{display:none}
     animation:none!important;
   }
 }
+
+#plan-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0 8px}
+#plan-form label{display:grid;gap:5px;min-width:0;flex:1 1 155px}
+#plan-form label:first-child{flex:3 1 240px}
+#plan-form input,#plan-form select{width:100%;min-width:0}
+#planning-preview{overflow-wrap:anywhere}
+#plan-status:not(:empty),#plan-result h4{margin:12px 0 6px;color:var(--accent-blue-text)}
+#plan-result p{margin:5px 0;line-height:1.5}
+#plan-result article{background:var(--bg-recess);border-radius:var(--radius-sm);padding:0 12px 8px}
+#plan-result .grid-2{margin-top:12px}
+@media(max-width:740px){#plan-result .grid-2{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -1686,7 +1697,7 @@ iframe{display:none}
               <h2 id="designer-view-heading">Sound Designer</h2>
               <span class="badge badge-exp">AWM2 Draft Mixer</span>
             </div>
-            <p>Offline volume-only draft mixer for compatible local MODX AWM2 Performances (contiguous Parts 1–8).</p>
+            <p>Preview a two-layer plan locally or mix a compatible MODX AWM2 draft (contiguous Parts 1–8).</p>
           </div>
           <button type="button" class="btn-sm" data-view-jump="library">Import .syx in Library</button>
         </div>
@@ -1702,6 +1713,22 @@ iframe{display:none}
           <p><small>Preview for compatible local MODX AWM2 sounds. Edit a separate draft, not the original file. Sliders never send MIDI.</small></p>
           <div id="designer-content"></div>
           <p id="designer-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" id="planning-preview" aria-labelledby="plan-heading" hidden>
+          <div class="panel-head">
+            <h3 id="plan-heading">Plan a Performance</h3>
+            <span class="badge badge-exp">Read-only preview</span>
+          </div>
+          <p>Four descriptions work here. Choose <strong>warm</strong> or <strong>bright</strong> keys with a <strong>slow</strong> or <strong>soft</strong> pad. Use the wording below.</p>
+          <form id="plan-form" autocomplete="off">
+            <label>Sound description<input id="plan-brief" type="text" maxlength="96" required spellcheck="false" value="Warm keys with slow pad"></label>
+            <label>Target model<select id="plan-model"><option>MONTAGE M</option><option value="MODX">MODX (original)</option></select></label>
+            <button type="submit" class="btn-primary">Preview plan</button>
+          </form>
+          <p class="panel-note">Local rules only. No sound file, mixer changes or MIDI. MODX M is planned separately.</p>
+          <p role="status" id="plan-status"></p>
+          <div id="plan-result"></div>
         </section>
 
         <!-- Empty state when no local draft is open in builder.js -->
@@ -2101,6 +2128,150 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 </script>
 <script src="builder.js"></script>
 <script src="midi_preview.js"></script>
+
+<!-- Local read-only Performance planner -->
+<script id="planning-script">
+(() => {
+  if (!isLocal) return;
+  const form = $('plan-form'), brief = $('plan-brief'), model = $('plan-model');
+  const result = $('plan-result'), note = $('plan-status'), button = form.querySelector('button');
+  $('planning-preview').hidden = false;
+
+  function add(parent, tag, text) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    parent.append(node);
+    return node;
+  }
+
+  // The server validates performance/1. Display only the narrower two-layer
+  // proposal shape produced by this preview, before building any result nodes.
+  function displayable(plan, request) {
+    const fields = (o,keys) => o && typeof o === 'object' && !Array.isArray(o) &&
+      Object.keys(o).length === keys.length && keys.every(k=>Object.hasOwn(o,k));
+    const text = v => typeof v === 'string' && v.trim().length > 0;
+    const number = (v,min,max) => Number.isInteger(v) && v >= min && v <= max;
+    const list = (v,n) => Array.isArray(v) && v.length === n;
+    const range = (v,min) => list(v,2) && number(v[0],min,127) && number(v[1],v[0],127);
+    const proposed = r => r.status === 'proposed' && r.evidence === null;
+    const refs = {'MONTAGE M':'M-QG-B0',MODX:'MODX-RM-C0'};
+    if (!fields(plan,['schema','model','reference','common','parts','controls','scenes','dependencies']) ||
+        plan.schema !== 'performance/1' || plan.model !== request.model ||
+        !Object.hasOwn(refs,request.model) || plan.reference !== refs[request.model]) return false;
+    const {common:c,parts,controls,scenes,dependencies} = plan;
+    if (!fields(c,['brief','name','revision','headroom_db','polyphony_test','portamento']) ||
+        !text(c.brief) || c.brief !== request.brief || !text(c.name) || !text(c.revision) ||
+        !text(c.polyphony_test) || !number(c.headroom_db,1,24) || c.portamento !== false ||
+        !list(parts,2) || !list(dependencies,2) || !list(scenes,2)) return false;
+
+    for (const [i,p] of parts.entries()) {
+      const dep = dependencies[i];
+      if (!fields(dep,['kind','id']) || dep.kind !== 'stock' || !text(dep.id) ||
+          !fields(p,['id','role','keyboard','engine','notes','velocities','response','envelope',
+                     'volume','reference','glide_reason','calibration']) ||
+          p.id !== i+1 || !text(p.role) || p.reference !== dep.id || p.keyboard !== true ||
+          p.glide_reason !== null || !number(p.volume,0,127) || !range(p.notes,0) ||
+          !range(p.velocities,1) || !['dynamic','gentle','fixed'].includes(p.response)) return false;
+      const {engine:e,envelope:env,calibration:k} = p;
+      if (!fields(e,['type','elements','bank']) || e.type !== 'AWM2' || e.bank !== 'preset' ||
+          e.elements !== 1 || !fields(env,['attack_ms','release_ms']) ||
+          !number(env.attack_ms,0,30000) || !number(env.release_ms,0,30000) ||
+          !fields(k,['note','velocities','output','controllers']) || !number(k.note,...p.notes) ||
+          !text(k.output) || !text(k.controllers) || !list(k.velocities,3) ||
+          !k.velocities.every((v,j)=>number(v,...p.velocities) && (!j || v>k.velocities[j-1]))) return false;
+    }
+    const assigned = ['super_knob','mod_wheel','sustain','foot_1'];
+    const unused = ['ribbon','switch_1','switch_2','pitch_bend','foot_2','assign_knob'];
+    return dependencies[0].id !== dependencies[1].id && fields(controls,[...assigned,...unused]) &&
+      unused.every(key=>controls[key] === null) && assigned.every(key=>{
+        const r = controls[key];
+        return fields(r,['status','evidence','part','destination','purpose','curve','start','low','mid','high']) &&
+          proposed(r) && number(r.part,1,2) && number(r.start,0,100) &&
+          ['volume','brightness','pitch','hold','vibrato'].includes(r.destination) &&
+          ['linear','inverse','switch'].includes(r.curve) && [r.purpose,r.low,r.mid,r.high].every(text);
+      }) && scenes.every((s,i)=>fields(s,['id','name','super_percent','status','evidence']) &&
+        proposed(s) && s.id === i+1 && text(s.name) && number(s.super_percent,0,100));
+  }
+
+  function render(plan) {
+    const {common, controls, parts, scenes, dependencies} = plan;
+    const routes = Object.entries(controls).filter(([,route]) => route);
+    const view = document.createDocumentFragment();
+    add(view,'h4',common.name + ' · ' + plan.model + ' · ' + common.revision);
+    add(view,'p',`Target headroom ${common.headroom_db} dB · Portamento ${common.portamento ? 'on' : 'off'}`);
+    add(view,'p','Polyphony check · ' + common.polyphony_test);
+    const grid = add(view,'div');
+    grid.className = 'grid-2';
+    for (const part of parts) {
+      const box = add(grid,'article');
+      const {engine, envelope, calibration} = part;
+      add(box,'h4',`Part ${part.id} · ${part.role}`);
+      add(box,'p',`${engine.type} · ${engine.elements} ${engine.bank} Element · Level ${part.volume}/127`);
+      add(box,'p',`Attack ${envelope.attack_ms} ms · Release ${envelope.release_ms} ms`);
+      add(box,'p',`Notes ${part.notes.join('–')} · Velocity ${part.velocities.join('–')} · ${part.response} response`);
+      add(box,'h4','Calibration against ' + part.reference);
+      add(box,'p',`Note ${calibration.note} at velocities ${calibration.velocities.join(', ')}. ${calibration.output}. ${calibration.controllers}.`);
+    }
+    add(view,'h4','Proposed control assignments');
+    const names = {super_knob:'Super Knob',mod_wheel:'Mod Wheel',foot_1:'Foot Controller 1',sustain:'Sustain'};
+    for (const [key,r] of routes) {
+      add(view,'p',`${names[key] || key} → Part ${r.part} ${r.destination} · ${r.purpose} · ${r.curve}, starts at ${r.start}%`);
+      if (key === 'super_knob') add(view,'p',`Low · ${r.low} → Mid · ${r.mid} → High · ${r.high}`);
+    }
+    add(view,'h4','Proposed scenes');
+    for (const scene of scenes)
+      add(view,'p',`${scene.id} · ${scene.name} · Super Knob ${scene.super_percent}%`);
+    add(view,'h4','Required stock references');
+    add(view,'p',dependencies.map(d=>d.id).join(' · ') + '. Availability and authorization unverified.');
+    add(view,'p','Loudness, feel and hardware recall unverified. A playable file would require separate verification before fine-tuning on the keyboard.');
+    result.replaceChildren(view);
+  }
+
+  let pending;
+  function reset() {
+    pending?.abort();
+    pending = null;
+    button.disabled = false;
+    result.replaceChildren();
+    note.textContent = '';
+  }
+  form.addEventListener('input',reset);
+  form.addEventListener('change',reset);
+  form.addEventListener('submit',async event => {
+    event.preventDefault();
+    reset();
+    const request = {brief:brief.value,model:model.value};
+    const controller = pending = new AbortController();
+    const timer = setTimeout(()=>controller.abort(),10000);
+    button.disabled = true;
+    note.textContent = 'Building local plan…';
+    try {
+      const response = await fetch('/api/designer-plan',{
+        method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request),
+        signal:controller.signal,cache:'no-store',redirect:'error',mode:'same-origin'
+      });
+      const plan = await response.json();
+      if (pending !== controller) return;
+      if (!response.ok) {
+        note.textContent = plan.error || 'Planning request rejected.';
+      } else if (!displayable(plan,request)) {
+        note.textContent = 'Response does not match this brief, model or schema. No plan shown.';
+      } else {
+        render(plan);
+        note.textContent = 'Server-validated plan · ' + plan.schema + ' · ' + plan.reference;
+      }
+    } catch {
+      if (pending === controller) note.textContent = 'No plan available. Check the local Bridge and try again.';
+    } finally {
+      clearTimeout(timer);
+      if (pending === controller) {
+        pending = null;
+        button.disabled = false;
+      }
+    }
+  });
+})();
+</script>
 
 <!-- Independent shell navigation & truthful state mirroring -->
 <script id="shell-nav-script">

@@ -7,10 +7,12 @@ import json
 from pathlib import Path
 import re
 from struct import unpack
+from time import monotonic
 from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
+from synth_intelligence.brief import draft as plan_performance
 from sound_designer import inspect as designer_inspect, edit as designer_edit, verify as designer_verify
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
@@ -138,7 +140,7 @@ def prepare_merger(path=None):
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        # A local browser can submit exactly three in-memory byte arrays.
+        # Check local authority before reading either JSON or binary records.
         # No files are persisted and no MIDI command is sent by this server.
         try:
             port = self.server.server_port
@@ -146,6 +148,9 @@ class Handler(BaseHTTPRequestHandler):
             if (host not in {f"127.0.0.1:{port}", f"localhost:{port}"}
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
+                return
+            if self.path == "/api/designer-plan":
+                self.plan_request()
                 return
             if self.path in {"/api/designer-inspect","/api/designer-draft","/api/designer-verify"}:
                 self.designer_request()
@@ -183,7 +188,61 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
         except Exception:
+            if self.path == "/api/designer-plan":
+                self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
+                return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
+    def plan_request(self):
+        """Read a bounded text brief only. draft() validates performance/1."""
+        if any(len(self.headers.get_all(key, [])) != 1 for key in ("Host", "Origin")):
+            self.send_error(403)
+            return
+        if self.headers.get_all("Content-Type") != ["application/json"]:
+            self.reply(415, b'{"error":"Expected application/json."}', "application/json")
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or not re.fullmatch("[1-9][0-9]{0,3}", lengths[0])
+                or int(lengths[0]) > 1024):
+            raise ValueError("Expected one unencoded JSON body of 1 to 1024 bytes.")
+        size = int(lengths[0])
+        # A single absolute budget also bounds clients trickling one byte at a time.
+        deadline = monotonic() + 3
+        previous_timeout = self.connection.gettimeout()
+        body = bytearray()
+        try:
+            while len(body) < size:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(remaining)
+                chunk = self.rfile.read1(size - len(body))
+                if not chunk:
+                    raise ValueError("Incomplete planning request.")
+                body.extend(chunk)
+        except TimeoutError:
+            self.close_connection = True
+            self.reply(408, b'{"error":"Planning request timed out."}', "application/json")
+            return
+        finally:
+            self.connection.settimeout(previous_timeout)
+
+        def unique_object(pairs):
+            obj = dict(pairs)
+            if len(obj) != len(pairs):
+                raise ValueError("Duplicate JSON key.")
+            return obj
+
+        try:
+            request = json.loads(body.decode("utf-8"), object_pairs_hook=unique_object)
+        except (UnicodeError, json.JSONDecodeError, RecursionError):
+            raise ValueError("Expected valid UTF-8 JSON.") from None
+        if (type(request) is not dict or set(request) != {"brief", "model"}
+                or any(type(value) is not str for value in request.values())):
+            raise ValueError("Expected exactly two strings, brief and model.")
+        plan = plan_performance(**request)
+        self.reply(200, json.dumps(plan).encode(), "application/json")
 
     def designer_request(self):
         if self.headers.get("Content-Type") != "application/octet-stream":

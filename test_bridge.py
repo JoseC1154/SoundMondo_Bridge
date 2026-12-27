@@ -100,5 +100,95 @@ class TrialEndpointTests(unittest.TestCase):
             self.assertEqual(self.post(self.body), (200, b"diagnostic"))
             guarded.assert_called_once_with(bytes(23055), bytes(72880), bytes(17522))
 
+
+class PlanningEndpointTests(unittest.TestCase):
+    setUp = TrialEndpointTests.setUp
+    tearDown = TrialEndpointTests.tearDown
+
+    def plan(self, body, **headers):
+        conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        try:
+            defaults = {"Content-Type": "application/json", "Origin": self.origin}
+            conn.request("POST", "/api/designer-plan", body, {**defaults, **headers})
+            response = conn.getresponse()
+            raw = response.read()
+            if response.status == 403:
+                return 403, None
+            self.assertEqual(response.getheader("Cache-Control"), "no-store")
+            self.assertEqual(response.getheader("Content-Type"), "application/json")
+            return response.status, json.loads(raw)
+        finally:
+            conn.close()
+
+    def test_plan_all_phrases_and_models(self):
+        from synth_intelligence import validate
+        with patch.object(bridge.Handler, "designer_request") as mixer, \
+                patch("bridge.awm2_preflight") as conversion:
+            for model in ("MODX", "MONTAGE M"):
+                for tone in ("bright", "warm"):
+                    for bed in ("slow", "soft"):
+                        brief = f"{tone} keys with {bed} pad"
+                        status, plan = self.plan(json.dumps(dict(brief=brief, model=model)))
+                        self.assertEqual(status, 200)
+                        validate(plan)
+                        self.assertEqual(plan["model"], model)
+                        self.assertEqual(plan["common"]["brief"], brief)
+                        self.assertEqual(plan["controls"]["super_knob"]["status"], "proposed")
+            mixer.assert_not_called()
+            conversion.assert_not_called()
+
+    def test_plan_rejects_invalid_inputs(self):
+        good = dict(brief="warm keys with soft pad", model="MODX")
+        for obj in [None, [], {}, {"model":"MODX"}, dict(good, send=True),
+                    dict(good, model="MODX M"), dict(good, brief=good["brief"]+" plus bass"),
+                    dict(good, brief=True), dict(good, model=3), dict(good, brief=[])]:
+            with self.subTest(obj=obj):
+                self.assertEqual(self.plan(json.dumps(obj))[0], 400)
+        for raw in [b"{", b"\xff", b" " * 1025, b"",
+                    b'{"model":"MODX","model":"MODX","brief":"warm keys with soft pad"}']:
+            status, value = self.plan(raw)
+            self.assertEqual(status, 400)
+            self.assertTrue(value["error"])
+        for mime in ("text/plain", "application/json; charset=utf-8", "application/octet-stream"):
+            self.assertEqual(self.plan(json.dumps(good), **{"Content-Type":mime})[0], 415)
+
+    def test_plan_body_deadline_and_recovery(self):
+        from socket import SHUT_WR
+        from select import select
+        request = json.dumps(dict(brief="warm keys with soft pad", model="MODX"))
+        for stalled in (False, True):
+            conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            try:
+                conn.request("POST", "/api/designer-plan", b"{", {
+                    "Content-Length": "50", "Content-Type": "application/json", "Origin": self.origin})
+                if stalled:
+                    # A concurrent valid request must finish before the stalled read expires.
+                    self.assertEqual(self.plan(request)[0], 200)
+                    self.assertFalse(select([conn.sock], [], [], 0)[0])
+                else:
+                    conn.sock.shutdown(SHUT_WR)
+                response = conn.getresponse()
+                self.assertEqual(response.status, 408 if stalled else 400)
+                self.assertIn("error", json.loads(response.read()))
+            finally:
+                conn.close()
+        self.assertEqual(self.plan(request)[0], 200)
+
+    def test_plan_failure_is_generic(self):
+        with patch("bridge.plan_performance", side_effect=RuntimeError("internal details")):
+            request = json.dumps(dict(brief="warm keys with soft pad", model="MODX"))
+            self.assertEqual(self.plan(request), (500, {"error":"Could not build a local plan."}))
+
+    def test_plan_rejects_headers_before_body(self):
+        # Advertise a body but send nothing. An attempted read would time out.
+        with patch("bridge.plan_performance") as planner:
+            for headers in [{"Origin":"null"}, {"Origin":"https://example.invalid"},
+                            {"Host":"other.invalid", "Origin":"http://other.invalid"}]:
+                self.assertEqual(self.plan(b"", **{"Content-Length":"50", **headers})[0], 403)
+            for headers in [{"Content-Length":"1025"}, {"Content-Length":"-1"},
+                            {"Transfer-Encoding":"chunked"}, {"Content-Encoding":"gzip"}]:
+                self.assertEqual(self.plan(b"", **headers)[0], 400)
+            planner.assert_not_called()
+
 if __name__ == "__main__":
     unittest.main()

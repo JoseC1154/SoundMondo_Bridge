@@ -91,5 +91,33 @@ revision. Never infer conversion eligibility from validation.
    log deviations. Keep the lead steady and monitor quietly.
 3. Record readback, listening results and remaining issues separately.
    This prototype has no measurements, detailed engine programming, effect
-   routing, device adapter or UI integration. See [the handoff](../AGENTS.md)
+   routing or device adapter. The local Designer only displays proposals. See [the handoff](../AGENTS.md)
    for the existing player-confirmed audition boundary.
+
+## Local Designer preview
+
+Run `python3 bridge.py`, open Designer on the local Bridge and choose **Preview plan**.
+The four combinations above work for MONTAGE M and the original MODX. A brief
+produces a proposal for review. No sound or draft file is created. A future
+playable file would need independent verification before keyboard editing.
+
+The panel posts exactly two strings, for example
+`{"brief":"Warm keys with slow pad","model":"MONTAGE M"}`, to
+`/api/designer-plan` as `application/json`. The local Host and matching
+HTTP Origin are required. The server accepts one UTF-8 JSON object up to
+1024 bytes with unique keys. The response is the validated `performance/1`
+manifest. The brief stays in memory and the panel never calls the converter,
+MIDI or a model service. Changing either input clears the proposal.
+
+MODX M is a separate planned target. Yamaha documents .Y2U User files and
+.Y2L Library files for [MODX M](https://data.yamaha.com/files/download/other_assets/0/2584700/MODX-M_operation_manual_En_C0.pdf#page=52)
+and [MONTAGE M](https://manual.yamaha.com/mi/synth/montage_m/en/om01basicoperation0240.html).
+Those file formats give no evidence of direct Bridge Sync or parameter mapping
+on MODX M. Both remain unverified. Do not select original MODX as a substitute.
+
+Run `python3 -B -m unittest test_bridge.PlanningEndpointTests` for HTTP checks.
+With a local Bridge running and Playwright available, run
+`node test_designer_plan_browser.cjs`. Set BRIDGE_URL and CHROMIUM_PATH
+for a different local port or an existing Chromium executable. The test uses
+a fresh browser context and intercepts Web MIDI. It tests rendered proposals,
+input changes and failures. It establishes no hardware or listening result.
