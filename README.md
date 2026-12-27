@@ -1,6 +1,8 @@
 <!-- SoundMondo Bridge | documentation | source signature: smbridge-docs-v9 -->
 # SoundMondo Bridge
 
+**Working on sound design or conversion?** Start with [AGENTS.md](AGENTS.md) and the [Performance sound-design guide](docs/SOUND_DESIGN.md). They contain the shared design checklist, verified workflow, and test handoff.
+
 Enter a SoundMondo profile number, browse that user's public sounds, and export a selected Performance as a MONTAGE M .Y2L library. The Bridge reads Yamaha's public listing and the exact public sound selected; it does not sign in, retrieve private sounds, or send MIDI to a keyboard.
 
 ## Run locally
