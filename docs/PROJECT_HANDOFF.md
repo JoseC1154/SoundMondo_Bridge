@@ -13,7 +13,7 @@ convert, create, edit, audition, organize, optimize and export playable Yamaha
 MONTAGE Performances from natural-language requests and authorized references.
 The primary target is MONTAGE M, with the M6 on Apple Silicon macOS as the
 physical validation instrument. Yamaha Expanded Softsynth Plugin (ESP) is a
-candidate virtual engine, subject to verification.
+candidate virtual engine with private host evidence. Integrated rendering remains pending.
 
 Keep the existing repository name and deployment URL while rebranding the
 application itself. Do not imply affiliation with Yamaha or copy proprietary
@@ -43,7 +43,7 @@ a claim of publication.
 | Workstream | Proposed branch | Initial scope and deliverable |
 | --- | --- | --- |
 | A. Visual shell | `ui/esp-redesign` | Branding, persistent navigation, shell layout/components, truthful module views and browser tests. Only presentation/shell files; preserve DOM IDs and existing event bindings. |
-| B. ESP integration | `engine/esp-integration` | Official capability research, local host/DAW proof plan, authenticated companion protocol and go/no-go evidence. Isolated experiments and ESP docs first. |
+| B. ESP integration | `engine/esp-integration` | Official capability research, private host evidence, manual DAW feedback proof and licensing gates. Isolated experiments and ESP docs first. |
 | C. Synth intelligence | `ai/synth-intelligence` | Versioned Performance schema, evidence records, engine-specific validation, controller and gain recommendations. Isolated modules/docs; no unsupported writes. |
 | D. Bridge/library | `core/bridge-improvements` | Stabilize MIDI/Sync, compatibility and library/export. Initial task fixes port pairing, stale capture integrity, busy state and asynchronous staging. Own existing MIDI/Builder changes. |
 | E. Sound Match | `ai/sound-match` | Local timbre feature extraction, similarity metrics and bounded optimization research/prototype using synthetic tests or authorized material. No dependency on unproven ESP. |
@@ -105,31 +105,23 @@ Keep the proven native and legacy pathways fail-closed; do not bypass safeguards
 
 ## 5. ESP feasibility before a full engine
 
-Proposed system: SynthKitchen browser application ↔ authenticated local
-companion ↔ licensed Yamaha ESP (or physical MONTAGE over verified USB
-MIDI/audio). Candidate native plugin-host technologies are JUCE/VST3 SDK, not
-yet selected. The companion must expose restricted, explicit operations,
-authentication/local-only transport, validated MIDI and audio capture;
-do not expose arbitrary remote commands or public services.
+The [private evidence and hosting decision](ESP_INTEGRATION.md) records
+Studio One playback, automation and project recall plus a separate Swift
+AU render. The restricted CLI stopped at preflight. No integrated renderer,
+direct VST3 control, general parameter access or hardware parity is established.
 
-Prove independently, in this order:
+Next, use the [manual feedback proof](ESP_INTEGRATION.md#manual-feedback-proof)
+with licensed Studio One and the M6 disconnected. Export privately, supply
+the WAVs manually for [comparison](AUDIO_ANALYSIS.md#compare-a-private-pair-of-wav-exports)
+and review one [gain proposal](GAIN_CALIBRATION.md) at a time. Preserve the
+complete history and verify the caller's evidence independently. A proposal
+cannot authorize a render or change a setting.
 
-1. ESP loads in the actual authorized host/environment.
-2. ESP receives MIDI test notes.
-3. Produced audio can be captured programmatically.
-4. At least one meaningful supported parameter can be changed programmatically.
-5. The change causes a measurable audio difference.
-6. The modified Performance can be saved/transferred through a supported path.
-7. The experiment is repeatable.
-
-Research manufacturer documentation and licensing, Apple Silicon support,
-supported DAWs, the plugin automation parameter surface, SysEx outside Cubase,
-offline/faster-than-real-time rendering, plugin instances, file transfer and
-authorization. Use the owner's current DAW for validation if appropriate;
-do not assume browser hosting, SysEx or automation availability. If direct
-control is blocked, continue using supported physical hardware and documented
-file workflows. Do not install/purchase or use credentials without approval.
-Mock host tests must be labeled synthetic and do not prove ESP support.
+Keep browser hosting, network services and automatic transfers out of this
+experiment. A user-launched one-job worker remains conditional on licensing
+clarification and separate approval. It would not sandbox ESP. Keep the
+restricted path closed. Validate file interchange, saved Performance recall
+and M6 behavior independently before promising those capabilities.
 
 ## 6. Performance intelligence and acoustic feedback
 
@@ -205,9 +197,10 @@ navigation buttons, existing Bridge/library working, shared knowledge base,
 parallel workstream deliverables, regression evidence and documented ESP
 feasibility, with hardware-dependent tests identified.
 
-**Milestone 2:** one repeatable closed-loop experiment using supported ESP or
-hardware: candidate, original test notes, audio measurement, one validated
-parameter change, rerender and measurable result.
+**Milestone 2 (pending).** Demonstrate the manual DAW feedback cycle in
+section 5. Record the baseline repeat, measured change, proposed intermediate
+setting, verified readback and fresh rerender. Report any stop condition.
+Keep hardware readback and listening as a separate owner-approved gate.
 
 Brain maintains the shared project dashboard with workstream, responsible
 agent, branch, current assignment, status, actual tests, blockers, dependencies,

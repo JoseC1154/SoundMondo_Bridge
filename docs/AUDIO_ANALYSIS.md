@@ -136,3 +136,102 @@ No models or third-party code were copied into this experiment.
 A trustworthy local renderer and authorized validation set are the next
 dependencies. Neither a valid parameter file nor simulated playback establishes
 what an instrument sounds or feels like.
+
+## Compare a private pair of WAV exports
+
+This separate CLI reuses the envelope, spectrum and distance calculations
+above at the original 48 kHz. It reads local files and prints JSON to stdout.
+It cannot operate a DAW or check the source, control, license or instrument.
+Only synthetic tests have run. Real ESP, hardware, recall and automation
+evidence remain pending.
+
+### Make three exports after session approval
+
+1. Follow the [private ESP procedure](ESP_INTEGRATION.md#smallest-decisive-experiment)
+   with an existing authorized, activated ESP and DAW. Disconnect the M6,
+   disable external MIDI and sync, use low monitoring and a blank project.
+   Solo one steady, dry, normally tuned Part with a clear fundamental. No
+   backing tracks, click in the export, other notes, arp, time effects,
+   processing, automation, sustain pedal or controller moves.
+2. Set 120 BPM, 4/4, 48 kHz. Draw just note number 60, velocity 80, internal
+   channel 1, from 2.1.1 to 2.3.1 (2.000 to 3.000 seconds). Export exactly
+   1.1.1 through the start of 5.1.1 (8.000 seconds, including pre-roll and
+   release). Select stereo WAV, IEEE float32 preferred, normalization,
+   warping, dither and automatic tail extension off. Use identical export
+   mode, gain, timing and format throughout. Leave over 1 dB peak headroom.
+3. Export A at the starting value, then independently export A2 unchanged
+   after full decay. Change only one visible parameter in ESP, for example
+   Part 1 Volume from 90 to 45 if supported and confirmed on screen. Record
+   the actual control name and both values. Export B. Keep all prints private
+   outside the repository. Never use a duplicate of A as a real repeat.
+4. From the repository root with NumPy available, substitute the local paths
+   of the authorized exports in this command. Use `synthetic-test` instead
+   for generated diagnostics. The evidence label is the caller's declaration.
+
+```sh
+python3 -B experiments/sound_match/compare.py /private/A.wav /private/B.wav \
+  --repeat /private/A2.wav --evidence user-authorized-render
+```
+
+### Read the result
+
+- Exit 0 means `comparable` under the numeric screens below. Omit `--repeat`
+  to inspect a pair only. Then `repeat_control` is missing and no repeat
+  variation has been established. Invalid input gives exit 2 and JSON with
+  the failing pass. Discard partial measurements on failure. Incorrect CLI
+  syntax gives usage on stderr.
+- Check `repeat_quality` separately. `comparable` means the numeric screens
+  passed and `repeat_control: measured` means A2 was analyzed. Neither verifies
+  repeatability. Missing A2 leaves quality `unassessed`. Any normalized A2
+  distance above 1e-10 triggers `indeterminate` and a warning naming the
+  affected measurements, even at matching RMS. This conservative tolerance
+  filters numerical roundoff only. Quantization alone may trigger it.
+  `no_shape_delta_detected` means these descriptors agreed within tolerance
+  for this pair. It gives no perceptual or causal guarantee.
+- Each pass includes a SHA-256 of the audio payload for private identification,
+  whole-export sample peak and headroom, pre-roll RMS (null for digital zero),
+  onset from file start in 10 ms steps at 10% of sustained RMS and sustained
+  RMS at 2.100–2.900 s. Other descriptors use 2.000–8.000 s, including
+  silence, with attack relative to scheduled onset and tail relative to
+  scheduled note-off. No time shifting or level correction is applied.
+- Compare signed `B_minus_A.sustain_db` and `peak_db` with the corresponding
+  `A2_minus_A` values. Negative means quieter. The absolute post-onset level
+  difference ignores direction. Compare each gain-normalized shape distance
+  to its own A2 distance. Treat changes similar to the control as unresolved.
+  One repeat estimates variation only for these passes. It cannot establish
+  statistical significance. Equal audio hashes can occur with deterministic
+  independent renders. A steady half-amplitude synthetic test gave −6.0206 dB
+  and normalized distances below 1e-10. No slider law is assumed.
+- For the full manual trial, also obtain A3 and recalled B2 as described in
+  [the acceptance procedure](ESP_INTEGRATION.md#score-each-run). Compare
+  A against A3 and B against B2 separately. Check total A spread, B against
+  the lowest A, and displayed recall independently. Report an approved
+  summary with run ID, versions, format, routing, control path, before/after
+  values, repeat spread, signed level change, shape distances, headroom,
+  timing, warning flags and failures. Leave engine, hardware and programmatic
+  control unverified without independent session evidence. Do not share WAVs,
+  projects, credentials or private paths.
+
+### Scope of the screens
+
+Only separate regular files up to 4 MiB each, little-endian RIFF/WAVE with
+up to 128 chunks, one ordinary fmt chunk and one data chunk, 384,000 stereo
+frames at 48 kHz. Use matching signed integer PCM16/24 or IEEE float32.
+Extensible WAV, compressed formats and RF64 are unsupported. Metadata is
+optional. The reader checks outer chunk bounds and space for padding, and
+requires at least four payload bytes for any `fact` or `LIST` chunk. It ignores
+metadata contents, including declared sample counts, list types and nested
+chunks. A comparable result does not certify metadata integrity. Re-export
+unsupported files consistently.
+
+The CLI rejects nonfinite samples, peaks at or above −1 dBFS, sustained
+RMS below −60 dBFS, pre-roll RMS less than 30 dB below sustain, pre-roll
+10 ms blocks above −20 dB relative to sustain, a block below that level
+from 2.100 to 2.990 s, or a final 100 ms containing a block above −40 dB
+relative to sustain. A Hann-windowed sustain must have at least 5% of its
+power within 4 Hz of 261.63 Hz. Onsets must agree within 20 ms of A and
+A2 sustained RMS within 0.5 dB of A. These heuristics target this diagnostic
+only. They can reject valid complex sounds or miss shorter dropouts, earlier
+clipping, extra notes, altered gate lengths and changed performance settings.
+Confirm note, velocity, duration, tuning, gain, pedal and all unchanged
+controls manually. No measured difference establishes its cause.

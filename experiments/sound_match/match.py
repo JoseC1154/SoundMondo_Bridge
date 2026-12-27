@@ -16,6 +16,13 @@ def features(samples):
     x = np.asarray(samples)
     if x.shape != (RATE, 2) or x.dtype.kind != "f":
         raise ValueError("expected one second of stereo float PCM at 16 kHz")
+    return aligned_features(x, RATE, GATE, F0)
+
+
+def aligned_features(x, rate, gate, f0):
+    """Validated stereo input at onset, with gate in 10 ms frames."""
+    frame = rate // 100
+    window = 5 * frame
     x = x.astype(float)
     peak = np.max(np.abs(x))
     if not np.isfinite(peak) or not 0 < peak <= 1:
@@ -24,19 +31,19 @@ def features(samples):
     rms = np.sqrt(np.mean(x**2))
     if rms < 1e-5:
         raise ValueError("insufficient energy")
-    envelope = np.sqrt(np.mean(x.reshape(-1, FRAME, 2)**2, axis=(1, 2)))
+    envelope = np.sqrt(np.mean(x.reshape(-1, frame, 2)**2, axis=(1, 2)))
     envelope /= envelope.max()
 
     # Average channel powers, preserving energy even for opposite polarities.
-    windows = np.lib.stride_tricks.sliding_window_view(x, 800, axis=0)[::FRAME]
-    power = np.mean(abs(np.fft.rfft(windows * np.hanning(800)))**2, axis=1)
+    windows = np.lib.stride_tricks.sliding_window_view(x, window, axis=0)[::frame]
+    power = np.mean(abs(np.fft.rfft(windows * np.hanning(window)))**2, axis=1)
     if power.sum() == 0:
         raise ValueError("no energy inside analysis windows")
     power /= power.sum()
     spectrum = power.sum(axis=0)
-    hz = np.fft.rfftfreq(800, 1 / RATE)
-    fundamental = spectrum[abs(hz - F0) <= 20].sum()
-    harmonics = spectrum[(hz > F0 + 20) & (abs(hz - F0 * np.rint(hz / F0)) <= 20)].sum()
+    hz = np.fft.rfftfreq(window, 1 / rate)
+    fundamental = spectrum[abs(hz - f0) <= 20].sum()
+    harmonics = spectrum[(hz > f0 + 20) & (abs(hz - f0 * np.rint(hz / f0)) <= 20)].sum()
     flags = []
     if peak >= .999:
         flags.append("near_full_scale")
@@ -44,7 +51,7 @@ def features(samples):
         flags.append("weak_expected_fundamental")
     if envelope[-1] > .05:
         flags.append("tail_at_boundary")
-    above = np.flatnonzero(envelope[GATE:] >= .1)
+    above = np.flatnonzero(envelope[gate:] >= .1)
     return {
         "rms_dbfs": 20 * np.log10(rms),
         "peak_dbfs": 20 * np.log10(peak),

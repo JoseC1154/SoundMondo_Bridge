@@ -1,17 +1,57 @@
 <!-- SoundMondo Bridge | ESP integration | source signature: smbridge-esp-integration-v1 -->
 # SynthKitchen Studio — ESP feasibility for MONTAGE M
 
-**Conditional go for one private DAW experiment. Hold the custom host and all
-ESP-backed services.** The first useful result is a measured change in a
-recalled sound with no keyboard attached. A second, independent result is
-whether a DAW can automate that change. Neither proves that ESP can audition
-Bridge files faithfully or control an M6.
+**Next proof: manual Studio One exports and offline measurement.** Keep the M6
+independent. SynthKitchen has no integrated ESP renderer. The restricted CLI
+remains blocked. Do not change entitlements or start a service.
 
-Evidence reviewed 2026-12-27 against the Yamaha US pages and ESP manual
-V3.0.1. This is a design and test procedure. No Mac, entitlement, installed
-version, plug-in, audio output, automation lane or hardware result was verified.
-No companion is running. Record the installed versions before applying these
-findings. The product page labels some limits v3.0.
+## Private observations on 2026-12-27
+
+These are reported Mac session results for **ESP 2.1.0**. The documentation
+review did not rerun the plug-in. Results apply to the tested control and
+setup only. The public v3.0 specifications below describe a different build.
+
+| Test path | Observed result | Evidence boundary |
+| --- | --- | --- |
+| Studio One 7.2.1 | AUv2 and VST3 both loaded and rendered. With VST3, changing Performance Volume from 127 to 63 gave a −12.38 dB change. After saving and reopening the project the level agreed within 0.001 dB. | Project recall only. No instrument transfer or independent VST3 host was demonstrated. |
+| DAW automation | Script-generated lanes played 127 → 63 and 63 → 127. Maximum RMS difference across repeats was 0.012 dB. | The DAW UI initiated the renders. Scripting the lanes did not automate the export. |
+| Separate Swift host using Apple Audio Units | With Studio One closed, three independent renders of an original six-second test note produced byte-identical WAVs. Render times were 3.83–4.22 s. The level change was −12.40 dB and the largest difference from the DAW was 0.028 dB. | This demonstrates one AU host experiment. Timing does not predict throughput for other patches or hosts. |
+| Restricted AUv2 path | Component flags were 0. Neither `SandboxSafe` nor `IsV3AudioUnit` was present. The manifest reported `network.client` and `temporary-exception.files.all.read-write` as true. Restricted `AudioComponentInstanceNew` returned −3000 (`invalidComponentID`). | Manifest entries describe requested capabilities. They do not establish actual network traffic, file access, license failure or the cause of the error. |
+| Guarded CLI | Preflight stopped with exit 78 and `au_sandbox_incompatible`. Checks covered 17 invalid requests, duplicate handling, atomic WAV fixture output and mock timeout/cancellation. | No live A/A2/B run through this CLI. Fixture success gives no permission to proceed. |
+
+Two endpoint settings do not define a gain curve, parameter map or broader
+automation support. No general patch control, Bridge file fidelity or M6
+readback and listening result follows from these observations.
+
+## Manual feedback proof
+
+Antigravity independently reviewed remote revision `0e7c973` read-only.
+Its recommendation agrees with the Codex review. Use Studio One's existing
+offline export and manually supply the files to the local measurement tools.
+The review concerned the workflow and did not replicate the Mac measurements.
+
+1. For a separately approved session, follow the isolation rules below.
+   Use one authorized project, the same routing and a fixed diagnostic input.
+   Keep the M6 disconnected, disable external MIDI and sync, and use only
+   one ESP host at a time.
+2. Follow the [paired WAV protocol](AUDIO_ANALYSIS.md#compare-a-private-pair-of-wav-exports)
+   for fresh A, independent A2 and changed B exports. The historical
+   six-second prints cannot substitute for its eight-second, 48 kHz stereo
+   inputs. Do not pad them. Verify displayed Performance Volume and actual
+   readback at 127, 127 and 63 respectively. Control the DAW lane so that
+   it cannot override the intended setting. Reject invalid comparisons,
+   investigate warnings and stop on uncertain repeat quality.
+3. Manually carry reviewed measurements into the [offline gain controller](GAIN_CALIBRATION.md).
+   Verify its stricter drift, shape, crest and peak limits separately.
+   The caller declares provenance and attests to isolation and readback.
+   Neither a WAV hash nor a successful JSON response verifies those claims.
+   Retain the entire session log and enforce the six-proposal budget across
+   restarts. Never infer an intermediate measurement from the two endpoints.
+4. Only for an authorized proposed trial, check monitoring and headroom,
+   manually set the value, confirm the readback, rerender and remeasure.
+   Record the measured result and independently repeat a selected match.
+   Stop on missing evidence, ambiguity or an exhausted bracket. This
+   end-to-end feedback proof is pending. Hardware validation is separate.
 
 ## What the vendor documents
 
@@ -23,14 +63,17 @@ findings. The product page labels some limits v3.0.
   software and content. If already installed, check activation locally.
   Never collect a code, account screenshot or credential. If missing or
   offline and unusable, pause for owner setup. Offline audio rendering says
-  nothing about offline activation.
+  nothing about offline activation. Steinberg documents
+  [offline activation](https://helpcenter.steinberg.de/hc/en-us/articles/6593785878290-Steinberg-Licensing-Offline-Activation).
+  This does not establish network confinement during rendering.
 - **License boundary.** The [ESP agreement §§1–2](https://usa.yamaha.com/support/updates/license-agree-esp.html)
   limits use to equipment the licensee owns or manages and restricts copying,
   redistribution, network sharing and reverse engineering. Services based on ESP
   require Yamaha permission. Keep binaries, content and projects local.
-  Before enabling an ESP-backed companion, obtain clarification on the proposed
-  integration and permission from Yamaha for service use. Loopback alone does
-  not resolve licensing. No remote farm, embedded engine or extracted samples.
+  Whether a strictly personal local helper counts as a service remains
+  unresolved. Clarify the proposed use with Yamaha before pursuing a worker,
+  distributing a helper or offering any service. Do not redistribute ESP
+  or extract content. Obtain Yamaha permission for any ESP-based service.
 - **Mac.** Yamaha lists macOS 14.x, 15.x and 26.x, VST3 and AU v2, Apple
   silicon with Rosetta 2 unsupported, 8 GB RAM, 10 GB free and at least
   1000 × 640 display. Check the intersection with the installed DAW's support.
@@ -56,19 +99,22 @@ Page references below use the [ESP V3.0.1 manual](https://data.yamaha.com/files/
 
 ## Smallest decisive experiment
 
-**Authorization needed from Jose** for a session on his Mac using his existing
+This optional Part 1 Volume procedure is distinct from the Performance
+Volume feedback proof above. Live-specific instructions are untested examples.
+
+**Separate owner authorization needed** for a session on his Mac using his existing
 activated ESP and native DAW, a new private project, internal test notes, a
 temporary parameter edit and local WAV/project writes. No installation, login,
 purchase, external MIDI, Store, transfer or public upload is included. The M6
 can remain off. If the Mac is unavailable, mark the run pending.
 
-1. **Isolate.** Use Ableton Live 12 first if available. Quit other hosts
+1. **Isolate.** Prefer the tested Studio One setup. Live 12 is an alternative. Quit other hosts
    before opening ESP. Yamaha warns of User data corruption with concurrent
    DAWs (p.4). Preserve existing work. Use a blank Set, low monitoring,
    built-in audio, disabled external MIDI inputs/outputs and sync, no external
    instruments, no inserts, sends or master processing. Record OS, architecture,
    DAW and ESP builds, format, sample rate and buffer. Start at 48 kHz, 512
-   frames, 120 BPM, 4/4. If only Studio One is available, use one Instrument
+   frames, 120 BPM, 4/4. In Studio One, use one Instrument
    Track with ESP VST3, its automation list and a soloed stereo mixdown over
    the same range. Verify available routing in that installed version.
 2. **Load and play.** Insert one ESP VST3 on a MIDI track. Confirm its UI,
@@ -146,30 +192,34 @@ Proposed acceptance limits for this steady diagnostic sound only:
 | Bridge interoperability needed | Separately authorize one reviewed, original, minimal Library Builder `.Y2L` in a disposable backed-up ESP environment. Check load warnings, Part/engine, waveforms, values, sound and reload. Stop before any overwrite. Matching extensions alone prove nothing. Keep the original and existing `.syx` workflow intact. |
 | Hardware parity needed | Require a separate player-approved plan, compatible firmware, protected edits and matched M6 readback/listening. No automatic Port 4 transfer or relaxation of existing fingerprint and confirmation checks. |
 
-## Possible companion, design only
+## Restricted hosting decision
 
-First version reads a manually approved, redacted result summary. It never
-opens ESP or a DAW. Prefer manual review until a local reader adds value.
+Apple's archived [TN2247](https://developer.apple.com/library/archive/technotes/tn2247/_index.html)
+and [TN2312](https://developer.apple.com/library/archive/technotes/tn2312/_index.html)
+warn that the temporary audio-unit-host exception can disable the host
+sandbox. Do not add it or relax the guard. [QA1483](https://developer.apple.com/library/archive/qa/qa1483/_index.html)
+describes sandbox compatibility testing. Apple's [instantiation API](https://developer.apple.com/documentation/AudioToolbox/AUAudioUnit/instantiate%28with%3Aoptions%3AcompletionHandler%3A%29)
+and [hosting guide](https://developer.apple.com/documentation/audiotoolbox/migrating-your-audio-unit-host-to-the-auv3-api)
+distinguish host APIs and execution models. Out-of-process hosting for this
+specific AUv2 and confinement of its network access remain unverified.
 
-- Explicit local launch only. Bind IPv4 `127.0.0.1` on an ephemeral port
-  separate from Bridge's 8765. No LAN, discovery, forwarding or cloud relay.
-  Use a native same-user client. Pass the port and a fresh 256-bit random
-  bearer secret through a private inherited pipe. Memory only, expire after
-  ten minutes or either process exiting. Never put tokens in URLs or logs.
-- Require exact loopback Host including port and constant-time authorization
-  check on every request. Reject browser Origin, proxy headers, query strings,
-  request bodies and noncanonical paths. No cookies, CORS or redirects.
-  Limit header size, timeouts and request rate. Return no-store JSON.
-- Only `GET /v1/status` → `{"version":1,"mode":"read-only","report":false}`
-  and `GET /v1/result` → fixed enums for manual, recall, automation, Learn
-  and offline outcomes (`pass`, `fail`, `unknown`) plus optional finite
-  delta dB. Return 404 without an approved report. Never infer live state.
-  No arbitrary files, identifiers, audio, MIDI, SysEx, plug-in state,
-  parameter writes, Store, render, shell commands or network fetches.
-- Before use, test missing/wrong/expired auth (401), wrong Host or Origin
-  (403), unknown route (404), writes (405), invalid input (400), throttling
-  (429), token rotation on restart and absence of non-loopback listeners.
-  No test here simulates ESP. A mock HTTP success cannot resolve this decision.
+Only after licensing clarification and separate approval, consider a desktop
+worker the user launches for one job, then exits. **A separate worker does
+not sandbox ESP.** This replaces the earlier loopback service proposal.
+Before implementation, require all of the following.
+
+- No listener, network service, remote invocation or external MIDI. No
+  caller-selected plug-ins, commands, arbitrary paths or raw MIDI payloads.
+  Allow only the fixed diagnostic and reviewed component.
+- Authenticate the job and bind its unique, expiring ID to bounded input,
+  the exact operation and one private output location. Reject replays across
+  restarts, concurrent jobs and simultaneous DAW access.
+- Reject traversal, symlinks and path substitution. Enforce time and output
+  limits. Commit the WAV atomically without overwriting anything. On timeout
+  or cancellation, leave no result that could be mistaken for success.
+- Verify an authenticated receipt bound to the job, result status, output
+  size and content hash before accepting any file. Integrity alone cannot
+  establish render provenance, acoustic accuracy or permission.
 
 ### Custom VST3 host gate
 
@@ -192,4 +242,4 @@ Steinberg's [host requirements](https://steinbergmedia.github.io/vst3_dev_portal
 [MIDI mapping](https://steinbergmedia.github.io/vst3_doc/vstinterfaces/classSteinberg_1_1Vst_1_1IMidiMapping.html),
 [processing](https://steinbergmedia.github.io/vst3_dev_portal/pages/FAQ/Processing.html)
 and [persistence](https://steinbergmedia.github.io/vst3_dev_portal/pages/FAQ/Persistence.html).
-These describe host responsibilities. ESP-specific behavior remains untested.
+These describe host responsibilities. Direct ESP VST3 hosting outside the DAW remains untested.

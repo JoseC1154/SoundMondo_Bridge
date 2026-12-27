@@ -15,6 +15,12 @@ of this repository. Read [the master project handoff](docs/PROJECT_HANDOFF.md) f
 workstream ownership, design requirements, ESP feasibility, integration gates,
 and evidence standards. Preserve existing working Bridge behavior throughout.
 
+For ESP, start with the [private findings and manual feedback proof](docs/ESP_INTEGRATION.md).
+Use approved Studio One exports with the M6 disconnected. The restricted
+CLI remains blocked. Keep the [paired WAV checks](docs/AUDIO_ANALYSIS.md#compare-a-private-pair-of-wav-exports)
+and [gain proposals](docs/GAIN_CALIBRATION.md) offline. Verify caller-declared
+evidence independently. No integrated renderer or hardware parity is established.
+
 ## What the player actually wants
 
 - Primary workflow: the player describes a sound; the agent designs it and
