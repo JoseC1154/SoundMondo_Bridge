@@ -73,7 +73,8 @@
   const localExample = {bytes:29171,count:429,sha:verifiedFactoryHash,title:'CFX + FM EP'};
   // Exact reviewed user-owned native Performance draft. No sound bytes are bundled.
   const nativeRomance = {bytes:79975,count:1163,sha:'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b',title:'JC FM Romance',nativeDraft:true};
-  const localExamples=[localExample,nativeRomance];
+  const nativeStockBlend={bytes:82025,count:1191,sha:'067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791',title:'JC FM Velvet Grand',nativeDraft:true};
+  const localExamples=[localExample,nativeRomance,nativeStockBlend];
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
   let replayTitle = '', replayNativeDraft = false;
@@ -107,7 +108,7 @@
              f.slice(7,-1).reduce((a,v)=>a+v,0)%128!==0||f[11]!==0)
             throw Error('Unexpected native bulk packet.');
           const key=Array.from(f.slice(8,12)).join(',');
-          if(addresses.has(key)||![0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51].includes(f[8]))
+          if(addresses.has(key)||![0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51,54].includes(f[8]))
             throw Error('Unexpected native edit-buffer address.');
           addresses.add(key);
         }
@@ -255,10 +256,10 @@
     if(frames.length!==count) throw Error('Unexpected packet count.');
     return frames;
   }
-  // Independent client-side wire envelope for contiguous Parts 1–4.
+  // Independent client-side wire envelope for contiguous Parts 1–8.
   // It cannot contain parameter-change, Store, unexpected Parts or other model data.
   function validateGenericFrames(frames,parts) {
-    if(!Number.isInteger(parts)||parts<1||parts>4)throw Error("Unexpected AWM2 Part count.");
+    if(!Number.isInteger(parts)||parts<1||parts>8)throw Error("Unexpected AWM2 Part count.");
     const expected=[];
     const add=(top,row,i,size)=>expected.push([top,row,i,0,size]);
     const family=(top,row,count,size)=>{for(let i=0;i<count;i++)add(top,row,i,size);};
@@ -355,8 +356,7 @@
       if (!(original instanceof ArrayBuffer))throw Error('Invalid source data.');
       if(trial.generic){
         const parts=1+(original.byteLength-8682)/4791;
-        if(Number.isInteger(parts)&&parts>4&&parts<=8)throw Error('This file size matches a '+parts+'-Part MODX AWM2 dump; general Sync is limited to Parts 1–4. Try Export .Y2L instead.');
-        if(!Number.isInteger(parts)||parts<1||parts>4)throw Error('General Sync currently supports recent MODX sounds with contiguous AWM2 Parts 1–4 only.');
+        if(!Number.isInteger(parts)||parts<1||parts>8)throw Error('General Sync currently supports recent MODX sounds with contiguous AWM2 Parts 1–8 only.');
         Object.assign(trial,{parts,sourceSize:original.byteLength,forgeSize:14969+8273*(parts-1),bytes:17418+9599*(parts-1),count:261+138*(parts-1)});
       }else if(original.byteLength!==trial.sourceSize)throw Error('Unexpected source size.');
       const forge=await getForge(original.slice(0));

@@ -1,6 +1,10 @@
 const fs=require('fs'),vm=require('vm'),assert=require('assert/strict'),{webcrypto,createHash}=require('crypto');
 const root=process.env.SMBRIDGE_FIXTURE_ROOT;if(!root)throw Error('Set SMBRIDGE_FIXTURE_ROOT');
-const original=fs.readFileSync(root+'/dec26-designer/native-fm-romance/JC FM Romance.syx');
+const stock=process.env.NATIVE_SCENARIO==='stock';
+const title=stock?'JC FM Velvet Grand':'JC FM Romance';
+const packets=stock?1191:1163;
+const hash=stock?'067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791':'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b';
+const original=fs.readFileSync(root+'/dec26-designer/'+(stock?'native-stock-blend':'native-fm-romance')+'/'+title+'.syx');
 const reference=fs.readFileSync(root+'/dec26-designer/live-captures/MONTAGE-M-capture my Dx beaut.syx');
 const ab=b=>Uint8Array.from(b).buffer;
 const html=fs.readFileSync('index.html','utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -19,7 +23,7 @@ async function test(mode){
  let bytes=original;
  if(mode==='reference')bytes=reference;
  if(mode==='tampered'){bytes=Buffer.from(original);bytes[100]^=1;}
- await get('local-syx').onchange({target:{files:[{name:'JC FM Romance.syx',size:bytes.length,arrayBuffer:async()=>ab(bytes)}],value:''}});
+ await get('local-syx').onchange({target:{files:[{name:title+'.syx',size:bytes.length,arrayBuffer:async()=>ab(bytes)}],value:''}});
  const stage=tree(get('collection')).find(e=>e.textContent==='Check native capture');assert(stage);
  await stage.onclick();assert.equal(writes.length,0);
  const panel=tree(get('midi-panel'));
@@ -27,10 +31,10 @@ async function test(mode){
   assert(panel.some(e=>e.textContent.includes('differs from the verified preview')));
   assert(panel.find(e=>e.textContent==='Audition captured sound').disabled);
  }else{
-  const audition=panel.find(e=>e.textContent==='Audition JC FM Romance');assert(audition&&!audition.disabled);
+  const audition=panel.find(e=>e.textContent==='Audition '+title);assert(audition&&!audition.disabled);
   await audition.onclick();
-  assert.equal(writes.length,mode==='good'?1163:0);
-  if(mode==='good')assert.equal(createHash('sha256').update(Buffer.concat(writes)).digest('hex'),'1c22ef7eee818d63899891f6f76f12660af01e1eda1bc20774f49a6eb03eda1b');
+  assert.equal(writes.length,mode==='good'?packets:0);
+  if(mode==='good')assert.equal(createHash('sha256').update(Buffer.concat(writes)).digest('hex'),hash);
  }
  console.log(mode,'passed; writes',writes.length);
 }

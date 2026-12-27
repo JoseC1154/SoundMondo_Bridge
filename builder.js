@@ -36,7 +36,7 @@
       li.append(label, up, down, remove);
       // Local MODX parameter dumps can go through the same compatibility
       // gate; selection alone never starts a MIDI operation.
-      if(entry.bytes instanceof ArrayBuffer && [8682,13473,18264,23055].includes(entry.bytes.byteLength)) {
+      if(entry.bytes instanceof ArrayBuffer && Number.isInteger((entry.bytes.byteLength-8682)/4791) && entry.bytes.byteLength>=8682 && entry.bytes.byteLength<=8682+4791*7) {
         const check=action('Check & Sync (experimental)',async()=>{
           if(busy || designerBusy || !window.bridgeTrialRuben)return;
           check.disabled=true;
@@ -118,7 +118,7 @@
       const forge=await designerForge(original,name);
       const meta=await designerRequest('inspect',[original,forge,empty(),empty()]);
       if(meta.source_sha256!==await digestHex(original) || !Array.isArray(meta.parts) ||
-          !meta.parts.length || meta.parts.length>4 ||
+          !meta.parts.length || meta.parts.length>8 ||
           meta.parts.some((p,i)=>p.part!==i+1||typeof p.name!=='string'||!Number.isInteger(p.volume)||p.volume<0||p.volume>127))
         throw Error('Unexpected original sound inspection result.');
       designer={original,forge,meta,levels:meta.parts.map(p=>p.volume),review:null};
@@ -239,7 +239,7 @@
               {name:({'75228':'*CJ WorShip Pad*','131049':'Ruben Salsa','93680':'String Creator~1'})[String(sound.id)]||sound.name,bytes:original},[original])).bytes);
         } finally { trial.disabled = false; }
       });
-      trial.title = pinned?'Previously verified guarded legacy trial.':'Check AWM2 compatibility (Parts 1–4) before any MIDI write. Unsupported sounds are not sent.';
+      trial.title = pinned?'Previously verified guarded legacy trial.':'Check AWM2 compatibility (Parts 1–8) before any MIDI write. Unsupported sounds are not sent.';
       row.append(trial);
     }
   };

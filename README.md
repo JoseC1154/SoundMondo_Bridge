@@ -402,7 +402,7 @@ remain offline. No Store, external port, custom waveform, or arbitrary
 source is enabled.
 
 
-### General MODX AWM2 experimental Sync preview (Parts 1–4)
+### General MODX AWM2 experimental Sync preview (Parts 1–8)
 
 The three hardware-verified legacy trials (Ruben Salsa, CJ WorShip Pad and
 String Creator~1) retain their exact source and candidate fingerprints.
@@ -412,7 +412,7 @@ Local MODX .syx files of a supported record size can also be queued in
 the Library Builder and checked via the same button.
 
 The local server checks the complete recent MODX AWM2 packet inventory
-(contiguous Parts 1–4 with eight Element slots each), the exact Forge v1.74
+(contiguous Parts 1–8 with eight Element slots each), the exact Forge v1.74
 record shape, documented preset waveform/effect mappings, oscillator and
 controller assignment semantics per Part, Part LFO settings, and native
 MONTAGE M packet envelope. The preview rejects external waveforms, mixed
@@ -503,7 +503,7 @@ outside the repository.
    confirm audition. There is no Store command.
 
 First scope: already-compatible MODX pure AWM2 Performances, contiguous
-Parts 1–4, imported as local files. This is a draft mixer, not yet a
+Parts 1–8, imported as local files. This is a draft mixer, not yet a
 native MONTAGE M editor, an FM-X/AN-X mixer, or a real-time controller.
 In the original three-layer Warm EP Str Pad test, changing Part 3 only
 from 45 to 15 preserved **every other converted payload byte**, including
@@ -534,3 +534,29 @@ packets; exact hardware recall is pending. This is not a generic native
 editor or a legacy FM-X converter. No raw user capture or preset data is
 bundled in this repository; the browser simulation uses a separate
 authorized fixture root.
+
+
+### Eight-Part legacy preview and native stock keyboard blend
+
+The general legacy AWM2 path now accepts the exact recent MODX layouts
+for contiguous Parts 1–8 (instead of 1–4). The preflight and independent
+browser packet-shape validation scale to this Part count; each Part is
+still audited individually, including Common-to-Part knob assignments
+for Parts 5–8. No acceptance change for mixed engines, unknown effects,
+external samples, Arp/Scene or active Motion Sequence. For example the
+user-supplied five-Part reference still fails Arp Scene verification; the
+Part-count expansion alone cannot make that Performance compatible.
+The separate 5–8 fixtures pass preflight, HTTP and simulated MIDI tests.
+The new original JC Eight Layer Test includes a Common assignment to
+Part 8, passes 1,227-packet simulated recall, and awaits a real M6 test.
+
+JC FM Velvet Grand is another exact reviewed native local file. It
+combines the user's FM-X EP and stereo attack layers with the previously
+captured factory CFX grand (full 18-element engine) and factory FM-X EP
+(the complete stock native Part data). The guitar and organ slots are
+replaced, bass and Syn Voice are muted, and the supporting pad remains
+quiet. Former organ Common controller destinations are disabled rather
+than applied to the replacement EP. The exact native 1,191-packet file
+can use the same **Check native capture** and **Audition** workflow.
+It contains no published patch bytes and is not a generic native or
+legacy FM-X converter. Hardware listening and readback are still needed.

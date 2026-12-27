@@ -1,6 +1,6 @@
 """Conservative reusable first-scope MODX AWM2 experimental audition.
 
-No preset ID allowlist. Only independently audited contiguous Parts 1–4 AWM2 layouts,
+No preset ID allowlist. Only independently audited contiguous Parts 1–8 AWM2 layouts,
 preset wave/effect mappings, controller destinations, and disabled Arp/Scene
 recall qualify. Unknowns reject before the browser can write anything.
 """
@@ -15,7 +15,7 @@ from legacy_sync_probe import parse_dump
 SIZES=(8682,14969,17522)
 TARGET_BYTES=17418
 TARGET_COUNT=261
-MAX_PARTS=4
+MAX_PARTS=8
 
 def source_size(parts):return SIZES[0]+4791*(parts-1)
 def forge_size(parts):return SIZES[1]+8273*(parts-1)
@@ -26,7 +26,7 @@ def parts_for_sizes(original_size,forge_record_size):
     for parts in range(1,MAX_PARTS+1):
         if original_size==source_size(parts) and forge_record_size==forge_size(parts):
             return parts
-    raise ValueError("General Sync supports recent MODX AWM2 sounds with contiguous Parts 1–4 only.")
+    raise ValueError("General Sync supports recent MODX AWM2 sounds with contiguous Parts 1–8 only.")
 
 
 def _words(row):
@@ -101,7 +101,7 @@ def candidate(original,forge):
     # pure AWM2 record, wave and effect mapping, name and native packet schema.
     raw,parts,_=_build(original,forge)
     if parts!=tuple(range(count)) or len(raw)!=target_size(count):
-        raise ValueError("Only contiguous AWM2 Parts 1–4 are supported for general Sync.")
+        raise ValueError("Only contiguous AWM2 Parts 1–8 are supported for general Sync.")
     target=parse_dump(raw,13)
     if len(target)!=target_count(count):
         raise ValueError("Unexpected AWM2 candidate packet count.")

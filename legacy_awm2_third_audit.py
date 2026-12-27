@@ -71,8 +71,8 @@ def _common_dest(active):
     return {124+8*p+k:226+8*p+k for p in active for k in range(8)}
 
 def audit_assignments(legacy,modern,active):
-    if not active or tuple(active)!=tuple(range(len(active))) or len(active)>4:
-        raise ValueError("Controller audit covers contiguous Parts 1–4 only")
+    if not active or tuple(active)!=tuple(range(len(active))) or len(active)>8:
+        raise ValueError("Controller audit covers contiguous Parts 1–8 only")
     def rows(source,top,dest_map,common=False):
         count=0
         for i in range(16):

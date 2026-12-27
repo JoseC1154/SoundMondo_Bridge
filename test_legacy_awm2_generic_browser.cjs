@@ -9,6 +9,11 @@ const cases={
  synthetic2:{id:991002,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic2',packets:399,sha:'eee709532d0c3fd3794b600d6ff11c4ebe01aef222d402395ae3d3841e1099dd'},
  synthetic3:{id:991003,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic3',packets:537,sha:'739d3a0058ad24755301df56ca9bcef398c1ec61b636fb8105721e0e34622d94'},
  synthetic4:{id:991004,title:'Test AWM2 Layers',dir:'dec26-multi/synthetic4',packets:675,sha:'8a05226c2ab9f759a2a364432e593fb636795a159730fc2c527dc7d5285b4aed'},
+ synthetic5:{id:991005,title:'Test AWM2 Layers',dir:'dec26-eight/synthetic5',packets:813,sha:'bf60b672a1a695236b53ae6f4462d6064b148a46f61e4a7039976b83e2c26583'},
+ synthetic6:{id:991006,title:'Test AWM2 Layers',dir:'dec26-eight/synthetic6',packets:951,sha:'979b443bbaf47f494b6852f2ddba2ffe24f468bc83edd5bbfe384b8688340f38'},
+ synthetic7:{id:991007,title:'Test AWM2 Layers',dir:'dec26-eight/synthetic7',packets:1089,sha:'77f51613db6ada8f7a0bdc97ea870b5e3dfe4a49abc284d2838a50e9f63997aa'},
+ synthetic8:{id:991008,title:'Test AWM2 Layers',dir:'dec26-eight/synthetic8',packets:1227,sha:'74c188fbbcab01c13557d110f247cc0de3ba4d31e497238fd9461727b9688434'},
+ designed8:{title:'JC Eight Layer Test',dir:'dec26-eight/designed8',packets:1227,sha:'2b91c806dfa7812a7c3d8c8ced146ff35fd104f610b65faf4516ce6cc891cc49',local:true},
  designed2:{title:'Layered Sine Pad',dir:'dec26-multi/designed2',packets:399,sha:'748c4684efe3b80b27a5d9a36106666636458730de8346caf36ced85572b8051',local:true},
  designed3:{title:'Warm EP Str Pad',dir:'dec26-wavecatalog/designed3',packets:537,sha:'f0418d00a7260099b5c84a4c6419b4ade10afcf975a3648e3cfee255bd712ddf',local:true},
  designer:{title:'Warm EP Str Pad',dir:'dec26-wavecatalog/designed3',packets:537,sha:'217896963830c401774653f394617eddb280cda278fa4a393ea7fb91ccbda73a',local:true,designer:true},
@@ -122,7 +127,7 @@ async function test(mode){
  } else trial=buttons.find(b=>b.textContent==='Check & Sync (experimental)');
  assert(trial);await trial.onclick();
  const statuses=tree(get('midi-panel')).map(e=>e.textContent);
- const expected={oversize:'This file size matches a 5-Part MODX AWM2 dump',stale:'The reviewed Sound Designer draft changed.',tampered:'Unexpected candidate fingerprint.',blocked:scenario==='single'?'Arp scene recall is not verified':'Unmapped legacy oscillator reserved field',cancel:'Experimental audition cancelled.',bad:'or remember a verified Init capture.',changed:'The M6 starting state changed.',good:`Readback: ${current.packets} / ${current.packets} exact blocks.`,auto:`Readback: ${current.packets} / ${current.packets} exact blocks.`,'auto-fail':`Temporary Init may have been written; ${current.title}${current.designer?' (mix draft)':''} was not sent.`};
+ const expected={oversize:'Arp scene recall is not verified',stale:'The reviewed Sound Designer draft changed.',tampered:'Unexpected candidate fingerprint.',blocked:scenario==='single'?'Arp scene recall is not verified':'Unmapped legacy oscillator reserved field',cancel:'Experimental audition cancelled.',bad:'or remember a verified Init capture.',changed:'The M6 starting state changed.',good:`Readback: ${current.packets} / ${current.packets} exact blocks.`,auto:`Readback: ${current.packets} / ${current.packets} exact blocks.`,'auto-fail':`Temporary Init may have been written; ${current.title}${current.designer?' (mix draft)':''} was not sent.`};
  assert(statuses.some(s=>s.includes(expected[mode])),JSON.stringify(statuses));
  assert.equal(reads,{oversize:0,stale:0,tampered:1,blocked:0,cancel:0,bad:1,changed:2,good:3,auto:4,'auto-fail':3}[mode]);
  assert.equal(writes.length,mode==='good'?current.packets:mode==='auto'?263+current.packets:mode==='auto-fail'?263:0);
