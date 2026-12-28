@@ -149,7 +149,105 @@
     line('Separate Part 7 Ribbon → Filter Cutoff remains enabled. Intent, other routes and current audibility are unverified. Solo the layer and check the blend. This limited report never approves Sync or changes the file.');
   }
 
+  function setupInspector() {
+    const select = $('inspect-source');
+    if (!select?.options) return () => {};
+    const run = $('inspect-run'), status = $('inspect-status'), result = $('inspect-result');
+    $('inspect-controls').hidden = false;
+    const layouts = new Map([[17522,1],[29171,2],[79975,8],[82025,8]]);
+    let selected, pending;
+    function reset() {
+      pending?.abort();
+      pending = null;
+      result.replaceChildren();
+      selected = entries.find(e=>e.bytes && e.key === select.value);
+      run.disabled = !selected || !layouts.has(selected.bytes.byteLength);
+      status.textContent = !selected ? 'Import a native .syx in Library, then choose a snapshot here.' :
+        run.disabled ? 'Unsupported size. Only four observed native layouts are covered.' :
+        'Inspect sends this snapshot only to the local Bridge for read-only analysis.';
+    }
+    select.onchange = reset;
+
+    function show(report, count) {
+      const level = n=>Number.isInteger(n) && n>=0 && n<=127;
+      function card(parent, row, part) {
+        const ids = row.enabled_controller_rows;
+        if (typeof row.name !== 'string' || !row.name.trim() || row.name.length>20 ||
+            !level(row.volume) || !level(row.pan_raw) || row.pan_raw===0 ||
+            !Array.isArray(ids) || ids.length>32 ||
+            !ids.every((n,i)=>Number.isInteger(n) && n>(ids[i-1]||0) && n<=32) ||
+            (part && (row.part !== part || !['AWM2','FM-X'].includes(row.engine_family) ||
+              typeof row.keyboard_control !== 'boolean' || typeof row.mute !== 'boolean' ||
+              ![row.reverb_send,row.variation_send,row.dry_level].every(level)))) throw Error();
+        const box = document.createElement('article');
+        const line = (value,tag='p')=>{
+          const el=document.createElement(tag);
+          el.textContent=value;
+          box.append(el);
+        };
+        line((part ? 'Part '+part+' · '+row.engine_family : 'Common')+' · '+row.name,'h3');
+        if (part) line('Keyboard Control '+(row.keyboard_control?'on':'off')+' · Mute '+(row.mute?'on':'off'));
+        line('Volume '+row.volume+' · Raw pan '+row.pan_raw);
+        if (part) line('Reverb send '+row.reverb_send+' · Variation send '+row.variation_send+' · Dry '+row.dry_level);
+        line('Enabled controller rows · '+(ids.join(', ') || 'None'));
+        parent.append(box);
+      }
+      if (report?.schema!=='performance-inspection/1' || report.model!=='MONTAGE M' ||
+          report.evidence?.bulk_version!=='1.2.0' || report.evidence.kind!=='stored-fields' ||
+          report.sync_authorized!==false || !Array.isArray(report.parts) ||
+          report.parts.length!==count) throw Error();
+      const fragment=document.createDocumentFragment(), grid=document.createElement('div');
+      grid.className='part-grid';
+      card(fragment,report.common,0);
+      report.parts.forEach((part,i)=>card(grid,part,i+1));
+      const limits=document.createElement('p');
+      limits.textContent='Bulk version 1.2.0 · Device firmware, controller intent, effective routing, audibility and all other payload values remain unverified.';
+      fragment.append(grid,limits);
+      result.replaceChildren(fragment);
+    }
+
+    run.onclick = async ()=>{
+      if (run.disabled || !selected || selected.key!==select.value) return;
+      const entry=selected, job=pending=new AbortController();
+      const timer=setTimeout(()=>job.abort(),8000);
+      run.disabled=true;
+      result.replaceChildren();
+      status.textContent='Inspecting local snapshot…';
+      try {
+        const response=await fetch(location.origin+'/api/editor-inspect',{
+          method:'POST',body:entry.bytes.slice(0),headers:{'Content-Type':'application/octet-stream'},
+          signal:job.signal,redirect:'error',mode:'same-origin',cache:'no-store',credentials:'omit'
+        });
+        if (response.status===400) {
+          if (pending===job) status.textContent='Unsupported or malformed snapshot. No settings shown.';
+          return;
+        }
+        if (!response.ok) throw Error();
+        const data=await response.json();
+        if (pending!==job || selected!==entry || select.value!==entry.key) return;
+        if (job.signal.aborted || 'local:'+data.sha256!==entry.key) throw Error();
+        show(data.report,layouts.get(entry.bytes.byteLength));
+        status.textContent='Stored settings · MONTAGE M · '+data.report.parts.length+
+          (data.report.parts.length===1?' Part':' Parts')+' · No Sync approval';
+      } catch {
+        if (pending===job) status.textContent='Inspection unavailable or response mismatch. No settings shown.';
+      } finally {
+        clearTimeout(timer);
+        if (pending===job) {pending=null; run.disabled=false;}
+      }
+    };
+    return ()=>{
+      const local=entries.filter(entry=>entry.bytes instanceof ArrayBuffer);
+      select.replaceChildren(new Option('Choose a snapshot',''),
+        ...local.map(entry=>new Option(entry.name+' · '+entry.key.slice(6,14),entry.key)));
+      if (local.includes(selected)) select.value=selected.key;
+      else reset();
+    };
+  }
+  const refreshInspector = setupInspector();
+
   function render(message) {
+    refreshInspector();
     updateExportButton();
     collection.replaceChildren();
     window.bridgeUpdateMidiActions();

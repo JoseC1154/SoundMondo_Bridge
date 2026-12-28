@@ -126,3 +126,51 @@ With a local Bridge running and Playwright available, run
 for a different local port or an existing Chromium executable. The test uses
 a fresh browser context and intercepts Web MIDI. It tests rendered proposals,
 input changes and failures. It establishes no hardware or listening result.
+
+## Offline Editor inspection
+
+From the repository root, run
+`python3 -B -m synth_intelligence.inspect_performance CAPTURE.syx` on a
+trusted, stable regular file. Keep stdout private because the JSON contains
+Performance and Part names. Exit 0 returns `performance-inspection/1`.
+Exit 2 rejects an invalid file without returning partial settings. For
+in-memory use call `inspect_capture(data)` with immutable bytes. It raises
+`ValueError` on rejected data. No writing, Sync, MIDI or device query occurs.
+
+Evidence comes from the [MONTAGE M Data List H0](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf)
+Common and Part tables, `legacy_m6_layout.py`, `legacy_forge_readback.py`,
+the native Part and AWM2 pair experiments, and observed M6 layouts. Payload
+offsets below are hex. Words use two seven-bit bytes, high first.
+
+| Address | Stored observation |
+| --- | --- |
+| 06 or 1p / 00 00 00 | 20-byte Performance or Part title, printable ASCII with space or NUL padding |
+| 06 00 02 00 | Volume at 06, raw pan at 08 |
+| 1p 00 01 00 | Keyboard Control and mute bytes at 02 and 03, independently |
+| 1p 00 02 00 | Volume, raw pan, reverb send, variation send, dry level at 10, 12, 14, 16, 18 |
+| 06 or 1p / 05 rr 00 | Controller Box switch word at 00. List enabled row numbers 1–32 only |
+| 2p or 3p family | AWM2 or FM-X engine blocks for zero-based slot p |
+
+The decoder accepts only Device Number 1 Performance dumps with the observed
+1.2.0 bulk version and four complete ordered address/length inventories:
+one AWM2 Part, two mixed Parts, or two observed eight-Part mixed layouts.
+The layout digest covers addresses and sizes only. Field values come from
+the input. All frames must validate. The supported subset limits pan to
+1–127, other reported levels to 0–127 and switches to 0 or 1. Unknown
+layouts, including AN-X, are excluded. The version word does not identify
+installed firmware. Untested payload fields remain opaque. Enabled rows
+do not prove effective routing and mix levels do not prove audibility.
+The report never grants write eligibility or certifies the entire file.
+
+Run `python3 -B -m unittest synth_intelligence.test_inspect_performance`.
+Set `SMBRIDGE_INSPECT_FIXTURE` to the private player edit for the optional
+CLI regression. In the local Bridge, import a .syx in **Library**, open **Editor**, select
+the snapshot and choose **Inspect snapshot**. Only this action posts the
+selected bytes to the same loopback origin at `/api/editor-inspect`.
+The endpoint accepts four exact byte lengths with a three-second body
+deadline. It never opens a supplied path or saves the request. The view
+checks the returned digest, renders text only and clears when the source
+changes or leaves the queue. It cannot observe subsequent changes to the
+file on disk or the instrument. Reimport the new snapshot to inspect it.
+Run `node test_editor_browser.cjs` against the local Bridge with Playwright.
+The optional private fixture variable above enables real capture coverage.

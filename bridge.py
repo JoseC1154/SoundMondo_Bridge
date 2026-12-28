@@ -20,6 +20,7 @@ from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
+from synth_intelligence.inspect_performance import LAYOUTS, inspect_capture
 from synth_intelligence import MODELS as PLANNER_MODELS
 from synth_intelligence.brief import draft as plan_performance
 from sound_designer import inspect as designer_inspect, edit as designer_edit, verify as designer_verify
@@ -278,6 +279,9 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
+            if self.path == "/api/editor-inspect":
+                self.editor_request()
+                return
             if self.path == "/api/designer-plan":
                 self.plan_request()
                 return
@@ -322,6 +326,47 @@ class Handler(BaseHTTPRequestHandler):
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
 
+    def editor_request(self):
+        if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
+            self.send_error(403)
+            return
+        if self.headers.get_all("Content-Type") != ["application/octet-stream"]:
+            self.reply(415, b'{"error":"Expected binary capture."}', "application/json")
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or lengths[0] not in {str(n) for n in LAYOUTS}):
+            raise ValueError("Unsupported snapshot size or encoding.")
+        data = self.bounded_body(int(lengths[0]))
+        if data is None:
+            return
+        result = dict(sha256=sha256(data).hexdigest(), report=inspect_capture(data))
+        self.reply(200, json.dumps(result).encode(), "application/json")
+
+    def bounded_body(self, size):
+        # A single absolute budget also bounds clients trickling one byte at a time.
+        deadline = monotonic() + 3
+        previous_timeout = self.connection.gettimeout()
+        body = bytearray()
+        try:
+            while len(body) < size:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(remaining)
+                chunk = self.rfile.read1(size - len(body))
+                if not chunk:
+                    raise ValueError("Incomplete request.")
+                body.extend(chunk)
+        except TimeoutError:
+            self.close_connection = True
+            self.reply(408, b'{"error":"Request timed out."}', "application/json")
+            return
+        finally:
+            self.connection.settimeout(previous_timeout)
+
+        return bytes(body)
+
     def plan_request(self):
         """Read a bounded text brief only. draft() validates performance/1."""
         if any(len(self.headers.get_all(key, [])) != 1 for key in ("Host", "Origin")):
@@ -336,26 +381,9 @@ class Handler(BaseHTTPRequestHandler):
                 or int(lengths[0]) > 1024):
             raise ValueError("Expected one unencoded JSON body of 1 to 1024 bytes.")
         size = int(lengths[0])
-        # A single absolute budget also bounds clients trickling one byte at a time.
-        deadline = monotonic() + 3
-        previous_timeout = self.connection.gettimeout()
-        body = bytearray()
-        try:
-            while len(body) < size:
-                remaining = deadline - monotonic()
-                if remaining <= 0:
-                    raise TimeoutError
-                self.connection.settimeout(remaining)
-                chunk = self.rfile.read1(size - len(body))
-                if not chunk:
-                    raise ValueError("Incomplete planning request.")
-                body.extend(chunk)
-        except TimeoutError:
-            self.close_connection = True
-            self.reply(408, b'{"error":"Planning request timed out."}', "application/json")
+        body = self.bounded_body(size)
+        if body is None:
             return
-        finally:
-            self.connection.settimeout(previous_timeout)
 
         def unique_object(pairs):
             obj = dict(pairs)

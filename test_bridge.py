@@ -101,6 +101,31 @@ class TrialEndpointTests(unittest.TestCase):
             guarded.assert_called_once_with(bytes(23055), bytes(72880), bytes(17522))
 
 
+class EditorEndpointTests(unittest.TestCase):
+    setUp = TrialEndpointTests.setUp
+    tearDown = TrialEndpointTests.tearDown
+
+    def test_editor_guard_and_invalid_binary(self):
+        for headers, expected in [({"Host": "invalid"}, 403), ({"Origin": "null"}, 403),
+                                  ({"Content-Length": "82026"}, 400),
+                                  ({"Content-Encoding": "gzip"}, 400),
+                                  ({"Transfer-Encoding": "chunked"}, 400),
+                                  ({"Content-Type": "text/plain"}, 415), ({}, 400)]:
+            with self.subTest(headers=headers):
+                conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=2)
+                try:
+                    conn.request("POST", "/api/editor-inspect", b"" if headers else bytes(17522),
+                                 {"Origin": self.origin, "Content-Length": "17522",
+                                  "Content-Type": "application/octet-stream", **headers})
+                    response = conn.getresponse()
+                    self.assertEqual(response.status, expected)
+                    if expected != 403:
+                        self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                        self.assertEqual(set(json.loads(response.read())), {"error"})
+                finally:
+                    conn.close()
+
+
 class PlanningEndpointTests(unittest.TestCase):
     setUp = TrialEndpointTests.setUp
     tearDown = TrialEndpointTests.tearDown

@@ -232,9 +232,9 @@ select:disabled{
 }
 
 .brand-mark{
-  flex:0 0 28px;
-  width:28px;
-  height:28px;
+  flex:none;
+  width:42px;
+  height:auto;
   display:block;
 }
 
@@ -246,24 +246,26 @@ select:disabled{
 }
 
 .brand-name{
-  font-size:13.5px;
-  font-weight:700;
-  letter-spacing:-0.015em;
-  line-height:1.15;
-  color:var(--text-primary);
+  font:350 15px/1.25 "Avenir Next","Segoe UI",Arial,sans-serif;
+  letter-spacing:-.025em;
+  color:#f2f4fa;
   white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
 }
 
 .brand-edition{
-  font-family:var(--font-mono);
-  font-size:9.5px;
-  font-weight:600;
-  letter-spacing:0.1em;
-  text-transform:uppercase;
-  color:var(--accent-blue-text);
-  line-height:1.2;
+  color:#f1609a;
+  margin-top:4px;
+  line-height:0;
+}
+.brand-edition svg{width:100%;max-width:135px;height:auto}
+@media (min-width:641px) and (max-width:1120px){
+  .brand-lockup{gap:6px}
+  .brand-name{font-size:13px}
+  .brand-mark{width:33px}
+}
+@media (min-width:641px) and (max-width:860px){
+  .brand-name{font-size:12px}
+  .brand-mark{width:30px}
 }
 
 .brand-tagline{
@@ -1399,6 +1401,15 @@ iframe{display:none}
 #plan-result article{background:var(--bg-recess);border-radius:var(--radius-sm);padding:0 12px 8px}
 #plan-result .grid-2{margin-top:12px}
 @media(max-width:740px){#plan-result .grid-2{grid-template-columns:minmax(0,1fr)}}
+#inspect-controls:not([hidden]){display:flex;gap:12px;align-items:end;flex-wrap:wrap}
+#inspect-controls label{display:grid;gap:6px;min-width:0;flex:1 1 220px}
+#inspect-source{width:100%;min-width:0}
+#inspect-status{margin:12px 0;line-height:1.5}
+#inspect-result{overflow-wrap:anywhere}
+#inspect-result .part-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:14px 0}
+#inspect-result article{background:var(--bg-recess);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:14px}
+#inspect-result h3{color:var(--accent-blue-text);font-size:14px;margin:0 0 8px}
+#inspect-result p{font-size:13px;line-height:1.55;margin:4px 0}
 </style>
 </head>
 <body>
@@ -1407,18 +1418,24 @@ iframe{display:none}
   <aside class="sidebar" aria-label="SynthKitchen Studio navigation">
     <div class="sidebar-brand">
       <div class="brand-lockup">
-        <!-- Original geometric SynthKitchen Studio vector mark (no vendor logos) -->
-        <svg class="brand-mark" viewBox="0 0 28 28" fill="none" aria-hidden="true">
-          <rect x="0.75" y="0.75" width="26.5" height="26.5" rx="4.5" fill="#121519" stroke="#3d4656" stroke-width="1.5"/>
-          <rect x="5" y="7" width="18" height="3" rx="1" fill="#59a2f5"/>
-          <rect x="5" y="12.5" width="12" height="3" rx="1" fill="#c7d1e0"/>
-          <rect x="19" y="12.5" width="4" height="3" rx="1" fill="#2d81dc"/>
-          <rect x="5" y="18" width="7" height="3" rx="1" fill="#7d8798"/>
-          <rect x="14" y="18" width="9" height="3" rx="1" fill="#3b89e0"/>
+        <svg class="brand-mark" viewBox="0 0 60 46" fill="none" aria-hidden="true">
+          <g stroke="#eef1f6" stroke-linecap="round">
+            <path d="M2 3v10q0 6 5 6t5-6V3M7 3v15" stroke-width="2.5"/>
+            <path d="M7 18v25" stroke-width="3.2"/>
+          </g>
+          <path fill="#eef1f6" d="M58 2q-7 3-7 13v8l4 4v16a1.6 1.6 0 0 0 3.2 0V2Z"/>
+          <path d="M16 23v4m5-10v15m5-20v24m5-30v35m5-24v15m5-19v22m5-14v6"
+                stroke="#f1609a" stroke-width="3" stroke-linecap="round"/>
         </svg>
         <div class="brand-text">
           <div class="brand-name">SynthKitchen Studio</div>
-          <div class="brand-edition">MONTAGE Edition</div>
+          <div class="brand-edition">
+            <svg viewBox="0 0 188 12" role="img" aria-label="MONTAGE EDITION" stroke="currentColor" stroke-width="1.6" fill="none">
+              <path d="M1 11V1l5 6 5-6v10 M18 1h7l1 1v8l-1 1h-7l-1-1V2Z M32 11V1l9 10V1 M46 1h10m-5 0v10 M60 11l5-10 5 10m-8-3h6 M84 2l-1-1h-7l-1 1v8l1 1h7l1-1V6h-5 M98 1h-8v10h8m-8-5h7"/>
+              <path d="M117 1h-8v10h8m-8-5h7 M123 1h6l3 3v4l-3 3h-6Z M138 1v10 M143 1h10m-5 0v10 M158 1v10 M165 1h6l1 1v8l-1 1h-6l-1-1V2Z"/>
+              <path d="M177 11V1l9 10V1" />
+            </svg>
+          </div>
         </div>
       </div>
       <p class="brand-tagline">Create. Blend. Refine. Play.</p>
@@ -1490,7 +1507,7 @@ iframe{display:none}
           </svg>
           <span class="nav-copy">
             <span class="nav-label">Editor</span>
-            <span class="nav-sub">Planned</span>
+            <span class="nav-sub">Inspector</span>
           </span>
         </span>
         <span class="nav-led" aria-hidden="true"></span>
@@ -1828,66 +1845,20 @@ iframe{display:none}
           <div class="view-title-group">
             <div class="view-title-row">
               <h2 id="editor-heading">Editor</h2>
-              <span class="badge badge-planned">Planned · Unavailable</span>
+              <span class="badge badge-exp">Read only</span>
             </div>
-            <p>Reserved deep parameter editor for MONTAGE M engines. Parameter editing is not implemented here.</p>
+            <p>Inspect stored settings from an imported MONTAGE M file. No live connection, editing or Sync.</p>
           </div>
-          <button type="button" class="btn-sm" data-view-jump="designer">Open Draft Mixer</button>
+          <button type="button" class="btn-sm" data-view-jump="library">Open Library</button>
         </div>
-
-        <div class="empty-panel">
-          <h3>Deep Parameter Editor is not yet available</h3>
-          <p>No live native MONTAGE M parameter editing, ESP integration, or arbitrary SysEx rewriting is supported. Use <strong>Designer</strong> for verified MODX AWM2 Part 1–8 volume drafts, or fine-tune directly on the keyboard.</p>
-        </div>
-
-        <div class="grid-3">
-          <div class="panel">
-            <div class="panel-head">
-              <h3>AWM2</h3>
-              <span class="badge badge-planned">Unavailable</span>
-            </div>
-            <ul class="spec-list">
-              <li class="spec-row"><span class="spec-key">M Capacity</span><span class="spec-val">128 Elem / Part</span></li>
-              <li class="spec-row"><span class="spec-key">Legacy MODX</span><span class="spec-val">8 Elem / Part</span></li>
-              <li class="spec-row"><span class="spec-key">Browser Editor</span><span class="spec-val is-muted">Volume draft only</span></li>
-            </ul>
+        <section class="panel" aria-label="Performance inspector">
+          <div id="inspect-controls" hidden>
+            <label>Library snapshot<select id="inspect-source"></select></label>
+            <button class="btn-primary" type="button" id="inspect-run" disabled>Inspect snapshot</button>
           </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h3>FM-X</h3>
-              <span class="badge badge-planned">Unavailable</span>
-            </div>
-            <ul class="spec-list">
-              <li class="spec-row"><span class="spec-key">Operators</span><span class="spec-val">8 Operators</span></li>
-              <li class="spec-row"><span class="spec-key">Algorithms</span><span class="spec-val">88 Algorithms</span></li>
-              <li class="spec-row"><span class="spec-key">Browser Editor</span><span class="spec-val is-muted">Not available</span></li>
-            </ul>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head">
-              <h3>AN-X</h3>
-              <span class="badge badge-planned">Unavailable</span>
-            </div>
-            <ul class="spec-list">
-              <li class="spec-row"><span class="spec-key">Oscillators</span><span class="spec-val">3 Osc + Noise</span></li>
-              <li class="spec-row"><span class="spec-key">Legacy Gate</span><span class="spec-val is-muted">Rejected</span></li>
-              <li class="spec-row"><span class="spec-key">Browser Editor</span><span class="spec-val is-muted">Not available</span></li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Performance Constraints</h3>
-          </div>
-          <ul class="spec-list">
-            <li class="spec-row"><span class="spec-key">Total Parts per Performance</span><span class="spec-val">16 Parts</span></li>
-            <li class="spec-row"><span class="spec-key">Keyboard-Controlled Simultaneously</span><span class="spec-val">8 Parts max</span></li>
-            <li class="spec-row"><span class="spec-key">ESP Plugin Integration</span><span class="spec-val is-muted">Unavailable (feasibility pending)</span></li>
-          </ul>
-        </div>
+          <p id="inspect-status" role="status">Open the local Bridge to inspect imported .syx files.</p>
+          <div id="inspect-result"></div>
+        </section>
       </section>
 
       <!-- ============ VIEW 6: LIBRARY ============ -->
