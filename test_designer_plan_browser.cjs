@@ -50,6 +50,31 @@ async function run() {
       assert(await page.locator('#workspace').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
       assert(await page.locator('#planning-preview').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
+    const scope = page.locator('#plan-scope');
+    await scope.selectOption('part');
+    await brief.fill('<img src=x> soft piano');
+    await submit.click();await wait('Request checked');
+    assert((await result.innerText()).includes('Single playable Part'));
+    assert.equal(await result.locator('img').count(),0);
+    await scope.selectOption('modify');
+    assert.equal(await result.innerText(),'');
+    await brief.fill('Slower attack');
+    await page.fill('#plan-target','16');
+    assert.equal(await page.locator('#plan-form').evaluate(f=>f.checkValidity()),false);
+    await page.fill('#plan-reference','Stage v2');
+    for (const op of ['add','replace','refine']) {
+      await page.selectOption('#plan-operation',op);
+      await submit.click();await wait('Request checked');
+      const text = await result.innerText();
+      assert(text.includes(op+' Part 16 in Stage v2') && text.includes('Keyboard Control'));
+      assert(await page.locator('#planning-preview').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    await page.route(api,r=>r.fulfill({json:{schema:'designer-request/1',status:'requested',
+      request:{...r.request().postDataJSON(),target:1}}}),{times:1});
+    await submit.click();await wait('does not match');
+    assert.equal(await result.innerText(),'');
+    await scope.selectOption('performance');
+    assert.equal(await brief.inputValue(),example.common.brief);
     await brief.fill('warm keys with slow pad plus bass');
     assert.equal(await result.innerText(),'');
     await submit.click();await wait('Try');

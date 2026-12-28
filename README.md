@@ -530,6 +530,27 @@ reject rather than guessing. The original and converted test data stay
 outside the repository.
 
 
+### Designer request preview (local only)
+
+Choose **Entire Performance** for the existing two-layer proposal using
+“warm” or “bright” keys with a “slow” or “soft” pad. **Single playable Part**
+accepts a free-text request. To **Change an existing Performance**, name the
+source revision, choose Add (empty slot), Replace or Refine (occupied slot)
+and select Part 1–16. Parts 9–16 need a separate playing strategy.
+
+POST `/api/designer-plan` still accepts `brief` and `model` alone or with
+`scope: "performance"` for a `performance/1` proposal. Scope `part` takes
+the same two fields. Scope `modify` additionally requires integer `target`,
+`operation` (add, replace, refine) and text `reference`. Both Part modes
+return a transient `designer-request/1` receipt. They validate fields only.
+The text is not interpreted and the reference never opens a file.
+
+A future compatible download requires authorized sources, model and slot
+verification, gain, attack, effects, polyphony and intentional controller
+checks, plus audition. For changes, require the exact source and compare a
+separate revision to preserve all other Parts and shared behavior. This
+preview creates no files, saved revisions, mixer changes or MIDI messages.
+
 ### Sound Designer: layer-volume mixer (preview)
 
 1. Import an eligible local MODX AWM2 .syx file into Library Builder.

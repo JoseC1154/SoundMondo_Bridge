@@ -101,13 +101,18 @@ The four combinations above work for MONTAGE M and the original MODX. A brief
 produces a proposal for review. No sound or draft file is created. A future
 playable file would need independent verification before keyboard editing.
 
-The panel posts exactly two strings, for example
+For a whole Performance the panel adds optional `scope` set to `performance` to the original request
 `{"brief":"Warm keys with slow pad","model":"MONTAGE M"}`, to
 `/api/designer-plan` as `application/json`. The local Host and matching
 HTTP Origin are required. The server accepts one UTF-8 JSON object up to
-1024 bytes with unique keys. The response is the validated `performance/1`
+1024 bytes with unique keys. The whole Performance response is the validated `performance/1`
 manifest. The brief stays in memory and the panel never calls the converter,
-MIDI or a model service. Changing either input clears the proposal.
+MIDI or a model service. Changing any input clears the proposal.
+
+For [Part requests](../README.md#designer-request-preview-local-only), the
+same endpoint returns only a validated request receipt. Neither the Part
+description nor a source revision label establishes verified settings,
+source availability, slot occupancy or preservation of other Parts.
 
 MODX M is a separate planned target. Yamaha documents .Y2U User files and
 .Y2L Library files for [MODX M](https://data.yamaha.com/files/download/other_assets/0/2584700/MODX-M_operation_manual_En_C0.pdf#page=52)

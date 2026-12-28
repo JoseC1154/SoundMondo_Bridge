@@ -1386,7 +1386,9 @@ iframe{display:none}
 
 #plan-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0 8px}
 #plan-form label{display:grid;gap:5px;min-width:0;flex:1 1 155px}
-#plan-form label:first-child{flex:3 1 240px}
+#plan-form label[hidden]{display:none}
+#plan-result{overflow-wrap:anywhere}
+#plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
 #planning-preview{overflow-wrap:anywhere}
 #plan-status:not(:empty),#plan-result h4{margin:12px 0 6px;color:var(--accent-blue-text)}
@@ -1720,13 +1722,17 @@ iframe{display:none}
 
         <section class="panel" id="planning-preview" aria-labelledby="plan-heading" hidden>
           <div class="panel-head">
-            <h3 id="plan-heading">Plan a Performance</h3>
+            <h3 id="plan-heading">Plan a sound</h3>
             <span class="badge badge-exp">Read-only preview</span>
           </div>
-          <p>Four descriptions work here. Choose <strong>warm</strong> or <strong>bright</strong> keys with a <strong>slow</strong> or <strong>soft</strong> pad. Use the wording below.</p>
+          <p id="plan-help">Four descriptions work here. Choose <strong>warm</strong> or <strong>bright</strong> keys with a <strong>slow</strong> or <strong>soft</strong> pad. Use the wording below.</p>
           <form id="plan-form" autocomplete="off">
+            <label>Request<select id="plan-scope"><option value="performance">Entire Performance</option><option value="part">Single playable Part</option><option value="modify">Change an existing Performance</option></select></label>
             <label>Sound description<input id="plan-brief" type="text" maxlength="96" required spellcheck="false" value="Warm keys with slow pad"></label>
             <label>Target model<select id="plan-model"><option>MONTAGE M</option><option value="MODX">MODX (original)</option></select></label>
+            <label hidden>Existing Performance &amp; revision<input id="plan-reference" maxlength="96" placeholder="Stage keys v2" disabled required></label>
+            <label hidden>Action<select id="plan-operation" disabled><option value="add">Add to empty slot</option><option value="replace">Replace</option><option value="refine">Refine</option></select></label>
+            <label hidden>Target Part (1–16)<input id="plan-target" type="number" min="1" max="16" step="1" disabled required></label>
             <button type="submit" class="btn-primary">Preview plan</button>
           </form>
           <p class="panel-note">Local rules only. No sound file, mixer changes or MIDI. MODX M is planned separately.</p>
@@ -2299,12 +2305,59 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
     result.replaceChildren();
     note.textContent = '';
   }
+  const scope = $('plan-scope'), operation = $('plan-operation');
+  const target = $('plan-target'), reference = $('plan-reference'), help = $('plan-help');
+  const originalHelp = help.textContent;
+  const descriptions = new Map([['performance',brief.value]]);
+  let previous = 'performance';
+  function configure() {
+    descriptions.set(previous,brief.value);
+    previous = scope.value;
+    brief.value = descriptions.get(previous) || '';
+    const whole = previous === 'performance', modify = previous === 'modify';
+    for (const field of [operation,target,reference]) {
+      field.disabled = !modify;
+      field.parentElement.hidden = !modify;
+    }
+    brief.placeholder = modify ? 'Soften the attack' : 'A mellow electric piano';
+    help.textContent = whole ? originalHelp :
+      'Describe one Part in your own words. Only the request fields are checked.' +
+      (modify ? ' Name the source revision. This label does not load a file.' : '');
+    button.textContent = whole ? 'Preview plan' : 'Review request';
+  }
+  scope.addEventListener('change',configure);
+  configure();
+
+  function showIntent(data, request) {
+    const echo = data?.request;
+    if (data?.schema !== 'designer-request/1' || data.status !== 'requested' ||
+        Object.keys(data).length !== 3 || !echo || Object.keys(echo).length !== Object.keys(request).length ||
+        !Object.keys(request).every(k=>echo[k] === request[k])) {
+      note.textContent = 'Response does not match this request.';
+      return;
+    }
+    note.textContent = 'Request checked · No settings generated or verified';
+    const modify = request.scope === 'modify';
+    add(result,'h4',request.model + ' · ' + (modify ?
+      request.operation + ' Part ' + request.target + ' in ' + request.reference : 'Single playable Part'));
+    add(result,'p',request.brief);
+    if (modify) {
+      add(result,'p','Still needed: the exact source file, model and revision check, and confirmation that this slot is ' +
+        (request.operation === 'add' ? 'empty.' : 'occupied.') +
+        ' Preserve every other Part and shared setting. Compare a separate revision against the original.');
+      if (request.target > 8) add(result,'p','Parts 9–16 are outside the eight-Part Keyboard Control group. Confirm how to play this slot.');
+    }
+    add(result,'p','Before sound creation: confirm authorized source sounds, gain and headroom, attack timing, effects and polyphony. Check intended controls, clear unused routes and labels, then audition solo and in context.');
+  }
   form.addEventListener('input',reset);
   form.addEventListener('change',reset);
   form.addEventListener('submit',async event => {
     event.preventDefault();
     reset();
-    const request = {brief:brief.value,model:model.value};
+    const request = {brief:brief.value,model:model.value,scope:scope.value};
+    if (request.scope === 'modify') Object.assign(request,{
+      operation:operation.value,target:target.valueAsNumber,reference:reference.value
+    });
     const controller = pending = new AbortController();
     const timer = setTimeout(()=>controller.abort(),10000);
     button.disabled = true;
@@ -2318,6 +2371,8 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
       if (pending !== controller) return;
       if (!response.ok) {
         note.textContent = plan.error || 'Planning request rejected.';
+      } else if (request.scope !== 'performance') {
+        showIntent(plan,request);
       } else if (!displayable(plan,request)) {
         note.textContent = 'Response does not match this brief, model or schema. No plan shown.';
       } else {

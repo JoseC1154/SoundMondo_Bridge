@@ -137,6 +137,28 @@ class PlanningEndpointTests(unittest.TestCase):
             mixer.assert_not_called()
             conversion.assert_not_called()
 
+    def test_request_scopes(self):
+        whole = dict(scope="performance", model="MONTAGE M", brief="warm keys with soft pad")
+        self.assertEqual(self.plan(json.dumps(whole)), self.plan(json.dumps(
+            dict(model=whole["model"], brief=whole["brief"]))))
+        single = dict(whole, scope="part", brief="Gentle keys")
+        change = dict(single, scope="modify", target=1, operation="add", reference="Stage v2")
+        with patch("bridge.plan_performance") as planner, patch.object(bridge.Handler, "designer_request") as mixer:
+            for req in [single] + [dict(change, operation=op, target=t)
+                                   for op in ("add", "replace", "refine") for t in (1, 16)]:
+                self.assertEqual(self.plan(json.dumps(req)), (200, dict(
+                    schema="designer-request/1", status="requested", request=req)))
+            planner.assert_not_called()
+            mixer.assert_not_called()
+        invalid = [dict(change, target=t) for t in (0, 17, True, 1.0, "1", None)]
+        invalid.extend({k:v for k,v in change.items() if k != key} for key in change)
+        for req in invalid + [dict(change, operation="send"), dict(change, reference=" "),
+                              dict(change, reference=[]), dict(change, send=True),
+                              dict(single, target=2), dict(whole, operation="add"),
+                              dict(single, model="MMODXM"), dict(single, model="MODX M"), dict(single, scope="store"),
+                              dict(single, brief="x"*97), dict(single, brief="")]:
+            self.assertEqual(self.plan(json.dumps(req))[0], 400, req)
+
     def test_plan_rejects_invalid_inputs(self):
         good = dict(brief="warm keys with soft pad", model="MODX")
         for obj in [None, [], {}, {"model":"MODX"}, dict(good, send=True),

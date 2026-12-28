@@ -20,6 +20,7 @@ from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
+from synth_intelligence import MODELS as PLANNER_MODELS
 from synth_intelligence.brief import draft as plan_performance
 from sound_designer import inspect as designer_inspect, edit as designer_edit, verify as designer_verify
 from urllib.parse import parse_qs, urlencode, urlsplit
@@ -240,6 +241,32 @@ def prepare_merger(path=None):
         raise ValueError("Library Builder integration anchor not found.")
     return html.replace(anchor, (ROOT/"merge_adapter.js").read_text() + "\n" + anchor, 1).encode()
 
+def part_request(request):
+    """Validate intent only. A reference is a label, never a file to open."""
+    def label(value):
+        return (type(value) is str and 1 <= len(value) <= 96
+                and value.isprintable() and value.strip())
+
+    scope = request["scope"]
+    keys = {"brief", "model", "scope"}
+    if scope == "modify":
+        keys.update(("operation", "target", "reference"))
+        target = request.get("target")
+        if type(target) is not int or not 1 <= target <= 16:
+            raise ValueError("Choose a Part from 1 to 16.")
+        if request.get("operation") not in ("add", "replace", "refine"):
+            raise ValueError("Choose add, replace or refine.")
+        if not label(request.get("reference")):
+            raise ValueError("Identify the existing Performance and revision.")
+    if scope not in ("part", "modify") or set(request) != keys:
+        raise ValueError("Unexpected scope or fields for this request.")
+    if type(request["model"]) is not str or request["model"] not in PLANNER_MODELS:
+        raise ValueError("Unsupported model.")
+    if not label(request["brief"]):
+        raise ValueError("Describe the Part in 1–96 printable characters.")
+    return {"schema": "designer-request/1", "status": "requested", "request": request}
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         # Check local authority before reading either JSON or binary records.
@@ -340,10 +367,17 @@ class Handler(BaseHTTPRequestHandler):
             request = json.loads(body.decode("utf-8"), object_pairs_hook=unique_object)
         except (UnicodeError, json.JSONDecodeError, RecursionError):
             raise ValueError("Expected valid UTF-8 JSON.") from None
-        if (type(request) is not dict or set(request) != {"brief", "model"}
-                or any(type(value) is not str for value in request.values())):
-            raise ValueError("Expected exactly two strings, brief and model.")
-        plan = plan_performance(**request)
+        if type(request) is not dict:
+            raise ValueError("Expected a Designer request.")
+        if request.get("scope", "performance") == "performance":
+            # Preserve the original two-field API and its performance/1 result.
+            request.pop("scope", None)
+            if (set(request) != {"brief", "model"}
+                    or any(type(value) is not str for value in request.values())):
+                raise ValueError("Expected brief and model for a Performance.")
+            plan = plan_performance(**request)
+        else:
+            plan = part_request(request)
         self.reply(200, json.dumps(plan).encode(), "application/json")
 
     def designer_request(self):
