@@ -2,14 +2,32 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import unittest
 
-from .controller_preflight import inspect_capture, screen
+from .controller_preflight import REVISIONS, inspect_capture, screen
+
+
+def browser_summaries():
+    script = (Path(__file__).resolve().parents[1] / "builder.js").read_text(encoding="utf8")
+    return json.loads(re.search(r"const controllerSummaries = (\{.*?\n  \});", script, re.S)[1])
 
 
 class ControllerTests(unittest.TestCase):
+    def test_browser_coverage(self):
+        rows = browser_summaries()
+        self.assertEqual({k: v["revision"] for k, v in rows.items()}, REVISIONS)
+        for key, row in rows.items():
+            original = REVISIONS[key] == "original"
+            clean = REVISIONS[key] == "grid-clean"
+            checks = screen(grid=(0, 16, 1, 0, 0, 0, 0, 0) if clean else (2, 6, 16, 0, 0, 1, 0, 0),
+                            effect="G Chorus", nickname="Assign 7" if clean else "Organ",
+                            organ_links_disabled=True, start=1023 if original else 512, depth=-64)
+            self.assertEqual(row["warnings"], checks["warnings"])
+            self.assertEqual((row["start"], row["depth"]), (1023 if original else 512, -64))
+
     def test_inherited_grid_separate_from_part_cutoff(self):
         report = screen(grid=(2, 6, 16, 0, 0, 1, 0, 0), effect="G Chorus",
                         nickname="Organ", organ_links_disabled=True, cutoff_enabled=True,
@@ -70,6 +88,9 @@ class ControllerTests(unittest.TestCase):
             knob = report["checks"]["part7.knob1_volume"]
             self.assertEqual((knob["start"], knob["signed_depth"]), (start, -64))
             self.assertTrue(report["checks"]["part7.ribbon_cutoff"]["enabled"])
+            summary = next(v for v in browser_summaries().values() if v["revision"] == report["revision"])
+            self.assertEqual(summary, dict(revision=report["revision"], start=knob["start"],
+                                           depth=knob["signed_depth"], warnings=report["warnings"]))
             with self.assertRaises(ValueError):
                 inspect_capture(before[:-1] + b"\0")
         self.assertFalse(expected)

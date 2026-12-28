@@ -596,3 +596,20 @@ the [full checklist](#required-control-preflight). Never auto-clear a warning.
 Run `python3 -B -m unittest synth_intelligence.test_controller_preflight`.
 Optionally set `SMBRIDGE_CONTROLLER_FIXTURES` to a private directory containing
 only the three reviewed .syx files outside the repository.
+
+### Library Controller Preflight
+
+On the local Bridge, open **Library**, import a local .syx file and expand
+**Controller Preflight** on its row. This reads the imported snapshot, not
+the connected keyboard or a later readback. Reimport any changed file.
+The browser uses its existing SHA-256 import key to show a fixed summary of
+`inspect_capture` for the three exact revisions above. No upload, MIDI,
+file edit or change to Check & Sync eligibility occurs. Other files show
+**Unverified**. Even zero listed warnings requires an independent solo,
+blend and control review.
+
+To check the summaries against the CLI, run the private fixture test above.
+With the same optional fixture directory and a trusted local Bridge, run
+`node test_controller_library.cjs` with Playwright and Chromium available.
+Set `BRIDGE_URL` for a nondefault loopback port and `CHROMIUM_PATH` for a
+custom browser executable.

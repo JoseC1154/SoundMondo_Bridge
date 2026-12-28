@@ -102,6 +102,53 @@
         prepared.order.some((entry,index) => entry !== entries[index]))) prepared = null;
     $('export-library').textContent = prepared ? 'Save combined .Y2L' : 'Export combined .Y2L';
   }
+  // Read-only summaries of inspect_capture(), keyed by the import digest.
+  // These have no role in Sync eligibility. The private fixture test checks parity.
+  const controllerSummaries = {
+    "067a60915d776cd079cb02c7926bd3c1aabb1b40adef44fb5b1940e9f8e90791": {"revision": "original", "start": 1023, "depth": -64, "warnings": ["stale-insert-a-16", "stale-organ-label", "maximum-negative-volume"]},
+    "f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa": {"revision": "player-edit", "start": 512, "depth": -64, "warnings": ["stale-insert-a-16", "stale-organ-label"]},
+    "c4113ae89ef609a7d6a1bb2357d7a59eb95b64f316f27e86353fa9dab6704974": {"revision": "grid-clean", "start": 512, "depth": -64, "warnings": []}
+  };
+
+  function controllerDetails(li, entry) {
+    const details = document.createElement('details');
+    details.className = 'controller-report';
+    const summary = document.createElement('summary');
+    const report = entry.bytes.byteLength === 82025 && controllerSummaries[entry.key.slice(6)];
+    summary.textContent = 'Controller Preflight · ' + (report ?
+      (report.warnings.length ? report.warnings.length + ' warnings' : 'No listed warnings · review required') :
+      'Unverified');
+    details.append(summary);
+    li.append(details);
+    function line(text) {
+      const p = document.createElement('p');
+      p.textContent = text;
+      details.append(p);
+    }
+    if (!report) {
+      line('No exact match. Only the original M6 Velvet Grand, Jose Edit and Grid Clean have reviewed Part 7 reports. Other files and edits are unverified.');
+      return;
+    }
+    const names = {'original':'Original','player-edit':'Jose Edit','grid-clean':'Grid Clean'};
+    line('JC FM Velvet Grand · ' + names[report.revision] + ' · Exact file match · Read only');
+    line('Part 7 · Assignable Knob 1 starts at ' + report.start + '/1023 with Volume depth ' +
+      report.depth + '. It also controls Insert A Parameter 10.');
+    if (report.warnings.includes('maximum-negative-volume')) {
+      line('Level risk · The player heard the silent FM EP return after lowering this knob on the original M6. The contribution of Volume alone is unknown.');
+    }
+    if (report.warnings.includes('stale-insert-a-16')) {
+      line('Common Ribbon Grid · The old organ target points to Part 7 Insert A Parameter 16, undefined for G Chorus. Audible impact is unknown.');
+    } else {
+      line('Common Ribbon Grid · Matches the continuous reference pattern.');
+    }
+    if (report.warnings.includes('stale-organ-label')) {
+      line('Common Knob 7 · The Organ label remains despite two disabled links. A label alone does not establish a live route.');
+    } else {
+      line('Common Knob 7 · The label reads Assign 7.');
+    }
+    line('Separate Part 7 Ribbon → Filter Cutoff remains enabled. Intent, other routes and current audibility are unverified. Solo the layer and check the blend. This limited report never approves Sync or changes the file.');
+  }
+
   function render(message) {
     updateExportButton();
     collection.replaceChildren();
@@ -131,6 +178,7 @@
         reason.textContent = 'Sync unavailable: file size matches neither a reviewed native capture nor a supported local MODX layout.';
         label.append(reason);
       }
+      if (!entry.sound && entry.bytes instanceof ArrayBuffer) controllerDetails(li,entry);
       collection.append(li);
     });
     $('export-library').disabled = busy || !entries.length;
