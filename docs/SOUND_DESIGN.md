@@ -268,7 +268,7 @@ unless the player separately requests a revision.
 
 **Why the Grid needs its own check.** The original Organ in Part 7 used
 Ribbon Grid in three-step mode targeting Insert A Parameter 16, Rotary
-Speaker 1 Speed Control (Slow/Fast). Both Velvet Grand files retain that
+Speaker 1 Speed Control (Slow/Fast). The original Velvet Grand and Jose Edit retain that
 Common Grid target. Their G Chorus effect has no defined parameter 16.
 The separate Part 7 Ribbon route matches the donor's Part 2 assignment
 to FM-X Filter Cutoff (102). Common Knob 7 also still reads “Organ” even
@@ -556,3 +556,43 @@ For every new sound, retain a short manifest:
 Update these docs when a new source mapping, engine route, parameter lesson or
 audition actually changes what is known. Keep private notes and raw captures
 out of Git. Let the next agent reuse evidence rather than repeat prior failures.
+
+### Offline controller diagnostics for Part 7
+
+Run `python3 -m synth_intelligence.controller_preflight CAPTURE.syx`
+before using a reviewed Velvet Grand revision as a donor. Only the original,
+Jose Edit and Grid Clean fingerprints are recognized. The CLI reads one
+capture and reports JSON. It cannot edit, authorize Sync or certify a sound.
+Exit 1 flags a known warning, 0 means none of these patterns and 2 rejects
+an unknown or invalid input. Review remains required even on exit 0.
+
+| Reviewed revision | Part 7 Knob 1 → Volume | Common Grid and Knob 7 label |
+| --- | --- | --- |
+| Original | 1023, −64 (warning) | Stale Insert A 16 and Organ |
+| Jose Edit | 512, −64 | Same two stale items |
+| Grid Clean | 512, −64 | Continuous reference pattern and Assign 7 |
+
+The player heard the previously silent layer after lowering the knob.
+512 is the captured edit, not a measured threshold. The knob also targets
+Insert A Parameter 10. Never infer the gain change or an audible Grid
+response from this check. Preserve the complete edit and audition separately.
+
+The [Yamaha Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=231)
+and `legacy_common_control_audit` define the Common row. The Grid comparison
+uses offsets 40h–4Eh of 06 00 03 00. “Unassigned” means only that the
+stepped target matches the inactive reference or that the nickname matches
+the default with both old links disabled. It does not mean Ribbon is off.
+The reviewed FM-X Part route to Filter Cutoff (102) remains enabled in all
+three. G Chorus context is tied to these fingerprints, never inferred from
+the destination number alone.
+
+For a proposed change, `synth_intelligence.controller_preflight.screen`
+accepts manually reviewed metadata for this same slot. Supply signed depth,
+actual start, eight Grid words and effect context, nickname and disabled-link
+evidence as available. Only explicit caller intent plus an enabled Cutoff
+route yields “intentional”. Missing evidence and other controls stay
+“unverified”. Check all other routes, scenes and receive switches using
+the [full checklist](#required-control-preflight). Never auto-clear a warning.
+Run `python3 -B -m unittest synth_intelligence.test_controller_preflight`.
+Optionally set `SMBRIDGE_CONTROLLER_FIXTURES` to a private directory containing
+only the three reviewed .syx files outside the repository.

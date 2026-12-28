@@ -235,3 +235,77 @@ only. They can reject valid complex sounds or miss shorter dropouts, earlier
 clipping, extra notes, altered gate lengths and changed performance settings.
 Confirm note, velocity, duration, tuning, gain, pedal and all unchanged
 controls manually. No measured difference establishes its cause.
+
+## Compare solo Parts and the actual Performance
+
+Use one trusted local directory per matched single strike. Only use authorized
+isolated exports or your own synthetic test signals. Keep WAVs and manifests
+outside Git. Capture a comparable stock or known-good reference and a
+candidate at identical note, velocity, output gain, pedal, controller,
+scene and recording settings. Disable normalization and backing tracks.
+Keep each sound's mix settings intact. Print each expected active Part solo
+and separately print the actual full Performance on both sides. Soloing
+can change shared effects, dynamics and routing. Never infer mix levels by
+adding these solos.
+
+Save this example as report.json with stock-part1.wav, candidate-part1.wav,
+stock-performance.wav and candidate-performance.wav alongside it.
+
+```json
+{
+  "parts": [1],
+  "evidence": "user-authorized-render",
+  "stock": {"setup": 1, "note": 60, "velocity": 80, "sustain_pedal": false,
+            "start_ms": 2000, "end_ms": 3000, "duration_ms": 8000, "rate": 48000, "channels": 2},
+  "candidate": {"setup": 1, "note": 60, "velocity": 80, "sustain_pedal": false,
+                "start_ms": 2000, "end_ms": 3000, "duration_ms": 8000, "rate": 48000, "channels": 2}
+}
+```
+
+Use synthetic-test for generated fixtures. Choose unique integer slots 1–16
+and supply both files for each, e.g. stock-part4.wav and candidate-part4.wav.
+Only listed slots are checked. Repeat in separate directories for other
+notes (0–127), velocities (1–127) or setups (local matching ID 1–9999).
+Both metadata objects must agree exactly. All other values are fixed above.
+The tool cannot verify these declarations, ownership or file independence.
+Use distinct regular files in a stable directory, no symlinks or hardlink
+reuse. The 16 KiB JSON and up to 34 separate 4 MiB WAVs use fixed names.
+The existing compare.py decoder requires matching stereo 48 kHz, eight
+seconds, PCM16, PCM24 or float32 throughout. Metadata integrity is unchecked.
+
+```sh
+python3 -B experiments/sound_match/part_report.py EXPORT_DIRECTORY
+python3 -B -m unittest discover -s experiments/sound_match
+```
+
+JSON on stdout. Exit 0 means measured, 1 means review warnings (including
+missing files), 2 means invalid input. Missing sides and unavailable deltas
+are null. All deltas subtract stock from candidate, in dB or ms. Silence
+has null logarithmic levels. Use these screening conventions for triage.
+
+- Stereo RMS covers the scheduled hold (2–3 s) and the entire 2–8 s window
+  including silence. Differences over 3 dB in either direction flag roughly
+  a doubling or halving of mean power. Peak and headroom cover all eight
+  seconds. Peaks at or above −1 dBFS flag limited margin. A rail flag means
+  within one positive integer step of full scale or float magnitude ≥1.
+  Neither sample peaks nor RMS prove clipping history, true peak or perceived loudness.
+- Use 10 ms stereo RMS blocks. A maximum held block below −60 dBFS or
+  pre-roll reaching 1% of that maximum with nonzero energy makes timing
+  uncertain. Onset is the first 10% crossing relative to scheduled key-down.
+  Attack runs from there to the first 90% crossing. Release measures from
+  key-up to the end of the last block at or above 1%, zero if none. Activity
+  in the final 100 ms leaves release unknown. Echoes, delays, brief noise
+  and modulation can all change these numbers. No alignment is applied.
+- Count simultaneous solo blocks from key-down using each solo's own 1%
+  threshold. Report maximum concurrency and time with at least two active
+  Parts overall and after key-up. Missing or uncertain solos suppress that
+  side's overlap estimate. Increased concurrency or more than two extra
+  blocks of overlap, delay, attack or release prompt review. These are
+  resolution-based prompts. Intentional layering may produce every flag.
+  This cannot establish masking, identify a missing component inside a
+  mix, or grade musical quality.
+
+No repeats are assessed here. Keep [paired controls](#compare-a-private-pair-of-wav-exports)
+and [strict gain checks](GAIN_CALIBRATION.md) separate and unchanged.
+A clean report never authorizes gain changes, identifies an engine or
+replaces audition. There is no renderer, upload or adjustment step.
