@@ -1423,6 +1423,18 @@ iframe{display:none}
 #inspect-result article{background:var(--bg-recess);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:14px}
 #inspect-result h3{color:var(--accent-blue-text);font-size:14px;margin:0 0 8px}
 #inspect-result p{font-size:13px;line-height:1.55;margin:4px 0}
+#ay-kit, #ay-kit .panel {display:grid; gap:14px; min-width:0; line-height:1.5}
+#ay-kit [hidden], #ay-kit[hidden]{display:none}
+#ay-kit .panel-head{margin:0}
+#ay-kit label{display:block;min-width:0}
+#ay-kit input[type=file]{display:block;width:100%;margin-top:6px}
+#ay-kit button{justify-self:start}
+#ay-kit button:focus-visible,#ay-kit input:focus-visible{outline:2px solid var(--accent-blue-edge)}
+#ay-summary,#ay-names,#ay-status,#ay-feedback{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--accent-blue-text)}
+
+#ay-names div{user-select:text;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
+#ay-names code{min-width:0;user-select:all}
+#ay-feedback:empty{display:none}
 </style>
 </head>
 <body>
@@ -1505,7 +1517,7 @@ iframe{display:none}
           </svg>
           <span class="nav-copy">
             <span class="nav-label">Sound Match</span>
-            <span class="nav-sub">Planned</span>
+            <span class="nav-sub">Local audition</span>
           </span>
         </span>
         <span class="nav-led" aria-hidden="true"></span>
@@ -1647,7 +1659,7 @@ iframe{display:none}
               <li class="spec-row"><span class="spec-key">SoundMondo Bridge &amp; Export</span><span class="spec-val" data-local-capability>Supported</span></li>
               <li class="spec-row"><span class="spec-key">Library Builder &amp; Local .syx</span><span class="spec-val" data-local-capability>Supported</span></li>
               <li class="spec-row"><span class="spec-key">Sound Designer (AWM2 Volume)</span><span class="spec-val is-warn" data-local-capability>Preview / Draft only</span></li>
-              <li class="spec-row"><span class="spec-key">Sound Match</span><span class="spec-val is-muted">Planned / Unavailable</span></li>
+              <li class="spec-row"><span class="spec-key">Sound Match</span><span class="spec-val is-muted">Local audition</span></li>
               <li class="spec-row"><span class="spec-key">Full Patch Editor (FM-X / AN-X)</span><span class="spec-val is-muted">Planned / Unavailable</span></li>
               <li class="spec-row"><span class="spec-key">ESP Host / Audio Engine</span><span class="spec-val is-muted">Unavailable</span></li>
             </ul>
@@ -1881,34 +1893,45 @@ iframe{display:none}
         </div>
       </section>
 
-      <!-- ============ VIEW 4: SOUND MATCH (PLANNED) ============ -->
       <section class="view" id="view-sound-match" data-view-panel="sound-match" aria-labelledby="sound-match-heading" hidden>
-        <div class="view-head">
-          <div class="view-title-group">
-            <div class="view-title-row">
-              <h2 id="sound-match-heading">Sound Match</h2>
-              <span class="badge badge-planned">Planned · Unavailable</span>
+        <div class="view-head"><div class="view-title-group">
+          <div class="view-title-row"><h2 id="sound-match-heading">Sound Match</h2>
+          <span class="badge">Supervised audition</span></div>
+          <p>Compare two steady sounds on one note. You operate ESP. No MIDI is sent and no patch or gain is changed.</p>
+        </div></div>
+        <p id="ay-status" role="status" aria-live="polite">Open the local Bridge with NumPy to compare Studio One exports.</p>
+        <div id="ay-kit" hidden>
+          <div class="panel">
+            <div class="panel-head"><h3>1 · Choose your libraries</h3><button id="ay-reset">Clear session</button></div>
+            <p>Use two authorized single-Performance Y2L files, up to 8 MB each. Only their hashes go to your local Bridge. Keep this tab open and save downloads in a private, unsynced folder.</p>
+            <div class="grid-2">
+              <label>A · Baseline<input type="file" id="ay-a" accept=".y2l"></label>
+              <label>B · Candidate<input type="file" id="ay-b" accept=".y2l"></label>
             </div>
-            <p>Future reference-to-Performance analysis workspace. Not implemented in this preview.</p>
+            <button id="ay-prepare" class="btn-primary">Prepare audition</button>
           </div>
-        </div>
-
-        <div class="empty-panel">
-          <h3>Sound Match is not yet available</h3>
-          <p>This module is reserved pending separate feasibility and Synth Intelligence schema work. No audio analysis, waveform matching, or automated patch generation runs in this shell.</p>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h3>Planned Capability Matrix</h3>
+          <div class="panel" id="ay-guide" hidden>
+            <div class="panel-head"><h3>2 · Render in Studio One</h3></div>
+            <div><button id="ay-midi">Download test MIDI</button> <button id="ay-plan">Save plan &amp; instructions</button></div>
+            <p id="ay-note">Disconnect hardware and disable external MIDI and sync. In a disposable Song with one licensed ESP instance, import the MIDI at bar 1. Check 120 BPM, 4/4, channel 1, note 60 at velocity 80 from 2 to 3 seconds. No pedal. Monitor quietly.</p>
+            <p id="ay-export">Export bars 1 to 5 (8 seconds) offline, stereo 48 kHz float32 WAV. Keep over 1 dB headroom. Disable normalization, dither, automation, extra processing, click and extra tail. Keep the same routing and gain. Stop on overwrite prompts.</p>
+            <p>Use these exact filenames. Render A twice independently after decay, then load and render B. Never reuse earlier exports.</p>
+            <div id="ay-names"></div>
           </div>
-          <ul class="spec-list">
-            <li class="spec-row"><span class="spec-key">Reference Audio Input</span><span class="spec-val is-muted">Unavailable</span></li>
-            <li class="spec-row"><span class="spec-key">Spectral &amp; Envelope Analysis</span><span class="spec-val is-muted">Planned</span></li>
-            <li class="spec-row"><span class="spec-key">Synth Intelligence Schema Lookup</span><span class="spec-val is-muted">Planned (separate workstream)</span></li>
-            <li class="spec-row"><span class="spec-key">Stock-Level Gain Calibration Assistant</span><span class="spec-val is-muted">Planned</span></li>
-            <li class="spec-row"><span class="spec-key">Automated MIDI / SysEx Synthesis</span><span class="spec-val is-muted">Not available</span></li>
-          </ul>
+          <div class="panel" id="ay-check" hidden>
+            <div class="panel-head"><h3>3 · Compare fresh exports</h3></div>
+            <label>Select all three WAVs together<input type="file" multiple accept=".wav" id="ay-wavs"></label>
+            <label>Optional · Check a saved receipt for this job<input type="file" accept=".json" id="ay-prior"></label>
+            <label><input id="ay-short" type="checkbox"> All three original Studio One files have 383,998 frames instead of 384,000. Never trim or pad.</label>
+            <label><input id="ay-attest" type="checkbox"> I confirm the sources, settings and three fresh independent prints. Analyze the WAVs in memory on my local Bridge.</label>
+            <button class="btn-primary" id="ay-run">Compare exports</button>
+            <p id="ay-feedback" role="status"></p>
+          </div>
+          <div class="panel" id="ay-results" tabindex="-1" hidden>
+            <div class="panel-head"><h3>Measured differences</h3><button id="ay-save">Download receipt</button></div>
+            <div id="ay-summary"></div>
+            <p>Freshness, loaded sound, timing and audible quality remain unverified. No automatic gain approval.</p>
+          </div>
         </div>
       </section>
 
@@ -2249,6 +2272,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="attack_export.js"></script>
 <script src="layer_balance.js"></script>
 <script src="esp_balance.js"></script>
+<script src="audition.js"></script>
 <!-- Local read-only Performance planner -->
 <script id="planning-script">
 (() => {

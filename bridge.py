@@ -1,6 +1,8 @@
 # SoundMondo Bridge | local server | source signature: smbridge-server-v2
 """Local SoundMondo Bridge. Python 3.10+, no dependencies."""
 import argparse
+from threading import BoundedSemaphore
+
 from datetime import datetime, timezone
 from functools import cache
 import os
@@ -28,6 +30,7 @@ from sound_designer import inspect as designer_inspect, edit as designer_edit, v
 from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
+_AUDIO_SLOT = BoundedSemaphore(1)
 ROOT = Path(__file__).resolve().parent
 API = "https://backend.soundmondo.yamahasynth.com/api/v1/"
 FORGE = "https://raw.githubusercontent.com/YSFCforge/ysfc-forge/refs/heads/main/tools/ysfc_forge_sysex_converter_v1_74.html"
@@ -284,6 +287,9 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
+            if self.path == "/api/audition":
+                self.audition_request()
+                return
             if self.path == "/api/esp-balance":
                 self.esp_request()
                 return
@@ -339,6 +345,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
+    def audition_request(self):
+        if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
+            self.send_error(403)
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if (self.headers.get_all("Content-Type") != ["application/octet-stream"]
+                or "Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or not re.fullmatch("[1-9][0-9]{0,7}", lengths[0])
+                or not 64 <= int(lengths[0]) <= 126 + 3 * 4194304):
+            raise ValueError("Invalid audition request.")
+        if not _AUDIO_SLOT.acquire(False):
+            self.reply(429, b'{"error":"Another audition is running."}', "application/json")
+            return
+        try:
+            try:
+                from experiments.sound_match.web_audition import process
+            except ImportError:
+                self.reply(503, b'{"error":"Local audio analysis requires NumPy."}', "application/json")
+                return
+            data = self.bounded_body(int(lengths[0]))
+            if data is not None:
+                self.reply(200, process(data), "application/json")
+        finally:
+            _AUDIO_SLOT.release()
 
     def esp_request(self):
         from experiments.esp_balance import web
@@ -531,7 +562,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(startup_build()).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/forge-merge":
                 try:

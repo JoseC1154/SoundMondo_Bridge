@@ -19,7 +19,17 @@ def features(samples):
     return aligned_features(x, RATE, GATE, F0)
 
 
-def aligned_features(x, rate, gate, f0):
+def block_rms(x, frame, *, partial=False):
+    """Include a final short block at its actual length only on explicit request."""
+    remainder = len(x) % frame if partial else 0
+    full = x[:len(x) - remainder]
+    values = np.sqrt(np.mean(full.reshape(-1, frame, 2)**2, axis=(1, 2)))
+    if remainder:
+        values = np.append(values, np.sqrt(np.mean(x[-remainder:]**2)))
+    return values
+
+
+def aligned_features(x, rate, gate, f0, *, partial=False):
     """Validated stereo input at onset, with gate in 10 ms frames."""
     frame = rate // 100
     window = 5 * frame
@@ -31,7 +41,7 @@ def aligned_features(x, rate, gate, f0):
     rms = np.sqrt(np.mean(x**2))
     if rms < 1e-5:
         raise ValueError("insufficient energy")
-    envelope = np.sqrt(np.mean(x.reshape(-1, frame, 2)**2, axis=(1, 2)))
+    envelope = block_rms(x, frame, partial=partial)
     envelope /= envelope.max()
 
     # Average channel powers, preserving energy even for opposite polarities.
