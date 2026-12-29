@@ -1395,6 +1395,10 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
+#dusk-panel[hidden],#dusk-ready[hidden]{display:none}
+#dusk-panel{overflow-wrap:anywhere}
+#dusk-panel label{display:block;margin:12px 0}
+#dusk-panel input,#dusk-panel button{max-width:100%;min-width:0}
 #op1-panel[hidden],#op1-ready[hidden]{display:none}
 #op1-panel{overflow-wrap:anywhere}
 #op1-panel input,#op1-panel button,#op1-panel select{max-width:100%;min-width:0}
@@ -1781,6 +1785,29 @@ iframe{display:none}
           <p><small>Preview for compatible local MODX AWM2 sounds. Edit a separate draft, not the original file. Sliders never send MIDI.</small></p>
           <div id="designer-content"></div>
           <p id="designer-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" id="dusk-panel" hidden aria-labelledby="dusk-title">
+          <div class="panel-head"><h3 id="dusk-title">Create Dusk Glass EP</h3><span class="badge badge-exp">ESP VST3 · Two Parts</span></div>
+          <p>One recipe. Start with a warm electric piano and swell the atmospheric pad with the Super Knob. Broader ideas can be sketched in the read-only planner below.</p>
+          <label>Describe the sound
+            <textarea id="dusk-brief" rows="2" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box" placeholder="Create a warm electric piano with an atmospheric pad"></textarea>
+          </label>
+          <p>Choose the exact ESP .vstpreset revisions. The local Bridge checks both in memory. Your files stay unchanged.</p>
+          <label>CFX + FM EP · original AX baseline or Warmer draft <input id="dusk-host" type="file" accept=".vstpreset"></label>
+          <label>Dark Atmo Pad · untouched original <input id="dusk-pad" type="file" accept=".vstpreset"></label>
+          <label><input id="dusk-auth" type="checkbox" autocomplete="off"> I am authorized to use both presets and have auditioned both sources.</label>
+          <button type="button" id="dusk-review" disabled>Review two-Part draft</button>
+          <button type="button" id="dusk-reset">Start over</button>
+          <p id="dusk-status" role="status"></p>
+          <div id="dusk-ready" hidden>
+            <p id="dusk-result"></p>
+            <p>Part 1 replaces the acoustic piano with Dark Atmo Pad. The warm EP in Part 2 stays audible at rest. In Scene 1, turn the Super Knob to swell the pad while the EP stays present. The recipe redirects the pad control to Volume and removes its Variation send assignment. Shared effects retain REV-X Hall and Variation No Effect.</p>
+            <p><strong>Audition required.</strong> This separate canonical preset was previously recalled in ESP 3.0.1. It differs from the hand-edited original and musical equivalence is unverified. Load it in a separate Studio One song and compare soft and firm notes at both knob extremes. No hardware library or transfer.</p>
+            <details><summary>Exact revisions · SHA-256</summary><p id="dusk-evidence"></p></details>
+            <label><input id="dusk-ack" type="checkbox" autocomplete="off"> I approve this exact draft for a separate ESP audition.</label>
+            <button type="button" class="btn-primary" id="dusk-download" disabled>Download Dusk Glass EP.vstpreset</button>
+          </div>
         </section>
 
         <section class="panel" id="planning-preview" aria-labelledby="plan-heading" hidden>
@@ -2379,6 +2406,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 
 <script src="attack_export.js"></script>
 <script src="layer_balance.js"></script>
+<script src="designer_dusk.js"></script>
 <script src="designer_op1.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>
