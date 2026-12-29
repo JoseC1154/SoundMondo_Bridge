@@ -51,9 +51,9 @@ class Designer(SyntheticPreset, unittest.TestCase):
         self.addCleanup(tones.stop)
         web._PENDING.clear()
 
-    def post(self, data, status=200, **headers):
+    def post(self, data, status=200, path=API, **headers):
         c = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        c.request("POST", API, data, {"Origin": self.url, "Content-Type":"application/octet-stream", **headers})
+        c.request("POST", path, data, {"Origin": self.url, "Content-Type":"application/octet-stream", **headers})
         r = c.getresponse()
         self.assertEqual(r.status, status)
         if status == 200:
@@ -61,6 +61,22 @@ class Designer(SyntheticPreset, unittest.TestCase):
         out = r.read()
         c.close()
         return out
+
+    def test_listening_only(self):
+        def sketch(data, status=200, **headers):
+            return self.post(data, status, "/api/ep-plan", **{"Content-Type":"application/json", **headers})
+        body = b'{"brief":"A warm EP with soft attack"}'
+        out = json.loads(sketch(body))
+        self.assertEqual(set(out), {"schema", "status", "goals"})
+        self.assertEqual([g["choice"] for g in out["goals"]], ["warm", "soft attack"])
+        self.assertEqual(json.loads(sketch(b'{"brief":"warm bright EP"}'))["status"], "clarify")
+        for bad in [b'{"brief":true}', b'{"brief":"EP","brief":"EP"}',
+                    b'{"brief":"EP","file":"path"}', b'{"brief":"' + b'a'*161 + b'"}', b'x'*1025]:
+            sketch(bad, 400)
+        sketch(body, 403, Origin="null")
+        sketch(body, 403, Host="other")
+        sketch(body, 415, **{"Content-Type":"text/plain"})
+        self.assertFalse(web._PENDING)
 
     def test_transport(self):
         review = b"R" + PAGE + bytes(32) + self.start
@@ -135,13 +151,16 @@ class Designer(SyntheticPreset, unittest.TestCase):
             def q(key):
                 return page.locator("#op1-"+key)
             def choose(data, name="x.vstpreset"):
+                wording = q("brief").input_value()
                 q("source").set_input_files(dict(name=name, mimeType="application/octet-stream", buffer=data))
+                if wording:
+                    q("brief").fill(wording)
                 q("review").click()
             scope = page.locator("#plan-scope")
             expect(q("panel")).to_be_hidden()
             scope.select_option("modify")
             expect(q("panel")).to_be_visible()
-            for bad in ["", "warm and bright EP", "brighter EP with reverb", "warmer piano",
+            for bad in ["", "make it warmer", "more bite", "warm and bright EP", "brighter EP with reverb", "warmer piano",
                         "OP1 64", "rounder EP and louder", "more bite EP"+100*" "]:
                 q("brief").fill(bad)
                 choose(self.start)
@@ -219,6 +238,74 @@ class Designer(SyntheticPreset, unittest.TestCase):
             self.assertEqual(set(posts), {self.url+API})
             self.assertEqual(page.evaluate("window.calls"), 0)
             page.unroute("**"+API)
+            # A new turn always takes its bytes from the same original.
+            downloads.clear()
+            q("mode").select_option("tone")
+            q("brief").fill("I’d like a warmer electric piano.")
+            choose(self.start)
+            expect(q("history")).to_contain_text("Warmer")
+            q("ack").check()
+            q("refine").click()
+            expect(q("brief")).to_be_focused()
+            expect(q("brief")).to_have_value("")
+            expect(q("ack")).not_to_be_checked()
+            expect(q("history")).to_contain_text("Warmer")
+            for bad in ["make it warmer and brighter", "more bite with delay", "not warmer"]:
+                q("brief").fill(bad)
+                q("review").click()
+                expect(q("status")).to_contain_text("unsupported")
+                expect(q("ready")).to_be_hidden()
+                expect(q("ack")).not_to_be_checked()
+            for turn, data, label in [("More bite.", self.bright, "Brighter"),
+                                      ("Can you make it warmer?", self.warm, "Warmer")]:
+                q("brief").fill(turn)
+                q("review").click()
+                expect(q("history")).to_contain_text(turn)
+                expect(q("result")).to_contain_text(label)
+                expect(q("ack")).not_to_be_checked()
+                q("ack").check()
+                self.assertFalse(downloads)
+                with page.expect_download() as event:
+                    q("download").click()
+                self.assertEqual(event.value.path().read_bytes(), data)
+                expect(q("history")).to_contain_text("Last download requested: " + label)
+                expect(q("history")).to_contain_text("Audition unconfirmed")
+                downloads.clear()
+            q("review").click()
+            expect(q("status")).to_contain_text("never stack")
+            q("ack").check()
+            q("language").locator("summary").click()
+            q("brief").fill("A warm EP with soft attack and short release")
+            with page.expect_request("**/api/ep-plan") as req:
+                q("sketch").click()
+            self.assertEqual(req.value.post_data_json, {"brief": q("brief").input_value()})
+            expect(q("goals").locator("li")).to_have_count(3)
+            expect(q("ready")).to_be_hidden()
+            expect(q("download")).to_be_disabled()
+            q("source").set_input_files(dict(name="draft.vstpreset",mimeType="application/octet-stream",buffer=self.warm))
+            expect(q("history")).to_be_empty()
+            expect(q("brief")).to_have_value("")
+            expect(q("goals")).to_be_empty()
+            expect(q("refine")).to_be_hidden()
+            q("brief").fill("More bite")
+            q("review").click()
+            expect(q("status")).to_contain_text("unsupported")
+            q("brief").fill("Brighter EP")
+            q("review").click()
+            expect(q("status")).to_contain_text("exact AX")
+            choose(self.start)
+            expect(q("ready")).to_be_visible()
+            q("ack").check()
+            q("reset").click()
+            expect(q("history")).to_be_empty()
+            expect(q("download")).to_be_disabled()
+            expect(q("review")).to_be_disabled()
+            q("brief").fill("Make it warmer")
+            choose(self.start)
+            expect(q("status")).to_contain_text("unsupported")
+            self.assertFalse(downloads)
+            self.assertEqual(page.evaluate("window.calls"), 0)
+            q("mode").select_option("trial")
             # Hold the response until the user leaves this workflow.
             held = []
             page.route("**"+API, lambda r: held.append(r))

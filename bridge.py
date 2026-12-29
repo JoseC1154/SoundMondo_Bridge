@@ -433,7 +433,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/editor-inspect":
                 self.editor_request()
                 return
-            if self.path == "/api/designer-plan":
+            if self.path in {"/api/designer-plan", "/api/ep-plan"}:
                 self.plan_request()
                 return
             if self.path in {"/api/designer-inspect","/api/designer-draft","/api/designer-verify"}:
@@ -472,7 +472,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
         except Exception:
-            if self.path == "/api/designer-plan":
+            if self.path in {"/api/designer-plan", "/api/ep-plan"}:
                 self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
@@ -640,7 +640,16 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Expected valid UTF-8 JSON.") from None
         if type(request) is not dict:
             raise ValueError("Expected a Designer request.")
-        if request.get("scope", "performance") == "performance":
+        if self.path == "/api/ep-plan":
+            from synth_intelligence.timbre_plan import plan as listening_plan
+            if set(request) != {"brief"}:
+                raise ValueError("Expected a listening brief only.")
+            sketch = listening_plan(request["brief"])
+            # Return only explicit listening goals. No defaults, recipe or ticket.
+            goals = [dict(choice=g["choice"], listen_for=g["listen_for"])
+                     for g in sketch.get("goals", {}).values() if g["requested"]]
+            plan = dict(schema="ep-listening/1", status=sketch["status"], goals=goals)
+        elif request.get("scope", "performance") == "performance":
             # Preserve the original two-field API and its performance/1 result.
             request.pop("scope", None)
             if (set(request) != {"brief", "model"}

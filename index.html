@@ -1813,13 +1813,21 @@ iframe{display:none}
             </select>
           </label>
           <div id="op1-language">
-            <p id="op1-help">Try <em>Make the EP warmer</em> or <em>Brighter electric piano</em>. You can also ask for rounder, less bright or more bite. Choose one change.</p>
-            <label for="op1-brief">Desired tone · limited English</label>
+            <label for="op1-brief">How should the electric piano sound?</label>
+            <p id="op1-help">Try “I’d like a warmer electric piano” or “Make the EP brighter”. After a tone review, replace the text with a follow-up like “More bite” or “Make it rounder”. Each review starts from the original. Only two tone choices are available.</p>
             <textarea id="op1-brief" rows="2" aria-describedby="op1-help" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
+            <details><summary>Explore a listening plan without changing a sound</summary>
+              <p>Try “A warm EP with soft attack and short release” above. Limited English phrases only. This sends just the text to your local Bridge and cancels any open download approval.</p>
+              <button type="button" id="op1-sketch">Sketch listening plan</button>
+              <ul id="op1-goals"></ul>
+            </details>
           </div>
           <p>Only the exact AX A Baseline Studio One song or its original ESP .vstpreset qualifies. Another save of the same Performance may differ. The file is checked in memory by your local Bridge.</p>
           <label>Original file <input type="file" id="op1-source" accept=".song,.vstpreset"></label>
           <button type="button" id="op1-review">Review tone</button>
+          <button type="button" id="op1-refine" hidden>Refine from original</button>
+          <button type="button" id="op1-reset">Start over</button>
+          <p id="op1-history" style="overflow-wrap:anywhere"></p>
           <p id="op1-status" role="status"></p>
           <div id="op1-ready" hidden>
             <p id="op1-result"></p>
