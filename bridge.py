@@ -284,6 +284,9 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
+            if self.path == "/api/layer-balance":
+                self.balance_request()
+                return
             if self.path == "/api/attack-export":
                 self.attack_export()
                 return
@@ -333,6 +336,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
+    def balance_request(self):
+        from experiments.role_blend import review
+        if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
+            self.send_error(403)
+            return
+        if self.headers.get_all("Content-Type") != ["application/octet-stream"]:
+            self.reply(415, b'{"error":"Expected a binary review."}', "application/json")
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or not re.fullmatch("[1-9][0-9]{0,5}", lengths[0])
+                or not 24 < int(lengths[0]) <= review.MAX_SIZE):
+            raise ValueError("Invalid balance review size or encoding.")
+        body = self.bounded_body(int(lengths[0]))
+        if body is not None:
+            self.reply(200, json.dumps(review.process(body)).encode(), "application/json")
 
     def attack_export(self):
         if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
@@ -481,7 +501,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(startup_build()).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/forge-merge":
                 try:

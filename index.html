@@ -1395,6 +1395,16 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
+#balance-panel[hidden]{display:none}
+#balance-panel{overflow-wrap:anywhere}
+#balance-panel input,#balance-panel button,#balance-panel select{max-width:100%;min-width:0;white-space:normal}
+#balance-panel label{display:block;margin:8px 0}
+#balance-panel .balance-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid #8884;padding:8px 0}
+#balance-panel .balance-row label{min-width:0;margin:0}
+#balance-panel .balance-row input,#balance-panel select{width:100%}
+#balance-panel summary{cursor:pointer}
+#balance-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){#balance-panel .balance-row{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}#balance-panel .balance-row strong{grid-column:1/-1}}
 #planning-preview,#attack-panel{overflow-wrap:anywhere}
 #attack-panel input,#attack-panel button{max-width:100%;margin:6px 0;white-space:normal}
 #attack-panel[hidden],#attack-files[hidden]{display:none}
@@ -1760,6 +1770,23 @@ iframe{display:none}
           <p class="panel-note">Reviewing a request only checks the plan. File creation uses the separate single-Part controls. MODX M is planned separately.</p>
           <p role="status" id="plan-status"></p>
           <div id="plan-result"></div>
+        </section>
+
+        <section class="panel" id="balance-panel" hidden aria-labelledby="balance-heading">
+          <div class="panel-head"><h3 id="balance-heading">Review layer balance</h3><span class="badge badge-exp">Experimental · report only</span></div>
+          <p>Use this instead of the single-Part request above to compare layers in one original MODX AWM2 Performance. Choose 2–8 contiguous keyboard Parts in a .syx file. The local Bridge checks the MONTAGE M conversion in memory.</p>
+          <label>Original Performance <input id="balance-original" type="file" accept=".syx"></label>
+          <label>Current revision, optional · volume reductions only <input id="balance-current" type="file" accept=".syx"></label>
+          <label><input id="balance-consent" type="checkbox"> I can use these files and have played the original. I kept the original as my baseline.</label>
+          <button type="button" id="balance-load">Check layers</button>
+          <div id="balance-controls" hidden>
+            <p>Assign every role. Keep a reference at 0 and reduce at least one other role. Parts with the same role share a reduction. Limit 16 raw steps total per Part from the original.</p>
+            <div id="balance-rows"></div>
+            <button type="button" class="btn-primary" id="balance-review">Review layer balance</button>
+          </div>
+          <p role="status" id="balance-status"></p>
+          <div id="balance-result"></div>
+          <p class="panel-note">No file creation, MIDI or playback. Check by ear before relying on a balance. The Bridge cannot detect a revision declared as a new original.</p>
         </section>
 
         <section class="panel" id="attack-panel" hidden aria-labelledby="attack-heading">
@@ -2190,6 +2217,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 </script>
 
 <script src="attack_export.js"></script>
+<script src="layer_balance.js"></script>
 <!-- Local read-only Performance planner -->
 <script id="planning-script">
 (() => {
