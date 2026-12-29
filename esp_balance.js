@@ -7,6 +7,8 @@
   const rows=ui('rows'), findings=ui('findings'), result=ui('result'), download=ui('download');
   const roles=['lead-keys','support-pad','strings','accent','bass','texture','secondary-keys','lead'];
   const method=ui('method'), brief=ui('brief'), confirmRoles=ui('confirm');
+  const example=ui('example'), sample='Lower parts 2 and 4 by four volume steps';
+  const manualNext=ui('next').textContent;
   const encode=s=>new TextEncoder().encode(s);
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const hex=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s);
@@ -27,6 +29,7 @@
   let pending, original, fields, approved;
   function busy(value) {
     ui('inspect').disabled=ui('review').disabled=value;
+    example.disabled=value;
     download.disabled=value || !approved || !ack.checked;
   }
   function clear() {
@@ -38,11 +41,29 @@
     status.textContent='';
     busy(false);
   }
+  function exampleFits() {
+    if(method.value!=='request' || !original || fields.length<4 ||
+       fields.some(f=>!roles.includes(f.role.value))) return false;
+    const targets=[2,4];
+    const selected=targets.map(n=>fields[n-1].role.value);
+    return targets.every(n=>!original.reference_only_parts.includes(n) && original.parts[n-1].original>4) &&
+      fields.every((f,i)=>targets.includes(i+1) || !selected.includes(f.role.value));
+  }
+  example.onclick=e=>{
+    if(!e.isTrusted || pending || !exampleFits()) return;
+    brief.value=sample;
+    configure();
+    brief.focus();
+    status.textContent='Example inserted. Check the Part numbers, confirm the roles and choose Review requested changes.';
+  };
   function configure() {
     clear();
     confirmRoles.checked=false;
     const describe=method.value==='request';
     ui('language').hidden=!describe;
+    example.hidden=!exampleFits();
+    ui('next').textContent=describe?
+      'Keep at least one role unchanged. Enter your request below, confirm the roles and choose Review requested changes.':manualNext;
     ui('review').textContent=describe?'Review requested changes':'Review ESP balance';
     for(const {trim} of fields || []) trim.parentElement.hidden=describe;
   }
@@ -78,7 +99,8 @@
   function reductions() {
     if(method.value==='manual') return fields.map(f=>f.trim.valueAsNumber);
     check(method.value==='request' && confirmRoles.checked,'Confirm your Part roles for this request.');
-    const hint='Use the pad example above or “Lower part 2 by 4 volume steps”. Use 1–16 steps, with no extra instructions.';
+    const hint='Use digits for Part numbers and join them with “and”. Start with “Lower parts” for multiple Parts. '+
+      (exampleFits()?'Choose Insert example for Parts 2 and 4, then confirm the roles again.':'Use the wording above without quotes or extra instructions.');
     check(brief.value.length<=160 && /^[ -~]+$/.test(brief.value),hint);
     const text=brief.value.trim().toLowerCase().replace(/ +/g,' ').replace(/\.$/,'');
     const pads=/^make the supporting pads a little quieter(, keep the piano as it is)?$/.exec(text);
@@ -155,18 +177,20 @@
       const row=add(rows,'div');
       row.className='balance-row';
       const locked=refs.includes(p.part);
-      add(row,'strong','Part '+p.part+' · '+p.name+' · '+p.original+
-        (locked?' · Reference only · reduction locked at 0':''));
+      add(row,'strong','Part '+p.part+' · '+p.name+' · Volume '+p.original+
+        (locked?' · Reference only · unchanged (reduction locked at 0)':''));
       const role=add(add(row,'label','Role '),'select');
+      role.setAttribute('aria-label','Role for Part '+p.part+(locked?' (reference only, unchanged)':''));
       role.add(new Option('Choose role',''));
       for(const v of roles) role.add(new Option(v.replaceAll('-',' '),v));
       const trim=add(add(row,'label','Reduce by '),'input');
+      trim.setAttribute('aria-label','Reduce Part '+p.part+' by raw volume steps');
       Object.assign(trim,{type:'number',min:'0',max:locked?'0':'16',step:'1',value:'0',disabled:locked});
       return {role,trim};
     });
     original=r;
     ui('controls').hidden=false;
-    status.textContent='Choose the balance to review.';
+    status.textContent='Choose a balance method and a musical role for each Part.';
   }
   async function run(action) {
     if(pending || panel.hidden) return;
@@ -188,7 +212,7 @@
     try {
       check(file && /\.y2l$/i.test(file.name) && file.size>112 && file.size<=96900,
         'Choose a single Forge 5.1.2 .Y2L with 2–8 AWM2 Parts.');
-      check(consent.checked,'Confirm authorization and prior audition first.');
+      check(consent.checked,'Listen to this original in ESP first. If you have permission and it is not a previous draft, check the box above Inspect library.');
       guard();
       const raw=await file.arrayBuffer(), sha=await digest(raw);
       guard();

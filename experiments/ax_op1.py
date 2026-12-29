@@ -14,6 +14,8 @@ import zipfile
 BASE = "c634f4aff43915ca71df817a43c9b732fe47333d1537af0c3292f3bee5c04cf2"
 EXPECTED = "2b4a727b94f783319088e5761cdc62cf78b37b5fca57cf062cfad3a300ed25f9"
 SONG = "b41dbf386dd5249ec4cfb7e299107c8341599e0b5ef54cd8e336dc86233f5e0b"
+WARM = "53153a4e7f3364ca8e37e2fa9892bd51e00defc95260c1388158b5d65d30ef05"
+BRIGHT = "e73f17b3be1491c2320af6e0197f431f46ac27e445360b0fb3829d1ad791fe8b"
 OFFSET = 24251
 SIZE = 25448
 
@@ -66,11 +68,14 @@ def validate(data, pin):
     require(digest(data) == pin, "Unqualified preset revision")
 
 
-def candidate(source):
+def candidate(source, recipe=b"R"):
+    approved = {b"R": (71, EXPECTED), b"W": (64, WARM), b"B": (76, BRIGHT)}
+    require(recipe in approved, "Unknown revision")
+    level, pin = approved[recipe]
     validate(source, BASE)
     require(source[OFFSET] == 70, "Unexpected OP1 level")
-    result = source[:OFFSET] + bytes([71]) + source[OFFSET + 1:]
-    validate(result, EXPECTED)
+    result = source[:OFFSET] + bytes([level]) + source[OFFSET + 1:]
+    validate(result, pin)
     require(result[:OFFSET] + bytes([70]) + result[OFFSET + 1:] == source,
             "Reverse comparison failed")
     return result

@@ -76,12 +76,18 @@ class Tests(unittest.TestCase):
             browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM_PATH"))
             page=browser.new_page()
             page.set_default_timeout(7000)
-            posts,errors,downloads=[],[],[]
+            posts,errors,downloads,external=[],[],[],[]
             page.on("download",lambda d:downloads.append(d))
             page.on("pageerror",lambda e:errors.append(str(e)))
             page.on("request",lambda r:posts.append(r.url) if r.method=="POST" else None)
             page.add_init_script("window.calls=0;Object.defineProperty(navigator,'requestMIDIAccess',{value:()=>{window.calls++;throw Error()}})")
-            page.route("**/*",lambda r:r.continue_() if r.request.url.startswith(self.url+"/") else r.abort())
+            def local_only(route):
+                if route.request.url.startswith(self.url+"/"):
+                    route.continue_()
+                else:
+                    external.append(route.request.url)
+                    route.abort()
+            page.route("**/*",local_only)
             page.goto(self.url)
             page.click('.nav-btn[data-view="designer"]')
             q=lambda name:page.locator("#esp-"+name)
@@ -110,6 +116,11 @@ class Tests(unittest.TestCase):
                 self.assertIn("complete",q("status").inner_text())
                 self.assertTrue(q("download").is_disabled())
                 q("ack").check()
+            select(raw)
+            click("inspect")
+            self.assertIn("Listen to this original",q("status").inner_text())
+            self.assertFalse(posts)
+            self.assertFalse(q("consent").is_checked())
             load(bytes(500))
             self.assertTrue(q("controls").is_hidden())
             blocked=bytearray(raw)
@@ -135,6 +146,7 @@ class Tests(unittest.TestCase):
             q("method").select_option("request")
             roles.first.select_option("lead-keys")
             roles.last.select_option("support-pad")
+            self.assertTrue(q("example").is_hidden())
             q("brief").fill("Lower part 2 by one volume step")
             q("confirm").check()
             click("review")
@@ -170,6 +182,10 @@ class Tests(unittest.TestCase):
             third=start+6701+2*5765
             other=fixture.package(fixture.reference_rows,183,slot=3)
             four[third:third+5765]=other[third:third+5765]
+            # Synthetic four-Part levels. Preserve all other fixture bytes.
+            offsets=[start+6701+i*5765+130 for i in range(4)]
+            for pos,value in zip(offsets,[65,89,81,89]):
+                four[pos]=value
             four=bytes(four)
             bad=bytearray(four)
             bad[start+116]=1
@@ -227,12 +243,59 @@ class Tests(unittest.TestCase):
             for bad in ("raise part 2 by 4 volume steps",numbered+" and boost bass",
                         numbered.replace("four","17"),numbered.replace("four","0"),
                         numbered+" "*160+"extra","<b>"+numbered+"</b>",numbered+" in dB"):
-                reject(bad,"Use the pad example")
+                reject(bad,"Use digits")
             reject(numbered.replace("4","2"),"once")
             reject(numbered.replace("4","5"),"once")
             reject("lower part 2 by 1 volume step","same reduction")
             reject("lower part 1 by 4 volume steps","reference-only")
             reject(pads,"support pad")
+            self.assertIn("Review requested changes",q("next").inner_text())
+            self.assertEqual(q("review").inner_text(),"Review requested changes")
+            self.assertTrue(q("example").is_visible())
+            roles.first.select_option("texture")
+            self.assertTrue(q("example").is_hidden())  # shared with a locked Part
+            for i in range(4):
+                roles.nth(i).select_option("texture" if i%2==0 else "support-pad")
+            self.assertIn("reference only",roles.first.get_attribute("aria-label"))
+            reject("lower volume part two and four by four volume steps","Use digits")
+            self.assertIn("Insert example",q("status").inner_text())
+            before=len(posts)
+            q("example").press("Enter")
+            canonical="Lower parts 2 and 4 by four volume steps"
+            self.assertEqual(q("brief").input_value(),canonical)
+            self.assertTrue(q("brief").evaluate("e=>e===document.activeElement"))
+            self.assertFalse(q("confirm").is_checked())
+            self.assertTrue(q("export").is_hidden())
+            self.assertFalse(downloads)
+            click("review")
+            self.assertEqual(before,len(posts))
+            q("confirm").check()
+            click("review")
+            self.assertEqual(len(posts),before+1)
+            for i,(old,new) in enumerate(zip([65,89,81,89],[65,85,81,85])):
+                role="texture" if i%2==0 else "support-pad"
+                self.assertIn(f"Part {i+1} · {role} · {old} → {new}",q("result").inner_text())
+            self.assertTrue(q("download").is_disabled())
+            q("ack").check()
+            q("example").click()
+            self.assertEqual(len(posts),before+1)
+            self.assertTrue(q("export").is_hidden())
+            self.assertFalse(q("ack").is_checked())
+            self.assertFalse(q("confirm").is_checked())
+            self.assertFalse(downloads)
+            q("confirm").check()
+            click("review")
+            q("ack").check()
+            with page.expect_download() as d:
+                click("download")
+            exact=bytearray(four)
+            exact[offsets[1]]=exact[offsets[3]]=85
+            self.assertEqual(d.value.path().read_bytes(),bytes(exact))
+            downloads.clear()
+            q("method").select_option("manual")
+            self.assertTrue(q("example").is_hidden())
+            self.assertIn("Review ESP balance",q("next").inner_text())
+            q("method").select_option("request")
             for i in (1,3):
                 roles.nth(i).select_option("support-pad")
             reject(pads,"lead keys")
@@ -309,6 +372,7 @@ class Tests(unittest.TestCase):
             self.assertFalse(downloads)
             self.assertEqual(page.evaluate("window.calls"),0)
             self.assertEqual(set(posts),{self.url+"/api/esp-balance"})
+            self.assertFalse(external,external)
             markup=page.request.get(self.url).text()
             script=page.request.get(self.url+"/esp_balance.js").text()
             page.route("https://preview.invalid/**",lambda r:

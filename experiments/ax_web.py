@@ -21,7 +21,8 @@ def process(body, origin):
     with _LOCK:
         now = monotonic()
         previous = _PENDING.get(key)
-        if action == b"R":
+        if action in (b"R", b"W", b"B"):
+            recipe = action
             ax.require(ticket == bytes(32), "Unexpected review ticket.")
         else:
             ax.require(action in (b"D", b"X") and previous and previous[0] == ticket
@@ -30,18 +31,19 @@ def process(body, origin):
             if action == b"X":
                 ax.require(not data, "Unexpected bytes.")
                 return {}
+            recipe = previous[3]
             ax.require(previous[1] == ax.digest(data), "File changed. Review again.")
         ax.require(len(data) in (ax.SIZE, SONG_SIZE), "Unsupported source size.")
         source, fingerprint = ax.unpack(data, len(data) == SONG_SIZE)
-        result = ax.candidate(source)
+        result = ax.candidate(source, recipe)
         if action == b"D":
             return result
         if len(_PENDING) >= 64:
             del _PENDING[next(iter(_PENDING))]
         token = secrets.token_bytes(32)
-        _PENDING[key] = (token, fingerprint, now + 300)
+        _PENDING[key] = (token, fingerprint, now + 300, recipe)
         return dict(ticket=token.hex(), source=fingerprint, baseline=ax.BASE,
-                    output=ax.EXPECTED, offset=ax.OFFSET, before=70, after=71)
+                    output=ax.digest(result), offset=ax.OFFSET, before=70, after=result[ax.OFFSET])
 
 
 def handle(handler):

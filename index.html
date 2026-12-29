@@ -1397,7 +1397,7 @@ iframe{display:none}
 #plan-form input,#plan-form select{width:100%;min-width:0}
 #op1-panel[hidden],#op1-ready[hidden]{display:none}
 #op1-panel{overflow-wrap:anywhere}
-#op1-panel input,#op1-panel button{max-width:100%;min-width:0}
+#op1-panel input,#op1-panel button,#op1-panel select{max-width:100%;min-width:0}
 #op1-panel label{display:block;margin:12px 0}
 #op1-panel summary{cursor:pointer}
 :is(#balance-panel,#esp-panel)[hidden]{display:none}
@@ -1805,16 +1805,28 @@ iframe{display:none}
 
         <section class="panel" id="op1-panel" hidden aria-labelledby="op1-heading">
           <div class="panel-head"><h3 id="op1-heading">CFX + FM EP · FM-X preset</h3><span class="badge badge-exp">Studio One · VST3</span></div>
-          <p>Fixed trial independent of the plan above. Part 2 · Operator 1 Level <strong>70 → 71</strong>. Operator 2 stays at 90. Operator level can affect timbre. No listening test yet.</p>
+          <p>Shape the electric piano attack in this layered Performance. The acoustic piano, mixer, effects and controllers stay unchanged. This trial is independent of the plan above.</p>
+          <label>Request type
+            <select id="op1-mode">
+              <option value="tone">Describe the electric piano</option>
+              <option value="trial">Original one-step trial · OP1 70 → 71</option>
+            </select>
+          </label>
+          <div id="op1-language">
+            <p id="op1-help">Try <em>Make the EP warmer</em> or <em>Brighter electric piano</em>. You can also ask for rounder, less bright or more bite. Choose one change.</p>
+            <label for="op1-brief">Desired tone · limited English</label>
+            <textarea id="op1-brief" rows="2" aria-describedby="op1-help" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
+          </div>
           <p>Only the exact AX A Baseline Studio One song or its original ESP .vstpreset qualifies. Another save of the same Performance may differ. The file is checked in memory by your local Bridge.</p>
           <label>Original file <input type="file" id="op1-source" accept=".song,.vstpreset"></label>
-          <button type="button" id="op1-review">Review OP1 change</button>
+          <button type="button" id="op1-review">Review tone</button>
           <p id="op1-status" role="status"></p>
           <div id="op1-ready" hidden>
             <p id="op1-result"></p>
+            <p><strong>Turn the Super Knob fully clockwise in ESP.</strong> At zero the FM-X layer is silent. Compare soft and firm keystrokes with the original. This is a layered Performance, not a solo EP.</p>
             <details><summary>Exact change and SHA-256</summary><p id="op1-evidence"></p></details>
             <label><input type="checkbox" id="op1-ack"> I can use this source and want a separate preset with only this change.</label>
-            <button type="button" class="btn-primary" id="op1-download" disabled>Download OP1 .vstpreset</button>
+            <button type="button" class="btn-primary" id="op1-download" disabled>Download separate .vstpreset</button>
           </div>
           <p class="panel-note">Use Studio One’s Load Preset File with ESP VST3 in a separate song. Keep the original. No Y2L, keyboard transfer or Store.</p>
         </section>
@@ -1823,22 +1835,26 @@ iframe{display:none}
           <div class="panel-head"><h3 id="esp-heading">Adjust an ESP library by request or manually</h3><span class="badge badge-exp">Experimental · Y2L</span></div>
           <p>Choose one local Forge 5.1.2 library with a single Performance and 2–8 contiguous AWM2 Parts. After inspection, choose “Describe a volume change” to request a separate ESP draft. This uses the file and roles below, independently of the plan above. For MODX .syx files use the next panel.</p>
           <label>Original library <input id="esp-source" type="file" accept=".y2l"></label>
-          <label><input type="checkbox" id="esp-consent"> I can use this file and have auditioned this original in ESP. It is not a prior draft.</label>
+          <p id="esp-audition-help">Have you already loaded this original library in ESP and played the Performance? If you haven't heard it yet, listen in ESP before continuing. Inspect library checks the file without playing it.</p>
+          <label><input type="checkbox" id="esp-consent" aria-describedby="esp-audition-help"> I have permission to use this file, have heard this original in ESP and confirm it is not a previous draft.</label>
           <button type="button" id="esp-inspect">Inspect library</button>
           <div id="esp-findings"></div>
           <div id="esp-controls" hidden>
-            <p>Assign each Part a role. Keep one role at 0 and reduce another by 1–16 raw steps. Use the same reduction for each Part in a role. Any role shared with a reference-only Part must stay at 0.</p>
+            <p>Choose a musical role for every Part, including locked Parts. <strong>Reference only</strong> means the level stays unchanged. You still choose a role such as texture. Every Part sharing that role must also stay unchanged.</p>
             <label>Balance method
               <select id="esp-method">
                 <option value="manual">Manual reductions</option>
                 <option value="request">Describe a volume change</option>
               </select>
             </label>
+            <p id="esp-next" class="panel-note">Leave one role unchanged and reduce another by 1–16 steps. Use the same reduction for every Part in a role. Then choose Review ESP balance.</p>
             <div id="esp-rows"></div>
             <div id="esp-language" hidden>
-              <p id="esp-help">Try “Make the supporting pads a little quieter, keep the piano as it is” or “Lower parts 2 and 4 by four volume steps”. A little means 4 raw steps. Only Part Volume can change. All other Parts stay fixed.</p>
+              <p id="esp-help">Start with <strong>Lower part</strong> or <strong>Lower parts</strong>. Use digits for Part numbers and join them with <strong>and</strong>. The amount can be a word or a number from 1 to 16. Leave out quotation marks.</p>
+              <p>For all support pad Parts, try <em>Make the supporting pads a little quieter</em>. A little means 4 raw steps. Only Part Volume can change.</p>
+              <button type="button" id="esp-example" aria-controls="esp-brief" hidden>Insert example for Parts 2 and 4</button>
               <label for="esp-brief">Volume request · limited English, up to 160 characters</label>
-              <textarea id="esp-brief" rows="3" aria-describedby="esp-help" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
+              <textarea id="esp-brief" rows="3" aria-describedby="esp-help esp-status" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
               <label><input type="checkbox" id="esp-confirm"> I confirm the roles above. Supporting pads means every support pad Part. If I mention piano, I assigned it to lead keys.</label>
             </div>
             <button type="button" id="esp-review">Review ESP balance</button>

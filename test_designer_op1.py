@@ -14,7 +14,7 @@ import bridge
 from experiments import ax_op1 as ax, ax_web as web
 from test_ax_op1 import SyntheticPreset
 
-PINS = (ax.BASE, ax.EXPECTED, ax.SONG)
+PINS = (ax.BASE, ax.EXPECTED, ax.SONG, ax.WARM, ax.BRIGHT)
 API = "/api/designer-op1"
 PAGE = bytes(range(32))
 
@@ -44,6 +44,11 @@ class Designer(SyntheticPreset, unittest.TestCase):
         pin = patch.object(ax, "SONG", ax.digest(self.song))
         pin.start()
         self.addCleanup(pin.stop)
+        self.warm = self.start[:24251]+bytes([64])+self.start[24252:]
+        self.bright = self.start[:24251]+bytes([76])+self.start[24252:]
+        tones = patch.multiple(ax, WARM=ax.digest(self.warm), BRIGHT=ax.digest(self.bright))
+        tones.start()
+        self.addCleanup(tones.stop)
         web._PENDING.clear()
 
     def post(self, data, status=200, **headers):
@@ -66,6 +71,24 @@ class Designer(SyntheticPreset, unittest.TestCase):
         for bad in [review[:-1], review+b"X", review[:-1]+b"x", b"path", b"D"+review[1:],
                     b"R"+bytes(64)+self.start, b"R"+PAGE+bytes(32)+self.end]:
             self.post(bad, 400)
+
+    def test_tones(self):
+        for source in [self.start, self.song]:
+            def review(action):
+                return bytes.fromhex(json.loads(self.post(action+PAGE+bytes(32)+source))["ticket"])
+            for action, expected in [(b"W",self.warm),(b"B",self.bright)]:
+                token = review(action)
+                self.assertEqual(self.post(b"D"+PAGE+token+source),expected)
+                self.post(b"D"+PAGE+token+source,400)
+            warm = review(b"W")
+            bright = review(b"B")
+            self.post(b"D"+PAGE+warm+source,400)
+            self.assertEqual(self.post(b"D"+PAGE+bright+source),self.bright)
+            self.post(b"L"+PAGE+bytes(32)+source,400)
+            with patch.object(ax,"WARM",ax.BRIGHT):
+                self.post(b"W"+PAGE+bytes(32)+source,400)
+        for preset in [self.warm,self.bright,self.end]:
+            self.post(b"B"+PAGE+bytes(32)+preset,400)
 
     def test_binding(self):
         for source in [self.start, self.song]:
@@ -93,7 +116,7 @@ class Designer(SyntheticPreset, unittest.TestCase):
     def test_browser(self):
         from playwright.sync_api import sync_playwright, expect
         script = Path("designer_op1.js").read_text()
-        for old, new in zip(PINS, (ax.BASE, ax.EXPECTED, ax.SONG)):
+        for old, new in zip(PINS, (ax.BASE, ax.EXPECTED, ax.SONG, ax.WARM, ax.BRIGHT)):
             self.assertIn(old, script)
             script = script.replace(old, new)
         with sync_playwright() as pw:
@@ -118,11 +141,49 @@ class Designer(SyntheticPreset, unittest.TestCase):
             expect(q("panel")).to_be_hidden()
             scope.select_option("modify")
             expect(q("panel")).to_be_visible()
+            for bad in ["", "warm and bright EP", "brighter EP with reverb", "warmer piano",
+                        "OP1 64", "rounder EP and louder", "more bite EP"+100*" "]:
+                q("brief").fill(bad)
+                choose(self.start)
+                expect(q("status")).to_contain_text("unsupported")
+            self.assertFalse(posts)
+            q("brief").fill("Make the EP warmer")
             for bad in [self.end, self.start[:-1], bytes(50000)]:
                 choose(bad)
                 expect(q("status")).to_contain_text("exact AX")
                 expect(q("ready")).to_be_hidden()
             self.assertFalse(posts)
+            page.set_viewport_size({"width":390,"height":844})
+            for phrase, data, name, label, expected in [
+                    ("Make the EP warmer",self.start,"a.vstpreset","Warmer",self.warm),
+                    ("Give the electric piano more bite.",self.song,"a.song","Brighter",self.bright)]:
+                q("brief").fill(phrase)
+                choose(data,name)
+                expect(q("result")).to_contain_text(label)
+                expect(q("ready")).to_contain_text("fully clockwise")
+                expect(q("download")).to_be_disabled()
+                self.assertFalse(downloads)
+                q("ack").check()
+                self.assertFalse(downloads)
+                with page.expect_download() as event:
+                    q("download").click()
+                self.assertEqual(event.value.path().read_bytes(),expected)
+                downloads.clear()
+            for phrase in ["less bright EP","rounder EP","brighter EP"]:
+                q("brief").fill(phrase)
+                choose(self.start)
+                expect(q("result")).to_contain_text("Brighter" if phrase=="brighter EP" else "Warmer")
+                q("ack").check()
+                q("brief").fill("warmer EP")
+                expect(q("ready")).to_be_hidden()
+                expect(q("ack")).not_to_be_checked()
+            choose(self.start)
+            expect(q("ready")).to_be_visible()
+            q("ack").check()
+            q("mode").select_option("trial")
+            expect(q("ready")).to_be_hidden()
+            expect(q("ack")).not_to_be_checked()
+            self.assertFalse(downloads)
             choose(self.start)
             expect(q("ready")).to_be_visible()
             q("ack").check()

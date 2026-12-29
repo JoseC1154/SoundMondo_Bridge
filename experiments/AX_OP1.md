@@ -45,7 +45,35 @@ exact 48,663-byte AX A Baseline song or its original 25,448-byte .vstpreset.
 A matching display name is insufficient. Review the file and change, confirm
 authorization, then request the download. Save to a new private location.
 The browser controls download names and permissions. For exclusive 0600
-output use the CLI above.
+output of the original one-step revision only, use the CLI above.
+
+### Electric piano tone trials
+
+In the local Designer, enter one short phrase such as **Make the EP warmer**,
+**Rounder EP**, **Less bright electric piano**, **Brighter EP** or **Give the
+electric piano more bite**. The browser selects one fixed recipe and keeps
+the wording local. Mixed instructions and arbitrary parameter values are
+unsupported. The original 71 trial is a separate selection. A ticket binds
+the chosen recipe. Changing the wording or selection clears the UI review.
+
+Prior ESP trials on this exact layered Performance identified Part 2
+Algorithm 67 with OP1 modulating OP2. On firm attacks the baseline spectral
+centroid was 712–773 Hz and the measured high band was 15.6–17.8%.
+
+- Warmer uses 70 → 64. Observed centroid 613–700 Hz and high band
+  12.1–15.2%, with slightly higher RMS. Recalled preset SHA-256
+  `53153a4e7f3364ca8e37e2fa9892bd51e00defc95260c1388158b5d65d30ef05`.
+- Brighter uses 70 → 76. Observed centroid 965–1025 Hz and high band
+  24.4–26.1%, with RMS about 0.6 dB lower. Recalled preset SHA-256
+  `e73f17b3be1491c2320af6e0197f431f46ac27e445360b0fb3829d1ad791fe8b`.
+
+These observations describe the earlier trials, not a listening guarantee.
+Both edits replace only byte 24251. No gain compensation, controller,
+mixer, effect or acoustic piano edits are applied. Load a separate preset
+in ESP VST3 and turn Super Knob fully clockwise to hear the electric piano.
+At zero the FM-X layer is silent. Compare soft and firm attacks. The
+download is a layered preset, not a standalone Part or a match to a song.
+The browser regression uses synthetic geometry and substitute hashes only.
 
 The browser checks the selected file digest before sending its bytes to the
 loopback Bridge for each step. No filename or server path is sent. The server
