@@ -7,13 +7,61 @@ Enter a SoundMondo profile number, browse that user's public sounds, and export 
 
 ## Run locally
 
-Requires Python 3.10 or later and an internet connection. Download this repository, open Terminal in the extracted folder and run:
+Requires Python 3.10 or later. The default mode needs an internet connection. Download this repository, open Terminal in the extracted folder and run:
 
 ```sh
 python3 bridge.py
 ```
 
 Open <http://127.0.0.1:8765> and enter the number at the end of a SoundMondo profile link. Pick **Export .Y2L** beside a sound. No archive download is needed. To use an already-downloaded copy of the verified converter, run `python3 bridge.py --forge-html /path/to/ysfc_forge_sysex_converter_v1_74.html`.
+
+## Strict offline startup
+
+Use a trusted local folder with two already obtained, unmodified converter
+files. Name the Forge v1.74 copy `forge.html` and Library Builder v15.93
+copy `merger.html`, or pass both paths directly. Run one of these commands.
+
+```sh
+python3 bridge.py --offline --cache-dir ./engines
+python3 bridge.py --offline --forge-html ./converter.html --merger-html ./builder.html
+```
+
+Both SHA-256 pins in `bridge.py` must match before startup. Explicit paths
+override the corresponding cache entries. A missing, changed or unreadable
+engine stops startup. No download, automatic cache creation or fallback occurs.
+Keep the upstream files outside Git. Use regular local files of at most
+5,000,000 bytes on a POSIX system with descriptor-relative no-follow support.
+Use physical paths without symlinks or `..` components. Avoid remote mounts
+and cloud placeholders, which can trigger operating system transfers.
+
+Open the printed loopback URL. Use **Library** for local files. Public
+SoundMondo queries return HTTP 503 in offline mode. The page restricts
+network requests to its own origin and disables external links. Existing
+MIDI permissions and confirmation steps still apply. This mode controls
+Bridge operations, not other software or operating system network activity.
+Use a trusted Python environment and application directory.
+
+**Cache alone still permits catalog access.** With `--cache-dir` alone,
+Bridge requires both local engines but keeps the catalog enabled. Without
+either switch the usual startup Forge and on-demand Merger behavior remains.
+
+### Readiness and build identity
+
+Settings shows a runtime snapshot at page load. The local read-only
+`GET /api/capabilities` reports offline mode, each engine's verified source
+or unloaded status, a startup NumPy import and array check, and an optional
+manifest result. A verified cache means the in-memory engine passed its
+pin on load. Restart to check replaced files. NumPy is optional for core
+Bridge tasks. Its check does not qualify audio software or hardware.
+
+Offline startup skips Git and reports unknown revision and checkout state
+in `/api/build`. An optional `--build-manifest PATH` accepts at most 512
+UTF-8 bytes with exactly three unique JSON keys. Set `schema` to
+`bridge-pair/1`, and `bridge.py` and `index.html` to their lowercase
+SHA-256 hex digests. The unsigned match ID derives from both local files
+at startup. It covers neither other files nor the browser's cached page.
+It never establishes authenticity, Git revision or clean status. Bad input
+reports `unverified` without returning supplied fields or file paths.
 
 ## Load on MONTAGE M
 

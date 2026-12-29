@@ -9,6 +9,8 @@ import os
 import secrets
 import selectors
 import signal
+import stat
+from socketserver import TCPServer
 import subprocess
 import sys
 from hashlib import sha256
@@ -123,9 +125,9 @@ def startup_revision():
 
 
 @cache
-def startup_build():
+def startup_build(offline=False):
     started = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    revision, state = startup_revision()
+    revision, state = ("unknown", "unknown") if offline else startup_revision()
     return {"revision": revision, "state": state, "started": started,
             "startupId": secrets.token_hex(8)}
 
@@ -231,7 +233,10 @@ window.addEventListener('message',e=>{
 </script>"""
 
 def prepare_forge(path):
-    raw = path.read_bytes() if path else get(FORGE)
+    return _forge(path.read_bytes() if path else get(FORGE))
+
+
+def _forge(raw):
     if sha256(raw).hexdigest() != FORGE_SHA:
         raise ValueError("Converter checksum mismatch. Use the verified YSFC Forge v1.74 HTML.")
     # The isolated converter frame cannot use browser storage. Keep its settings in this frame only.
@@ -240,7 +245,10 @@ def prepare_forge(path):
     return html.replace("</body>", INJECT + "</body>", 1).encode()
 
 def prepare_merger(path=None):
-    raw = path.read_bytes() if path else get(MERGER)
+    return _merger(path.read_bytes() if path else get(MERGER))
+
+
+def _merger(raw):
     if sha256(raw).hexdigest() != MERGER_SHA:
         raise ValueError("Library Builder checksum mismatch. Use the verified Forge v15.93 HTML.")
     html = raw.decode("utf-8").replace("localStorage.", "bridgeStorage.")
@@ -274,6 +282,125 @@ def part_request(request):
     if not label(request["brief"]):
         raise ValueError("Describe the Part in 1–96 printable characters.")
     return {"schema": "designer-request/1", "status": "requested", "request": request}
+
+
+OFFLINE_CATALOG = "Offline mode. SoundMondo catalog unavailable. Use local files in Library."
+OFFLINE_CSP = ("default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; "
+               "style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; "
+               "object-src 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
+def local_bytes(path, limit):
+    """Open each component relative to its pinned parent. No symlinks or FIFO waits."""
+    if (os.name != "posix" or not all(hasattr(os, key) for key in ("O_DIRECTORY", "O_NOFOLLOW", "O_NONBLOCK"))
+            or not {os.open, os.stat} <= os.supports_dir_fd or os.stat not in os.supports_follow_symlinks):
+        raise ValueError("Safe local reads unavailable")
+    if not path.name or ".." in path.parts or path.anchor == "//":
+        raise ValueError("Invalid local path")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    parent = os.open(path.anchor or ".", flags | os.O_DIRECTORY)
+    parts = path.parts[1:] if path.is_absolute() else path.parts
+    try:
+        for part in parts[:-1]:
+            child = os.open(part, flags | os.O_DIRECTORY, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        if not stat.S_ISREG(os.stat(path.name, dir_fd=parent, follow_symlinks=False).st_mode):
+            raise ValueError("Regular file required")
+        fd = os.open(path.name, flags, dir_fd=parent)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+                raise ValueError("Invalid local file")
+            with os.fdopen(fd, "rb", closefd=False) as f:
+                data = f.read(limit + 1)
+            if len(data) != info.st_size:
+                raise ValueError("Local file changed")
+            return data
+        finally:
+            os.close(fd)
+    finally:
+        os.close(parent)
+
+
+def package_pair(path):
+    """Unsigned consistency check only. Never surface caller-provided labels or revision."""
+    if path is None:
+        return "absent"
+    def unique(items):
+        if len(dict(items)) != len(items):
+            raise ValueError("Duplicate key")
+        return dict(items)
+    try:
+        doc = json.loads(local_bytes(path, 512).decode("utf-8"), object_pairs_hook=unique)
+        expected = {"schema": "bridge-pair/1"}
+        for name in ("bridge.py", "index.html"):
+            expected[name] = sha256(local_bytes(ROOT / name, MAX)).hexdigest()
+        if doc == expected:
+            return "unsigned-match-" + sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest()[:12]
+    except (OSError, ValueError, RecursionError):
+        pass
+    return "unverified"
+
+
+def numpy_ready():
+    try:
+        import numpy as np
+        return bool(np.zeros(1).size == 1)
+    except Exception:
+        return False
+
+
+class LoopbackServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer normally resolves a hostname even when bound to a numeric IP.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+def configure(server, cfg):
+    server.offline = cfg.offline
+    server.merger_path = cfg.merger_html
+    server.merger = None
+    if cfg.offline or cfg.cache_dir is not None:
+        for name, explicit, prepare in (("forge", cfg.forge_html, _forge),
+                                        ("merger", cfg.merger_html, _merger)):
+            path = explicit
+            if path is None and cfg.cache_dir is not None:
+                path = cfg.cache_dir / (name + ".html")
+            if path is None:
+                raise ValueError(f"Offline mode requires --{name}-html or --cache-dir.")
+            try:
+                setattr(server, name, prepare(local_bytes(path, MAX)))
+            except (OSError, ValueError):
+                raise ValueError(f"Cannot verify local {name}. Check the file, path and pinned version.") from None
+        server.inputs = {"forge": "file" if cfg.forge_html else "cache",
+                         "merger": "file" if cfg.merger_html else "cache"}
+    else:
+        server.forge = prepare_forge(cfg.forge_html)
+        server.inputs = {"forge": "file" if cfg.forge_html else "upstream",
+                         "merger": "file" if cfg.merger_html else "upstream"}
+    server.package = package_pair(cfg.build_manifest)
+    server.numpy = numpy_ready()
+    server.build = startup_build(True) if cfg.offline else startup_build()
+
+
+def capabilities(server):
+    return {"offline": server.offline, "numpy": server.numpy, "package": server.package,
+            "forge": "verified-" + server.inputs["forge"],
+            "merger": "verified-" + server.inputs["merger"] if server.merger is not None else "not-loaded"}
+
+
+def runtime_label(server):
+    c = capabilities(server)
+    mode = "Offline" if c["offline"] else "Network enabled"
+    numpy = "available" if c["numpy"] else "unavailable"
+    def engine(name):
+        return {"verified-cache": "verified from cache", "verified-file": "verified from file",
+                "verified-upstream": "verified from upstream", "not-loaded": "not loaded"}[c[name]]
+    package = c["package"].replace("unsigned-match-", "matched at startup · ID ")
+    return (f"{mode} · Forge {engine('forge')} · Merger {engine('merger')} · NumPy {numpy} · "
+            f"Unsigned two-file manifest {package}")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -557,13 +684,32 @@ class Handler(BaseHTTPRequestHandler):
                 return
             p = urlsplit(self.path)
             q = parse_qs(p.query)
-            if p.path == "/":
-                self.reply(200, (ROOT/"index.html").read_bytes(), "text/html; charset=utf-8")
+            offline = getattr(self.server, "offline", False)
+            if offline and p.path in {"/api/sounds", "/api/sysex", "/api/performance"}:
+                self.reply(503, json.dumps({"error": OFFLINE_CATALOG}).encode(), "application/json")
+            elif p.path == "/":
+                page = (ROOT/"index.html").read_bytes()
+                if hasattr(self.server, "inputs"):
+                    page = page.replace(b"<!-- bridge-runtime -->", runtime_label(self.server).encode())
+                if offline:
+                    page = page.replace(b' href="https://', b' data-disabled-link="https://')
+                    page = page.replace(b"Enter the number from the end of a SoundMondo profile link.",
+                                        OFFLINE_CATALOG.encode())
+                self.reply(200, page, "text/html; charset=utf-8", OFFLINE_CSP if offline else None)
+            elif p.path == "/api/capabilities":
+                if len(self.headers.get_all("Host", [])) != 1:
+                    self.send_error(403)
+                    return
+                if not hasattr(self.server, "inputs"):
+                    self.send_error(503)
+                    return
+                self.reply(200, json.dumps(capabilities(self.server)).encode(), "application/json")
             elif p.path == "/api/build":
                 if len(self.headers.get_all("Host", [])) != 1:
                     self.send_error(403)
                     return
-                self.reply(200, json.dumps(startup_build()).encode(), "application/json")
+                build = self.server.build if hasattr(self.server, "build") else startup_build()
+                self.reply(200, json.dumps(build).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
             elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js"}:
@@ -573,6 +719,8 @@ class Handler(BaseHTTPRequestHandler):
             elif p.path == "/forge-merge":
                 try:
                     if self.server.merger is None:
+                        if offline or hasattr(self.server, "inputs") and self.server.inputs["merger"] == "cache":
+                            raise ValueError("Local engine unavailable")
                         self.server.merger = prepare_merger(self.server.merger_path)
                     self.reply(200,self.server.merger,"text/html; charset=utf-8",FORGE_CSP)
                 except Exception:
@@ -602,21 +750,31 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control","no-store")
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Referrer-Policy","no-referrer")
+        if getattr(self.server, "offline", False):
+            self.send_header("X-DNS-Prefetch-Control", "off")
         if csp:
             self.send_header("Content-Security-Policy",csp)
         self.end_headers()
         self.wfile.write(body)
 
-if __name__ == "__main__":
+def main(argv=None):
     p=argparse.ArgumentParser()
+    p.add_argument("--offline", action="store_true", help="Require local engines and disable the public catalog.")
+    p.add_argument("--cache-dir", type=Path, help="Read pinned forge.html and merger.html locally, without fallback.")
+    p.add_argument("--build-manifest", type=Path, help="Check an unsigned bridge-pair/1 manifest at startup.")
     p.add_argument("--forge-html",type=Path, help="Use an existing verified Forge v1.74 HTML file.")
     p.add_argument("--merger-html",type=Path, help="Use an existing verified Forge Library Builder v15.93 HTML file.")
     p.add_argument("--port",type=int,default=8765)
-    cfg=p.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1",cfg.port),Handler) as server:
-        server.forge=prepare_forge(cfg.forge_html)
-        server.merger=None
-        server.merger_path=cfg.merger_html
-        label = startup_label(startup_build())
-        print(f"Open http://127.0.0.1:{server.server_port}\n{label}", flush=True)
+    cfg=p.parse_args(argv)
+    with LoopbackServer(("127.0.0.1",cfg.port),Handler) as server:
+        try:
+            configure(server, cfg)
+        except ValueError as exc:
+            p.error(str(exc))
+        label = startup_label(server.build)
+        print(f"Open http://127.0.0.1:{server.server_port}\n{label}\n{runtime_label(server)}", flush=True)
         server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
