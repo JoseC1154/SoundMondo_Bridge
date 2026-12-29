@@ -150,6 +150,7 @@ function analyze({tracks,rate,bits,length},from,to) {
   const first=norm.findIndex(v=>v>=.1);
   const last=norm.length-1-norm.slice().reverse().findIndex(v=>v>=.1);
   if (last-first>=9 && norm.slice(first,last+1).every(v=>v>=.05)) {
+    result.activeBlocks=[first,last];
     result.rise=edge(norm);
     const tail=selected.every(t=>t.subarray(env.length*step).every(x=>Math.abs(x)<high*.1));
     if (tail) result.fade=edge(norm.reverse());

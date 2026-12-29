@@ -8,7 +8,85 @@
   const canvas=el('wave'), ctx=canvas.getContext('2d');
   let worker, overview;
 
+  const candidate=el('candidate'), offset=el('offset'), confirm=el('confirm'), output=el('comparison');
+  let comparison;
+  function invalidate() {
+    comparison?.terminate();
+    comparison=null;
+    output.textContent='';
+  }
+  function drop() {
+    invalidate();
+    candidate.value='';
+    offset.value='0';
+    confirm.checked=false;
+  }
+  function issue(r) {
+    if (r.rails || r.peak>=.999) return 'possible clipping or near full scale.';
+    if (r.rms<.001) return 'silent or too quiet. Use at least −60 dBFS RMS.';
+    if (!r.pitch) return 'ambiguous pitch. Try one steady note with less noise.';
+    if (!r.activeBlocks) return 'choose one continuous note.';
+    return '';
+  }
+  function compare(a,b) {
+    const x=a.result,y=b.result;
+    if (a.rate!==b.rate || a.channels!==b.channels || a.bits!==b.bits || x.b-x.a!==y.b-y.a)
+      return 'Match sample rate, channels, encoding and frame count.';
+    if (issue(y)) return 'Candidate · '+issue(y);
+    if (Math.max(x.pitch,y.pitch)>1.01*Math.min(x.pitch,y.pitch))
+      return 'Estimated pitches differ by more than 1%. Match the note.';
+    if (x.activeBlocks.some((v,i)=>Math.abs(v-y.activeBlocks[i])>5))
+      return 'Note boundaries differ by more than 50 ms. Check alignment and hold.';
+    const signed=(n,d)=>Number(n.toFixed(d))>0?'+'+n.toFixed(d):n.toFixed(d);
+    const level=v=>(20*Math.log10(v)).toFixed(2);
+    const windowText=r=>r.a+'–'+r.b;
+    const timing=(u,v)=>u && v?u+' → '+v+' ms ('+signed(v-u,0)+' ms)':'Unresolved or below 10 ms';
+    const shift=y.centroid-x.centroid;
+    return [
+      'Reference → candidate · differences are candidate minus reference',
+      'Frames '+windowText(x)+' → '+windowText(y)+' (end excluded) · '+a.rate+' Hz',
+      'Estimated pitch '+x.pitch.toFixed(1)+' → '+y.pitch.toFixed(1)+' Hz',
+      'RMS '+level(x.rms)+' → '+level(y.rms)+' dBFS ('+signed(20*Math.log10(y.rms/x.rms),2)+' dB)',
+      'Peak '+level(x.peak)+' → '+level(y.peak)+' dBFS',
+      'Centroid '+x.centroid.toFixed(1)+' → '+y.centroid.toFixed(1)+' Hz ('+signed(shift,1)+' Hz)',
+      'Rise · '+timing(x.rise,y.rise),
+      'Fade · '+timing(x.fade,y.fade)
+    ].join('\n');
+  }
+  candidate.onchange=offset.oninput=()=>{ invalidate(); confirm.checked=false; };
+  confirm.onchange=invalidate;
+  el('drop').onclick=()=>{ drop(); candidate.focus(); };
+  el('pair').onsubmit=e=>{
+    e.preventDefault();
+    invalidate();
+    const ref=overview, file=candidate.files[0], from=offset.valueAsNumber;
+    if (!ref?.result || el('result').hidden) return;
+    const r=ref.result;
+    if (issue(r)) { output.textContent='Reference · '+issue(r); return; }
+    if (!file || !file.size || file.size>32*1024*1024) {
+      output.textContent='Choose a nonempty candidate WAV up to 32 MiB.';
+      return;
+    }
+    if (!Number.isFinite(from) || from<0) { output.textContent='Enter a nonnegative start.'; return; }
+    if (!confirm.checked) { output.textContent='Confirm the matched recording conditions first.'; return; }
+    const job=comparison=new Worker('/reference_worker.js');
+    output.textContent='Checking candidate…';
+    job.onerror=()=>{
+      if (comparison!==job) return;
+      invalidate();
+      output.textContent='Comparison unavailable. Reload the local Bridge.';
+    };
+    job.onmessage=({data})=>{
+      if (comparison!==job) return;
+      invalidate();
+      output.textContent=data.error?'Candidate · '+data.error:compare(ref,data);
+    };
+    const first=Math.round(from*ref.rate);
+    job.postMessage({file,range:[first/ref.rate,(first+r.b-r.a)/ref.rate]});
+  };
+
   function cancel() {
+    drop();
     worker?.terminate();
     worker=null;
     el('result').hidden=true;

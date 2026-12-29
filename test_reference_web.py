@@ -14,6 +14,14 @@ def signal(kind="tone", bits=16, rate=48000, stereo=False, seconds=1):
     x = .5*np.sin(2*np.pi*440*t)
     if kind == "edges":
         x *= np.clip(np.minimum((t-.1)/.2, (.9-t)/.3), 0, 1)
+    elif kind == "bright":
+        x = .5*x + .15*np.sin(2*np.pi*880*t)
+    elif kind == "higher":
+        x = .5*np.sin(2*np.pi*660*t)
+    elif kind == "faster":
+        x *= np.clip(np.minimum((t-.1)/.1, (.9-t)/.2), 0, 1)
+    elif kind == "gap":
+        x[(t>.4)&(t<.6)] = 0
     elif kind == "noise":
         x = np.random.default_rng(72).uniform(-.2, .2, len(t))
     elif kind == "unstable":
@@ -163,6 +171,70 @@ class Reference(unittest.TestCase):
         self.page.click("#ref-clear")
         self.assertFalse(self.page.is_visible("#ref-selection"))
         self.assertTrue(self.page.is_visible("#ay-prepare"))
+
+    def pair(self, raw, expected, offset="0", attest=True):
+        p = self.page
+        p.set_input_files("#ref-candidate",dict(name="take.wav", mimeType="audio/wav",buffer=raw))
+        p.fill("#ref-offset",offset)
+        self.assertFalse(p.is_checked("#ref-confirm"))
+        if attest:
+            p.check("#ref-confirm")
+        p.click("#ref-pair button[type=submit]")
+        result = p.locator("#ref-comparison")
+        result.filter(has_text=expected).wait_for()
+        return result.inner_text()
+
+    def test_compare(self):
+        self.load(signal())
+        self.run_segment()
+        self.pair(signal(),"Confirm",attest=False)
+        out = self.pair(signal("bright",seconds=1.5),"Centroid",".5")
+        self.assertIn("24000–72000",out)
+        self.assertIn("+116.5 Hz",out)
+        self.assertIn("-4.69 dB",out)
+        self.assertIn("Unresolved",out)
+        self.page.set_viewport_size({"width":390,"height":844})
+        self.assertTrue(self.page.locator("#ref-panel").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+        self.load(signal("edges"))
+        self.run_segment()
+        out = self.pair(signal("faster"),"Rise")
+        import re
+        changes = re.findall(r"\((-?\d+) ms\)",out)
+        self.assertEqual(len(changes),2,out)
+        for delta in changes:
+            self.assertAlmostEqual(int(delta),-80,delta=20)
+
+    def test_incompatible(self):
+        self.load(signal())
+        self.run_segment()
+        for raw,why in [(signal("noise"),"ambiguous"),(signal("unstable"),"ambiguous"),
+                        (signal("gap"),"ambiguous"),(signal("clip"),"clipping"),
+                        (signal("higher"),"pitches"),(signal("silence"),"silent"),
+                        (signal("split"),"boundaries"),(signal(seconds=.99),"within"),
+                        (signal()[:-1],"Invalid"),(signal(rate=44100),"sample rate"),
+                        (signal(bits=24),"encoding"),(signal(stereo=True),"channels")]:
+            self.assertNotIn("Centroid",self.pair(raw,why))
+        self.pair(signal("edges"),"boundaries")
+        self.pair(signal(),"nonnegative","-1")
+        self.load(signal("noise"))
+        self.run_segment()
+        self.pair(signal(),"Reference · ambiguous")
+
+    def test_cancel_comparison(self):
+        self.load(signal())
+        self.run_segment()
+        p = self.page
+        self.pair(signal(),"Centroid")
+        for field in ("offset","start"):
+            p.check("#ref-confirm")
+            p.evaluate("""id=>{
+                document.querySelector('#ref-pair').requestSubmit();
+                document.querySelector('#ref-'+id).dispatchEvent(new Event('input'));
+            }""",field)
+            self.assertFalse(p.is_checked("#ref-confirm"))
+            self.assertEqual(p.text_content("#ref-comparison"),"")
+        self.assertFalse(p.is_visible("#ref-pair"))
+        self.assertEqual(p.input_value("#ref-candidate"),"")
 
     def test_hosted(self):
         from bridge import ROOT

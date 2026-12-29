@@ -45,3 +45,31 @@ The 440 Hz opposite-polarity fixture should measure −9.03 dBFS RMS,
 −6.02 dBFS peak and about 440 Hz for both spectral measures. The timed
 ramp should yield roughly 160 ms rise and 240 ms fade. Noise, alternating
 pitch, clipping and silence should withhold pitch.
+
+## Compare one candidate at a time
+
+After analysis, choose a permitted isolated candidate WAV, enter its start
+in seconds and confirm matching performance and recording conditions.
+Use the same portion of the same note. The start rounds to the nearest
+reference frame. The candidate must contain the entire selection at the
+same rate, channel count and encoding. Replace or clear the candidate
+to try another take. Editing the reference clears both the comparison
+and the candidate. No time stretching, normalization or alignment search.
+
+Comparison requires both selections to have RMS at least −60 dBFS, peak
+below 0.999, a stable estimated pitch as above, and one continuous event
+by the ten-block rule. The higher pitch must be within 1% of the lower.
+First and last complete 10 ms blocks reaching 10% of each peak block RMS
+must agree within five blocks respectively. These conservative screens
+reduce comparisons across different note sections. They may reject valid
+slow pads or contrasting decays. Continuous tones can fill both windows
+without resolved edges. Brief noise between FFT windows, earlier limiting,
+detuning, background tones, or an offset within a sustain can go undetected.
+
+Differences are candidate minus reference. RMS uses 20 log10 of the
+amplitude ratio. Centroid shifts describe spectral balance and can depend
+on pitch. Timing differences are shown only for two resolved nonzero
+durations, with 10 ms granularity. One pair cannot establish reproducibility,
+source, perceived similarity or a synth adjustment. Recheck with fresh takes.
+In the synthetic test, adding a harmonic while reducing the fundamental
+raises centroid by about 116 Hz while lowering RMS by about 4.69 dB.

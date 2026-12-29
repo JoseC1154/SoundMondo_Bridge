@@ -1434,6 +1434,8 @@ iframe{display:none}
 #ref-panel p,#ref-panel .panel-head{margin:10px 0}
 #ref-panel input{display:block;width:100%;margin-top:5px}
 #ref-wave{display:block;background:#101725;width:100%;height:90px;border-radius:6px}
+#ref-panel #ref-confirm{display:inline;width:auto}
+#ref-comparison{white-space:pre-line;font-variant-numeric:tabular-nums}
 #ref-form,#ref-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;align-items:end;margin:12px 0}
 #ref-metrics div{padding:10px;background:var(--accent-blue-soft);border-radius:6px}
 #ref-metrics dt{color:var(--text-secondary);font-size:13px}
@@ -1796,7 +1798,7 @@ iframe{display:none}
             <label hidden>Target Part (1–16)<input id="plan-target" type="number" min="1" max="16" step="1" disabled required></label>
             <button type="submit" class="btn-primary">Preview plan</button>
           </form>
-          <p class="panel-note">Reviewing a request only checks the plan. File creation uses the separate single-Part controls. MODX M is planned separately.</p>
+          <p class="panel-note">Reviewing a request only checks the plan. For a separate draft, use the single-Part controls or choose “Change an existing Performance” and inspect a compatible ESP .Y2L below. MODX M is planned separately.</p>
           <p role="status" id="plan-status"></p>
           <div id="plan-result"></div>
         </section>
@@ -1818,15 +1820,27 @@ iframe{display:none}
         </section>
 
         <section class="panel" id="esp-panel" hidden aria-labelledby="esp-heading">
-          <div class="panel-head"><h3 id="esp-heading">Review an ESP library</h3><span class="badge badge-exp">Experimental · Y2L</span></div>
-          <p>Choose one local Forge 5.1.2 library with a single Performance and 2–8 contiguous AWM2 Parts. For MODX .syx files use the next panel.</p>
+          <div class="panel-head"><h3 id="esp-heading">Adjust an ESP library by request or manually</h3><span class="badge badge-exp">Experimental · Y2L</span></div>
+          <p>Choose one local Forge 5.1.2 library with a single Performance and 2–8 contiguous AWM2 Parts. After inspection, choose “Describe a volume change” to request a separate ESP draft. This uses the file and roles below, independently of the plan above. For MODX .syx files use the next panel.</p>
           <label>Original library <input id="esp-source" type="file" accept=".y2l"></label>
           <label><input type="checkbox" id="esp-consent"> I can use this file and have auditioned this original in ESP. It is not a prior draft.</label>
           <button type="button" id="esp-inspect">Inspect library</button>
           <div id="esp-findings"></div>
           <div id="esp-controls" hidden>
             <p>Assign each Part a role. Keep one role at 0 and reduce another by 1–16 raw steps. Use the same reduction for each Part in a role. Any role shared with a reference-only Part must stay at 0.</p>
+            <label>Balance method
+              <select id="esp-method">
+                <option value="manual">Manual reductions</option>
+                <option value="request">Describe a volume change</option>
+              </select>
+            </label>
             <div id="esp-rows"></div>
+            <div id="esp-language" hidden>
+              <p id="esp-help">Try “Make the supporting pads a little quieter, keep the piano as it is” or “Lower parts 2 and 4 by four volume steps”. A little means 4 raw steps. Only Part Volume can change. All other Parts stay fixed.</p>
+              <label for="esp-brief">Volume request · limited English, up to 160 characters</label>
+              <textarea id="esp-brief" rows="3" aria-describedby="esp-help" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box"></textarea>
+              <label><input type="checkbox" id="esp-confirm"> I confirm the roles above. Supporting pads means every support pad Part. If I mention piano, I assigned it to lead keys.</label>
+            </div>
             <button type="button" id="esp-review">Review ESP balance</button>
           </div>
           <div id="esp-result"></div>
@@ -1932,7 +1946,7 @@ iframe{display:none}
           <p>Compare two steady sounds on one note. You operate ESP. No MIDI is sent and no patch or gain is changed.</p>
         </div></div>
         <details id="ref-panel" class="panel" hidden>
-          <summary>Inspect a reference WAV · Browser only</summary>
+          <summary>Inspect a reference WAV and compare a candidate · Browser only</summary>
           <p>Choose one isolated instrument recording you have permission to analyze. It stays in this tab. No separation, reconstruction, engine identification or gain adjustment.</p>
           <label>Reference WAV · Up to 32 MiB and 60 seconds
             <input type="file" id="ref-file" accept=".wav,audio/wav" aria-describedby="ref-help">
@@ -1955,6 +1969,17 @@ iframe{display:none}
             <dl id="ref-metrics"></dl>
             <p id="ref-warning" role="status"></p>
             <p>Centroid is the power-weighted mean frequency. Compare similar pitches. Timing includes effects. Articulation, key release and synth settings remain unknown.</p>
+            <h3>Compare one candidate</h3>
+            <p>Choose another permitted, isolated note with matching WAV format. Align the same part of the note at the start. The duration follows your reference. Both recordings stay in this browser.</p>
+            <form id="ref-pair" novalidate>
+              <label>Candidate WAV<input type="file" id="ref-candidate" accept=".wav,audio/wav"></label>
+              <label>Candidate start (seconds)<input type="number" id="ref-offset" min="0" step="any" value="0"></label>
+              <p><label><input type="checkbox" id="ref-confirm"> I matched pitch, velocity, hold, effects condition, recording chain and gain, with no normalization.</label></p>
+              <button type="submit">Compare selections</button>
+              <button type="button" id="ref-drop">Clear candidate</button>
+            </form>
+            <p id="ref-comparison" role="status" aria-live="polite" aria-atomic="true"></p>
+            <p>One take each. Higher centroid can suggest brightness. Window placement, noise and effects affect every estimate. RMS measures signal level. Alignment and recording conditions are unverified. No identity, patch match or gain correction is inferred.</p>
           </div>
         </details>
         <p id="ay-status" role="status" aria-live="polite">Open the local Bridge with NumPy to compare Studio One exports.</p>

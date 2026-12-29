@@ -6,6 +6,7 @@
   const source=ui('source'), consent=ui('consent'), ack=ui('ack'), status=ui('status');
   const rows=ui('rows'), findings=ui('findings'), result=ui('result'), download=ui('download');
   const roles=['lead-keys','support-pad','strings','accent','bass','texture','secondary-keys','lead'];
+  const method=ui('method'), brief=ui('brief'), confirmRoles=ui('confirm');
   const encode=s=>new TextEncoder().encode(s);
   const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   const hex=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s);
@@ -37,9 +38,19 @@
     status.textContent='';
     busy(false);
   }
-  function reset() {
+  function configure() {
     clear();
+    confirmRoles.checked=false;
+    const describe=method.value==='request';
+    ui('language').hidden=!describe;
+    ui('review').textContent=describe?'Review requested changes':'Review ESP balance';
+    for(const {trim} of fields || []) trim.parentElement.hidden=describe;
+  }
+  function reset() {
     original=fields=null;
+    method.value='manual';
+    brief.value='';
+    configure();
     rows.replaceChildren();
     findings.replaceChildren();
     ui('controls').hidden=true;
@@ -49,19 +60,50 @@
   function revoke() { consent.checked=false; reset(); }
   for(const event of ['input','change']) {
     source.addEventListener(event,revoke);
-    rows.addEventListener(event,clear);
+    rows.addEventListener(event,configure);
+    method.addEventListener(event,configure);
+    brief.addEventListener(event,configure);
+    confirmRoles.addEventListener(event,clear);
+    $('plan-model').addEventListener(event,revoke);
     scope.addEventListener(event,revoke);
   }
+  const view=$('view-designer');
+  new MutationObserver(()=>{if(view.hidden) revoke();}).observe(view,{attributes:true,attributeFilter:['hidden']});
   consent.onchange=reset;
   ack.onchange=()=>{if(pending) clear(); else busy(false);};
   window.addEventListener('pagehide',revoke);
   reset();
 
+  // Whole phrases only. No inference from names and no expansion of numbered targets.
+  function reductions() {
+    if(method.value==='manual') return fields.map(f=>f.trim.valueAsNumber);
+    check(method.value==='request' && confirmRoles.checked,'Confirm your Part roles for this request.');
+    const hint='Use the pad example above or “Lower part 2 by 4 volume steps”. Use 1–16 steps, with no extra instructions.';
+    check(brief.value.length<=160 && /^[ -~]+$/.test(brief.value),hint);
+    const text=brief.value.trim().toLowerCase().replace(/ +/g,' ').replace(/\.$/,'');
+    const pads=/^make the supporting pads a little quieter(, keep the piano as it is)?$/.exec(text);
+    if(pads) {
+      const has=r=>fields.some(f=>f.role.value===r);
+      check(has('support-pad'),'Assign the support pad role or specify Part numbers.');
+      check(!pads[1] || has('lead-keys'),'Identify the piano as lead keys or omit the piano clause.');
+      return fields.map(f=>f.role.value==='support-pad'?4:0);
+    }
+    const match=/^lower (part [1-8]|parts [1-8](?: and [1-8]){1,7}) by ([a-z]+|[1-9]|1[0-6]) volume (steps?)$/.exec(text);
+    check(match,hint);
+    const words='one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen'.split(' ');
+    const amount=Number(match[2]) || words.indexOf(match[2])+1;
+    check(amount>0 && match[3]===(amount===1?'step':'steps'),hint);
+    const ids=match[1].match(/[1-8]/g).map(Number);
+    check(new Set(ids).size===ids.length && ids.every(n=>n<=fields.length),
+      'List each existing Part once. This Performance has '+fields.length+' Parts.');
+    return fields.map((_,i)=>ids.includes(i+1)?amount:0);
+  }
   function intent() {
+    const values=reductions();
     const groups=new Map();
     const lockedRoles=new Set(original.reference_only_parts.map(n=>fields[n-1].role.value));
-    fields.forEach(({role,trim},i)=>{
-      const value=trim.valueAsNumber;
+    fields.forEach(({role},i)=>{
+      const value=values[i];
       check(roles.includes(role.value),'Choose a role for Part '+(i+1)+'.');
       check(Number.isInteger(value) && value>=0 && value<=16 && value<original.parts[i].original,
         'Part '+(i+1)+' must stay above zero with at most 16 steps of reduction.');
@@ -69,7 +111,7 @@
         'A role shared with a reference-only Part must stay at 0. Choose another role to reduce.');
       if(!groups.has(role.value)) groups.set(role.value,{role:role.value,parts:[],reduce:value});
       const group=groups.get(role.value);
-      check(group.reduce===value,'Use the same reduction for the same role.');
+      check(group.reduce===value,'Use the same reduction for the same role. Include every Part in the role or choose distinct roles.');
       group.parts.push(i+1);
     });
     const list=Array.from(groups.values());
@@ -133,9 +175,11 @@
     const job=pending=new AbortController(), timer=setTimeout(()=>job.abort(),30000);
     busy(true);
     status.textContent='Checking locally…';
+    const wording=method.value==='request'?brief.value:null;
     let request;
     function guard() {
       job.signal.throwIfAborted();
+      check(wording===(method.value==='request'?brief.value:null) && (!save || ticket?.wording===wording));
       check(job===pending && file===source.files[0] && consent.checked && scope.value==='modify' &&
         panel.getClientRects().length && (!request?.intent || equal(request.intent,intent())));
       if(save) check(ticket && approved===ticket && ack.checked && !ui('export').hidden &&
@@ -184,8 +228,9 @@
       check(hex(data.ticket) && hex(risk) && await digest(encode(JSON.stringify(canonical(review))))===risk);
       guard();
       const expected=raw.slice(0), edits=[];
+      const values=reductions();
       const parts=original.parts.map((p,i)=>{
-        const reduce=fields[i].trim.valueAsNumber, proposed=p.original-reduce;
+        const reduce=values[i], proposed=p.original-reduce;
         if(reduce) {
           new Uint8Array(expected)[p.offset]=proposed;
           edits.push({offset:p.offset,old:p.original,new:proposed});
@@ -200,13 +245,19 @@
         review.record===original.record && equal(review.warnings.slice(0,original.warnings.length),original.warnings) &&
         review.draft===await digest(expected));
       guard();
+      if(wording!==null) {
+        add(result,'h4','Proposed Part Volume changes · '+file.name);
+        add(result,'p',wording);
+        add(result,'p','Original → proposed · raw steps only. All other bytes unchanged. Audition the separate draft in ESP.');
+      }
       for(const p of parts) add(result,'p','Part '+p.part+' · '+p.role+' · '+p.original+' → '+p.proposed+
-        (original.reference_only_parts.includes(p.part)?' · Reference only · unchanged':''));
+        (original.reference_only_parts.includes(p.part)?' · Reference only · unchanged':
+          p.reduce?' · −'+p.reduce+(p.reduce===1?' raw step':' raw steps'):' · unchanged'));
       for(const w of review.warnings) add(add(result,'p'),'strong',w);
       const evidence=add(result,'details');
       add(evidence,'summary','Review digest and exact changes');
       add(evidence,'pre',JSON.stringify(data.report,null,2));
-      approved={intent:request.intent,id:data.ticket,risk,draft:review.draft,visible:findings.textContent+result.textContent};
+      approved={wording,intent:request.intent,id:data.ticket,risk,draft:review.draft,visible:findings.textContent+result.textContent};
       ui('export').hidden=false;
       status.textContent='Structural review complete. One download within five minutes.';
     } catch(error) {

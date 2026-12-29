@@ -9,23 +9,49 @@ persistent history, proof of origin or proof that a file will play.
 
 ## Local Designer
 
-1. Choose **Change an existing Performance** in Designer. In **Review an
-   ESP library**, select the authorized original .Y2L and confirm you have
+1. Choose **Change an existing Performance** in Designer. In **Adjust an
+   ESP library by request or manually**, select the authorized original .Y2L and confirm you have
    auditioned it. This panel is independent of the single-Part request
    and MODX .syx panel. Hosted previews keep it hidden.
 2. Choose **Inspect library**. Review the Part levels, checked receive
    switches, controller slots and warnings. Any blocker withholds the
    role controls. Unknown layouts cannot use another approval path here.
-3. Assign every role and reduction. Reference-only Parts are locked at
+3. Assign a role to every Part. Choose **Manual reductions** to enter each
+   reduction, or **Describe a volume change** for the requests below. Reference-only Parts are locked at
    zero reduction. Any role they share must also stay at zero. Check the
    Common sidechain words, keep dormant arps off and listen for the
-   listed controller effects in a manual ESP trial. Choose **Review ESP balance**.
+   listed controller effects in a manual ESP trial. Choose **Review ESP balance**
+   or **Review requested changes**.
    Inspect the before/after levels, warnings and exact byte changes.
 4. To request a separate trial, acknowledge the risks and click
    **Download separate ESP draft (.Y2L)**. Keep the original. The embedded
    name and IDs remain unchanged. Use a private folder and isolated ESP
    session. Browser download location, permissions and file conflicts
    follow browser settings. Only the CLI enforces the POSIX checks below.
+
+### Describe a volume change
+
+Confirm the roles after typing. The browser accepts a single English request
+of up to 160 printable ASCII characters. Case and repeated spaces do not
+matter. A final period is optional.
+
+- “Make the supporting pads a little quieter, keep the piano as it is”
+  reduces every **support pad** by 4 raw steps. The piano clause requires
+  a **lead keys** role and can be omitted. You identify the piano yourself.
+- “Lower parts 2 and 4 by four volume steps” targets those two Parts only.
+  Join Part numbers with “and”. For one Part, try “Lower part 2 by 1 volume
+  step”. Use digits or English words for amounts from one to sixteen.
+
+The browser rejects extra instructions, unavailable Parts, repeated numbers
+and incomplete role groups. It never guesses from Part names. Keep at least
+one unchanged role. Manual reduction values are ignored in request mode.
+A step is a stored Part Volume increment. The audible difference depends on
+the Performance and controllers. Listen before adopting a draft.
+
+Only the structured roles and reductions travel with the source to the local
+Bridge. Request text stays in the page. Changing the wording, roles or mode
+clears the displayed approval. Leaving Designer requires a new inspection.
+The server's one-use ticket binds the source and structured proposal.
 
 The local Bridge accepts bounded bytes and JSON on /api/esp-balance.
 It accepts no path and never invokes the CLI. Each stage rereads the
