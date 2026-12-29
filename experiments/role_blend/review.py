@@ -47,3 +47,21 @@ def process(body):
     if any(row["role"] is None for row in result["balance"]):
         raise ValueError("Assign an explicit role to every Part.")
     return result
+
+
+# Seventh record is the complete library from a fresh conversion of the draft.
+MAX_EXPORT = MAX_SIZE + 4 + forge_size(8) + 24020
+
+
+def export_receipt(body):
+    from synth_intelligence.attack_library import validate_balance
+    if not 28 < len(body) <= MAX_EXPORT:
+        raise ValueError("Invalid draft package size.")
+    sizes = unpack(">7I", body[:28])
+    if sum(sizes)+28 != len(body) or not sizes[-1]:
+        raise ValueError("Incomplete draft package.")
+    end = len(body)-sizes[-1]
+    report = process(body[:24]+body[28:end])
+    record = body[end-sizes[5]:end]
+    digest = validate_balance(body[end:], record, len(report["balance"]))
+    return dict(schema="balance-export/1", review=report, library_sha256=digest)

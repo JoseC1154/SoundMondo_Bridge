@@ -89,6 +89,19 @@ class ReviewTests(unittest.TestCase):
             def review():
                 q("#balance-review").click()
                 page.wait_for_function("!document.querySelector('#balance-review').disabled")
+            from hashlib import sha256
+            def download(kind):
+                self.assertFalse(downloads)
+                q("#balance-"+kind).click()
+                page.wait_for_function("document.querySelector('#balance-export-status').textContent.includes('Download requested') || document.querySelector('#balance-export').hidden")
+                self.assertFalse(q("#balance-export").is_hidden(),status.inner_text())
+                page.wait_for_timeout(100)
+                self.assertEqual(len(downloads),1)
+                d=downloads.pop()
+                self.assertTrue(d.suggested_filename.startswith("Layer balance draft "))
+                raw=d.path().read_bytes()
+                self.assertIn(sha256(raw).hexdigest(),q("#balance-export-status").inner_text())
+                return raw
             file(bytes(8682))
             load()
             self.assertIn("2–8 Part",status.inner_text())
@@ -107,6 +120,18 @@ class ReviewTests(unittest.TestCase):
                     self.assertIn("Proposed 70",result.inner_text())
                     self.assertIn(str(261+138*(n-1))+" native",result.inner_text())
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+                    expected=layers(n)
+                    for i in range(1,n):
+                        expected[bytes((49,i,0))][36]=70
+                    self.assertEqual(download("syx"),_assemble(expected))
+                    lib=download("y2l")
+                    self.assertEqual(lib[:11],b"YAMAHA-YSFC")
+                    ep=int.from_bytes(lib[68:72],"big")
+                    self.assertEqual(lib[ep+36:ep+39],bytes((0,0,(1<<n)-1)))
+                    dp=int.from_bytes(lib[92:96],"big")
+                    size=int.from_bytes(lib[dp+16:dp+20],"big")
+                    report=json.loads(result.locator("pre").text_content())
+                    self.assertEqual(sha256(lib[dp+20:dp+20+size]).hexdigest(),report["forge_sha256"][1])
             file(_assemble(layers(2)))
             previous=layers(2)
             previous[bytes.fromhex("310100")][36]=70
@@ -114,7 +139,10 @@ class ReviewTests(unittest.TestCase):
             prepare()
             review()
             self.assertIn("Original 78 → Current 70 → Proposed 62",result.inner_text())
+            previous[bytes.fromhex("310100")][36]=62
+            self.assertEqual(download("syx"),_assemble(previous))
             trims.last.fill("9")
+            self.assertTrue(q("#balance-export").is_hidden())
             self.assertFalse(result.inner_text())
             review()
             self.assertIn("within 16",status.inner_text())
@@ -151,6 +179,51 @@ class ReviewTests(unittest.TestCase):
             trims.last.fill("16")
             review()
             self.assertIn("LOW RAW VOLUME: Part 2 (support-pad) 17 → 1",result.inner_text())
+            endpoint="**/api/layer-balance-export"
+            def invalid_receipt(route):
+                payload=route.fetch().json()
+                payload["review"]["balance"][1]["proposed"]=99
+                route.fulfill(json=payload)
+            page.route(endpoint,invalid_receipt,times=1)
+            def blocked():
+                q("#balance-y2l").click()
+                q("#balance-export").wait_for(state="hidden")
+                self.assertFalse(downloads)
+                self.assertIn("blocked",status.inner_text())
+            blocked()
+            page.evaluate("""() => window.addEventListener('message',e=>{
+              if(e.data?.type!=='attack-library-result') return;
+              const lib=new Uint8Array(e.data.library), pos=new DataView(lib.buffer).getUint32(92)+20;
+              switch(window.damage) {
+                case 'record': new Uint8Array(e.data.bytes)[1]^=1; break;
+                case 'mask': lib[new DataView(lib.buffer).getUint32(68)+38]^=1; break;
+                case 'metadata': lib[lib.length-1]^=1; break;
+                case 'substitute': lib[pos]^=1; break;
+                case 'append': e.data.library=new Uint8Array([...lib,0]).buffer; break;
+                case 'missing': e.data.library=null; break;
+              }
+            })""")
+            for case in ("record","mask","metadata","substitute","append","missing"):
+                page.evaluate("v=>window.damage=v",case)
+                review()
+                blocked()
+            page.evaluate("window.damage=null")
+            review()
+            trims.last.evaluate("t=>t.value='15'")
+            blocked()
+            review()
+            def revoke(route):
+                payload=route.fetch()
+                q("#balance-consent").uncheck()
+                try:
+                    route.fulfill(response=payload)
+                except Exception:
+                    if not q("#balance-export").is_hidden():
+                        raise
+            page.route(endpoint,revoke,times=1)
+            q("#balance-syx").click()
+            q("#balance-export").wait_for(state="hidden")
+            self.assertFalse(downloads)
             scope.select_option("part")
             self.assertTrue(panel.is_hidden())
             self.assertFalse(result.inner_text())
@@ -158,7 +231,7 @@ class ReviewTests(unittest.TestCase):
             self.assertEqual(page.evaluate("window.calls"),0)
             self.assertFalse(downloads)
             self.assertFalse(errors,errors)
-            self.assertEqual(set(posts),{self.origin+"/api/"+s for s in ("designer-inspect","designer-draft","layer-balance")})
+            self.assertEqual(set(posts),{self.origin+"/api/"+s for s in ("designer-inspect","designer-draft","layer-balance","layer-balance-export")})
             markup=page.request.get(self.origin).text()
             script=page.request.get(self.origin+"/layer_balance.js").text()
             page.route("https://preview.invalid/**", lambda r:

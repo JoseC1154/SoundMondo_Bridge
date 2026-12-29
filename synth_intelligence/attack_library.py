@@ -1,5 +1,5 @@
 # FILE: synth_intelligence/attack_library.py
-"""Only the pinned Forge v1.74 contiguous one-Part legacy AWM2 export.
+"""Only the pinned Forge v1.74 contiguous legacy AWM2 export.
 
 Evidence: rebuildContiguousPerfYsfc, makeEntrData, finalizePerformanceArtifact
 and makeDpfm in the SHA-pinned writer (bridge.FORGE_SHA). No template bytes
@@ -27,12 +27,24 @@ SIZES = range(BASE+2, BASE+41)
 
 def _require(ok):
     if not ok:
-        raise ValueError("Invalid one-Part library")
+        raise ValueError("Invalid contiguous AWM2 library")
 
 
 def validate(data, record):
     """Check every byte, including the Entr index and the Data it references."""
     _require(len(data) in SIZES and len(record) == 14969)
+    return _container(data, record, 1)
+
+
+def validate_balance(data, record, count):
+    """Only after the independent role-blend gate verifies this exact record."""
+    from legacy_awm2_generic_trial import forge_size
+    _require(type(count) is int and 2 <= count <= 8 and len(record) == forge_size(count))
+    _require(len(data) - len(record) + 14969 in SIZES)
+    return _container(data, record, count)
+
+
+def _container(data, record, count):
     _require(sha256(data[:64]).hexdigest() == HEADER)
     _require(data[:11] == b"YAMAHA-YSFC" and data[16:21] == b"5.1.2")
     directory = int.from_bytes(data[32:36], "big")
@@ -48,8 +60,8 @@ def validate(data, record):
         end = cursor + 8 + int.from_bytes(data[cursor+4:cursor+8], "big")
         _require(end <= len(data))
         if tag in AUXILIARY:
-            length, count = AUXILIARY[tag]
-            _require(end-cursor == 8+length and data[cursor+8:cursor+12] == pack(">I", count))
+            length, entries = AUXILIARY[tag]
+            _require(end-cursor == 8+length and data[cursor+8:cursor+12] == pack(">I", entries))
             _require(sha256(data[cursor:end]).hexdigest() == FIXED[tag])
         else:
             sections[tag] = data[cursor+8:end]
@@ -63,7 +75,7 @@ def validate(data, record):
     _require(perf and part)
     counter = int.from_bytes(data[60:64], "big")
     entry = (pack(">IIII", len(record), 12, 0x00400000, 1)
-             + bytes([2, 0, 1]) + pack(">II", 0, counter-1)
+             + bytes([2 if count == 1 else 0, 0, (1 << count)-1]) + pack(">II", 0, counter-1)
              + b"256:" + part + b":" + perf + b"\0")
     _require(sections[b"EPFM"] == pack(">I4sI", 1, b"Entr", len(entry)) + entry)
     _require(sections[b"DPFM"] == pack(">I4sI", 1, b"Data", len(record)) + record)

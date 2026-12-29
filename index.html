@@ -1773,7 +1773,7 @@ iframe{display:none}
         </section>
 
         <section class="panel" id="balance-panel" hidden aria-labelledby="balance-heading">
-          <div class="panel-head"><h3 id="balance-heading">Review layer balance</h3><span class="badge badge-exp">Experimental · report only</span></div>
+          <div class="panel-head"><h3 id="balance-heading">Review layer balance</h3><span class="badge badge-exp">Experimental · volume only</span></div>
           <p>Use this instead of the single-Part request above to compare layers in one original MODX AWM2 Performance. Choose 2–8 contiguous keyboard Parts in a .syx file. The local Bridge checks the MONTAGE M conversion in memory.</p>
           <label>Original Performance <input id="balance-original" type="file" accept=".syx"></label>
           <label>Current revision, optional · volume reductions only <input id="balance-current" type="file" accept=".syx"></label>
@@ -1786,7 +1786,14 @@ iframe{display:none}
           </div>
           <p role="status" id="balance-status"></p>
           <div id="balance-result"></div>
-          <p class="panel-note">No file creation, MIDI or playback. Check by ear before relying on a balance. The Bridge cannot detect a revision declared as a new original.</p>
+          <div id="balance-export" hidden>
+            <h4>Experimental draft export</h4>
+            <p>Save a separate file with the same embedded name. Structural checks only. No ESP or M6 audition.</p>
+            <button type="button" id="balance-syx">Export reviewed MODX .syx</button>
+            <button type="button" id="balance-y2l">Export reviewed MONTAGE M .Y2L</button>
+            <p id="balance-export-status" role="status"></p>
+          </div>
+          <p class="panel-note">No MIDI or playback. Check by ear before relying on a balance. The Bridge cannot detect a revision declared as a new original.</p>
         </section>
 
         <section class="panel" id="attack-panel" hidden aria-labelledby="attack-heading">

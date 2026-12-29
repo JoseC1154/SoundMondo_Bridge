@@ -1,5 +1,5 @@
 // FILE: layer_balance.js
-// Local Designer only. No mixer state, Library entry, file output or device access.
+// Local Designer only. No mixer state, Library entry, automatic downloads or device access.
 (() => {
   if (!isLocal) return;
   const el = id => $('balance-'+id);
@@ -9,7 +9,8 @@
   const scope=$('plan-scope'), files=()=>[el('original').files[0],el('current').files[0]];
   const empty=new ArrayBuffer(0);
   const recordSize=n=>14969+8273*(n-1);
-  let snapshot, pending;
+  const exports=el('export'), exportStatus=el('export-status');
+  let snapshot, pending, approved;
   function add(parent,tag,text) {
     const node=document.createElement(tag);
     if (text!==undefined) node.textContent=text;
@@ -19,6 +20,9 @@
   function clear() {
     pending?.abort();
     pending=null;
+    approved=null;
+    exports.hidden=true;
+    exportStatus.textContent='';
     load.disabled=review.disabled=false;
     result.replaceChildren();
     status.textContent='';
@@ -48,7 +52,8 @@
     return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),
                       n=>n.toString(16).padStart(2,'0')).join('');
   }
-  function forge(bytes,n,signal) {
+  function forge(bytes,n,signal,library=false) {
+    const type=library?'attack-library':'legacy-dpfm';
     signal.throwIfAborted();
     const id=crypto.randomUUID(), copy=bytes.slice(0);
     return new Promise((resolve,reject)=>{
@@ -63,14 +68,18 @@
         reject(Error('Forge could not convert this source. Check the local converter and MODX AWM2 format.'));
       }
       function receive(e) {
-        if(e.source!==frame.contentWindow || e.data?.id!==id || e.data.type!=='legacy-dpfm-result') return;
+        if(e.source!==frame.contentWindow || e.data?.id!==id || e.data.type!==type+'-result') return;
         if(!(e.data.bytes instanceof ArrayBuffer) || e.data.bytes.byteLength!==recordSize(n)) return fail();
         cleanup();
-        resolve(e.data.bytes.slice(0));
+        const record=e.data.bytes.slice(0);
+        if(!library) return resolve(record);
+        const lib=e.data.library;
+        if(!(lib instanceof ArrayBuffer) || lib.byteLength>recordSize(n)+24020) return fail();
+        resolve({record,library:lib.slice(0)});
       }
       signal.addEventListener('abort',fail);
       window.addEventListener('message',receive);
-      try { frame.contentWindow.postMessage({type:'legacy-dpfm',id,name:'Blend',bytes:copy},'*',[copy]); }
+      try { frame.contentWindow.postMessage({type,id,name:'Blend',bytes:copy},'*',[copy]); }
       catch { fail(); }
     });
   }
@@ -228,6 +237,9 @@
         const recordHash=await hash(after);
         guard();
         display(report,data,intent,levels,digest,draft,recordHash);
+        approved={data,draft,digest,recordHash,intent:JSON.stringify(intent),
+          report:JSON.stringify(report),visible:result.textContent};
+        exports.hidden=false;
         status.textContent='Structural review complete. Listening required.';
       }
     } catch(error) {
@@ -238,6 +250,54 @@
       if(controller===pending) {pending=null; load.disabled=review.disabled=false;}
     }
   }
+  async function save(extension) {
+    if(pending || !approved || exports.hidden) return;
+    const ticket=approved, {data,draft,digest,recordHash,intent}=ticket;
+    const controller=pending=new AbortController(), signal=controller.signal;
+    const timer=setTimeout(()=>controller.abort(),60000);
+    function guard() {
+      signal.throwIfAborted();
+      if(pending!==controller || ticket!==approved || snapshot!==data || scope.value!=='modify' ||
+         !panel.getClientRects().length || !result.getClientRects().length || !consent.checked ||
+         files().some((f,i)=>f!==data.chosen[i]) || JSON.stringify(selection(data).intent)!==intent ||
+         result.textContent!==ticket.visible) throw Error();
+    }
+    async function recheck() {
+      guard();
+      for(const [i,file] of data.chosen.entries()) {
+        if(file && await hash(await file.arrayBuffer())!==(i?data.now:data.base).digest) throw Error();
+        guard();
+      }
+    }
+    try {
+      exportStatus.textContent='Rechecking the selected files and indexed library…';
+      await recheck();
+      const {record,library}=await forge(draft,data.fields.length,signal,true);
+      if(await hash(record)!==recordHash || await hash(draft)!==digest) throw Error();
+      guard();
+      const revision=data.base!==data.now;
+      const receipt=await post('layer-balance-export',[new TextEncoder().encode(intent),
+        data.base.raw,revision?data.now.raw:empty,data.base.record,revision?data.now.record:empty,
+        record,library],signal);
+      if(receipt.schema!=='balance-export/1' || JSON.stringify(receipt.review)!==ticket.report ||
+         receipt.library_sha256!==await hash(library)) throw Error();
+      await recheck();
+      guard();
+      exportFile(extension==='.syx'?draft:library,'Layer balance draft '+digest.slice(0,12),extension);
+      exportStatus.textContent='Download requested · '+extension+' · SHA-256 '+
+        (extension==='.syx'?digest:receipt.library_sha256);
+    } catch {
+      if(pending===controller) {
+        clear();
+        status.textContent='Export blocked. Check the sources and converter, then review again.';
+      }
+    } finally {
+      clearTimeout(timer);
+      if(pending===controller) pending=null;
+    }
+  }
+  el('syx').onclick=event=>event.isTrusted && save('.syx');
+  el('y2l').onclick=event=>event.isTrusted && save('.Y2L');
   load.onclick=()=>run(true);
   review.onclick=()=>run(false);
 })();

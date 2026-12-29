@@ -2,8 +2,8 @@
 # Relative balance for an existing MODX Performance
 
 Keep the lead keys fixed and bring selected support layers down together.
-This experiment reports on an in-memory volume proposal. It creates no file,
-changes no stored Performance and has no MIDI access. Both Parts and their
+The review and CLI keep the proposal in memory. Only a separate local
+Designer export button requests a download. All Parts and their
 shared Common must already belong to the same Performance.
 
 ## Local Designer
@@ -21,10 +21,33 @@ shared Common must already belong to the same Performance.
    byte changes and the revision chain. Changing roles or amounts clears
    the report. Changing files also clears all role selections and consent.
 
+4. After reviewing the proposed values and listening warnings, use
+   **Experimental draft export** to download a separate MODX .syx or
+   MONTAGE M .Y2L. Keep the original file. The embedded name stays unchanged.
+   The browser suggests a separate filename containing the draft digest prefix.
+   Neither ESP nor M6 playback has been tested.
+
+Each explicit export rereads the files, compares the displayed review and
+intent, and requests a fresh library from the same sandboxed Forge frame.
+The local /api/layer-balance-export route repeats the complete review and
+returns JSON binding it to the full library digest. The CLI and review
+receipt alone remain report-only. Both downloads require package validation.
+A failure invalidates that review. No automatic Library or device action runs.
+
+The pinned Forge v1.74 makeEntrData and rebuildContiguousPerfYsfc functions
+use the same single-Performance library geometry as the attack recipe. For
+contiguous 2–8 Parts the Entr bytes at decimal offsets 16–18 are zero followed
+by the big-endian two-byte active mask (2 raised to the Part count minus one).
+The [validator](../../synth_intelligence/attack_library.py) requires this
+mask, the exact indexed record, names, header, gap, ancillary sections and
+end of file. Its separate single-Part entry point retains the original limits.
+The tests compare synthetic downloads for every supported count and reject
+altered records, metadata, masks, trailing data, stale roles and revoked consent.
+
 The browser reads the selected files again before review. It uses the
 Bridge's sandboxed checksum-pinned Forge frame and existing local mixer
 inspect and draft endpoints. The temporary draft stays in memory for
-conversion. There is no download, Library entry, Sync or Store action.
+conversion. Review creates no download, Library entry, Sync or Store action.
 The bounded same-origin /api/layer-balance route receives an intent, source
 bytes and browser-converted records. It independently reconstructs the
 expected edits and validates the records using the same checks as the CLI.

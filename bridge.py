@@ -284,7 +284,7 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
-            if self.path == "/api/layer-balance":
+            if self.path in ("/api/layer-balance", "/api/layer-balance-export"):
                 self.balance_request()
                 return
             if self.path == "/api/attack-export":
@@ -339,6 +339,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def balance_request(self):
         from experiments.role_blend import review
+        export = self.path == "/api/layer-balance-export"
+        limit = review.MAX_EXPORT if export else review.MAX_SIZE
         if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
             self.send_error(403)
             return
@@ -348,11 +350,11 @@ class Handler(BaseHTTPRequestHandler):
         lengths = self.headers.get_all("Content-Length", [])
         if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
                 or len(lengths) != 1 or not re.fullmatch("[1-9][0-9]{0,5}", lengths[0])
-                or not 24 < int(lengths[0]) <= review.MAX_SIZE):
+                or not 24 < int(lengths[0]) <= limit):
             raise ValueError("Invalid balance review size or encoding.")
         body = self.bounded_body(int(lengths[0]))
         if body is not None:
-            self.reply(200, json.dumps(review.process(body)).encode(), "application/json")
+            self.reply(200, json.dumps(review.export_receipt(body) if export else review.process(body)).encode(), "application/json")
 
     def attack_export(self):
         if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
