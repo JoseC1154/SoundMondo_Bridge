@@ -1,0 +1,184 @@
+# FILE: test_designer_op1.py
+"""Synthetic VST3 and ZIP only. Replace pins exclusively inside tests."""
+from http.client import HTTPConnection
+import io
+import json
+import os
+from pathlib import Path
+from threading import Thread
+import unittest
+from unittest.mock import patch
+import zipfile
+
+import bridge
+from experiments import ax_op1 as ax, ax_web as web
+from test_ax_op1 import SyntheticPreset
+
+PINS = (ax.BASE, ax.EXPECTED, ax.SONG)
+API = "/api/designer-op1"
+PAGE = bytes(range(32))
+
+
+class Designer(SyntheticPreset, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = bridge.ThreadingHTTPServer(("127.0.0.1", 0), bridge.Handler)
+        cls.server.forge = (bridge.prepare_forge(Path(os.environ["PAIR_FORGE_HTML"]))
+                            if os.getenv("PAIR_FORGE_HTML") else b"<html></html>")
+        cls.url = "http://127.0.0.1:" + str(cls.server.server_port)
+        Thread(target=cls.server.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        super().setUp()
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            z.writestr("Presets/Synths/Test.vstpreset", self.start)
+            z.comment = bytes(48663 - buf.tell() - 46 - len("Presets/Synths/Test.vstpreset") - 22)
+        self.song = buf.getvalue()
+        self.assertEqual(len(self.song), 48663)
+        pin = patch.object(ax, "SONG", ax.digest(self.song))
+        pin.start()
+        self.addCleanup(pin.stop)
+        web._PENDING.clear()
+
+    def post(self, data, status=200, **headers):
+        c = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        c.request("POST", API, data, {"Origin": self.url, "Content-Type":"application/octet-stream", **headers})
+        r = c.getresponse()
+        self.assertEqual(r.status, status)
+        if status == 200:
+            self.assertEqual(r.getheader("Cache-Control"), "no-store")
+        out = r.read()
+        c.close()
+        return out
+
+    def test_transport(self):
+        review = b"R" + PAGE + bytes(32) + self.start
+        for headers, code in [({"Origin":"null"},403), ({"Host":"bad"},403),
+                              ({"Content-Length":"500000"},400), ({"Content-Type":"text/plain"},400),
+                              ({"Content-Encoding":"gzip"},400), ({"Transfer-Encoding":"chunked"},400)]:
+            self.post(review, code, **headers)
+        for bad in [review[:-1], review+b"X", review[:-1]+b"x", b"path", b"D"+review[1:],
+                    b"R"+bytes(64)+self.start, b"R"+PAGE+bytes(32)+self.end]:
+            self.post(bad, 400)
+
+    def test_binding(self):
+        for source in [self.start, self.song]:
+            def ticket():
+                return bytes.fromhex(json.loads(self.post(b"R"+PAGE+bytes(32)+source))["ticket"])
+            old, new = ticket(), ticket()
+            self.post(b"D"+PAGE+old+source, 400)
+            self.post(b"X"+PAGE+old, 400)
+            self.post(b"D"+PAGE[::-1]+new+source, 400)
+            with self.assertRaises(ValueError):
+                web.process(b"D"+PAGE+new+source, "other")
+            self.assertEqual(self.post(b"D"+PAGE+new+source), self.end)
+            self.post(b"D"+PAGE+new+source, 400)
+            token = ticket()
+            self.post(b"X"+PAGE+token)
+            self.post(b"D"+PAGE+token+source, 400)
+            token = ticket()
+            self.post(b"D"+PAGE+token+source[:-1]+b"x", 400)
+            self.post(b"D"+PAGE+token+source, 400)
+            token = ticket()
+            with patch.object(web, "monotonic", return_value=float("inf")):
+                self.post(b"D"+PAGE+token+source, 400)
+
+    @unittest.skipUnless(os.getenv("CHROMIUM_PATH"), "Set CHROMIUM_PATH")
+    def test_browser(self):
+        from playwright.sync_api import sync_playwright, expect
+        script = Path("designer_op1.js").read_text()
+        for old, new in zip(PINS, (ax.BASE, ax.EXPECTED, ax.SONG)):
+            self.assertIn(old, script)
+            script = script.replace(old, new)
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=os.environ["CHROMIUM_PATH"])
+            page = browser.new_page()
+            page.set_default_timeout(6000)
+            errors, downloads, posts = [], [], []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            page.on("download", lambda d: downloads.append(d))
+            page.on("request", lambda r: posts.append(r.url) if r.method == "POST" else None)
+            page.add_init_script("window.calls=0; navigator.requestMIDIAccess=()=>{window.calls++;throw Error()}")
+            page.route("**/*", lambda r: r.continue_() if r.request.url.startswith(self.url+"/") else r.abort())
+            page.route("**/designer_op1.js", lambda r: r.fulfill(body=script, content_type="text/javascript"))
+            page.goto(self.url)
+            page.click('.nav-btn[data-view="designer"]')
+            def q(key):
+                return page.locator("#op1-"+key)
+            def choose(data, name="x.vstpreset"):
+                q("source").set_input_files(dict(name=name, mimeType="application/octet-stream", buffer=data))
+                q("review").click()
+            scope = page.locator("#plan-scope")
+            expect(q("panel")).to_be_hidden()
+            scope.select_option("modify")
+            expect(q("panel")).to_be_visible()
+            for bad in [self.end, self.start[:-1], bytes(50000)]:
+                choose(bad)
+                expect(q("status")).to_contain_text("exact AX")
+                expect(q("ready")).to_be_hidden()
+            self.assertFalse(posts)
+            choose(self.start)
+            expect(q("ready")).to_be_visible()
+            q("ack").check()
+            scope.select_option("part")
+            expect(q("ready")).to_be_hidden()
+            scope.select_option("modify")
+            expect(q("review")).to_be_disabled()
+            choose(self.start)
+            expect(q("ready")).to_be_visible()
+            q("ack").check()
+            choose(self.end)
+            expect(q("ready")).to_be_hidden()
+            self.assertFalse(downloads)
+            for data, name in [(self.start, "<img>.vstpreset"), (self.song, "baseline.song")]:
+                choose(data, name)
+                expect(q("ready")).to_be_visible()
+                expect(q("result").locator("img")).to_have_count(0)
+                expect(q("download")).to_be_disabled()
+                page.set_viewport_size({"width":390,"height":844})
+                self.assertTrue(q("panel").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+                q("ack").check()
+                with page.expect_download() as event:
+                    q("download").click()
+                self.assertEqual(event.value.path().read_bytes(), self.end)
+                expect(q("ready")).to_be_hidden()
+            choose(self.start)
+            expect(q("ready")).to_be_visible()
+            q("ack").check()
+            page.route("**"+API, lambda r:r.fulfill(body=self.start,content_type="application/octet-stream"))
+            q("download").click()
+            expect(q("status")).to_contain_text("Verification failed")
+            self.assertEqual(len(downloads), 2)
+            self.assertEqual(set(posts), {self.url+API})
+            self.assertEqual(page.evaluate("window.calls"), 0)
+            page.unroute("**"+API)
+            # Hold the response until the user leaves this workflow.
+            held = []
+            page.route("**"+API, lambda r: held.append(r))
+            with page.expect_request("**"+API):
+                choose(self.start)
+            expect(q("status")).to_contain_text("Checking")
+            self.assertTrue(held)
+            page.click('.nav-btn[data-view="library"]')
+            held[0].abort()
+            page.click('.nav-btn[data-view="designer"]')
+            expect(q("ready")).to_be_hidden()
+            expect(q("review")).to_be_disabled()
+            post_count = len(posts)
+            page.route("https://preview.invalid/**", lambda r: r.fulfill(
+                body=Path("index.html").read_text(), content_type="text/html")
+                if r.request.url.endswith("/") else
+                r.fulfill(body=Path("designer_op1.js").read_text(), content_type="text/javascript")
+                if r.request.url.endswith("/designer_op1.js") else r.abort())
+            page.goto("https://preview.invalid/#designer")
+            scope.select_option("modify", force=True)
+            expect(q("panel")).to_be_hidden()
+            self.assertEqual(len(posts), post_count)
+            self.assertEqual(errors, [])
+            browser.close()

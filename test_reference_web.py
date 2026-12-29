@@ -1,0 +1,178 @@
+# FILE: test_reference_web.py
+"""Synthetic signals only. Use a local browser and a disposable loopback Bridge."""
+import os
+import struct
+from threading import Thread
+import unittest
+
+from bridge import Handler, ThreadingHTTPServer
+
+
+def signal(kind="tone", bits=16, rate=48000, stereo=False, seconds=1):
+    import numpy as np
+    t = np.arange(round(seconds*rate))/rate
+    x = .5*np.sin(2*np.pi*440*t)
+    if kind == "edges":
+        x *= np.clip(np.minimum((t-.1)/.2, (.9-t)/.3), 0, 1)
+    elif kind == "noise":
+        x = np.random.default_rng(72).uniform(-.2, .2, len(t))
+    elif kind == "unstable":
+        x[t>=.5] = .5*np.sin(2*np.pi*660*t[t>=.5])
+    elif kind == "split":
+        x[t>=.5] = 0
+    elif kind == "silence":
+        x *= 0
+    elif kind == "clip":
+        x = np.clip(x*3, -1, 1)
+    elif kind == "nan":
+        x[-1] = np.nan
+    if stereo:
+        x = np.stack((x,-x), axis=1)
+    if bits == 32:
+        data = x.astype("<f4").tobytes()
+    else:
+        scale = 2**(bits-1)
+        packed = np.clip(np.rint(x*scale), -scale, scale-1).astype("<i4")
+        data = packed.view("u1").reshape(-1,4)[:,:bits//8].tobytes()
+    width = bits//8*(1+stereo)
+    return struct.pack("<4sI8sIHHIIHH4sI", b"RIFF", len(data)+36, b"WAVEfmt ",
+                       16, 3 if bits==32 else 1, 1+stereo, rate, rate*width, width, bits,
+                       b"data", len(data)) + data
+
+
+@unittest.skipUnless(os.environ.get("CHROMIUM_PATH"), "requires local Chromium")
+class Reference(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        from playwright.sync_api import sync_playwright
+        cls.server = ThreadingHTTPServer(("127.0.0.1",0),Handler)
+        cls.server.forge = b"<html></html>"
+        cls.base = "http://127.0.0.1:" + str(cls.server.server_port)
+        Thread(target=cls.server.serve_forever,daemon=True).start()
+        cls.pw = sync_playwright().start()
+        cls.browser = cls.pw.chromium.launch(executable_path=os.environ["CHROMIUM_PATH"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        self.page = p = self.browser.new_page()
+        self.addCleanup(p.close)
+        self.errors = []
+        p.set_default_timeout(5000)
+        p.on("pageerror",lambda e:self.errors.append(str(e)))
+        def intercept(route):
+            req = route.request
+            if req.method != "GET" or not req.url.startswith(self.base + "/"):
+                self.errors.append(req.method + " " + req.url)
+                route.abort()
+            else:
+                route.continue_()
+        p.route("**/*",intercept)
+        p.goto(self.base)
+        p.click('.nav-btn[data-view="sound-match"]')
+        p.click("#ref-panel summary")
+        self.status = p.locator("#ref-status")
+
+    def tearDown(self):
+        self.assertEqual(self.errors,[])
+
+    def load(self, raw, text="Choose the interval"):
+        self.page.set_input_files("#ref-file",dict(name="example.wav",mimeType="audio/wav",buffer=raw))
+        self.status.filter(has_text=text).wait_for()
+        self.assertFalse(self.page.is_visible("#ref-result"))
+
+    def run_segment(self, start="0", end="1", error=None):
+        p = self.page
+        p.fill("#ref-start",start)
+        p.fill("#ref-end",end)
+        p.click("#ref-form button")
+        self.status.filter(has_text=error or "Measured").wait_for()
+        self.assertEqual(p.is_visible("#ref-result"),error is None)
+        return p.locator("#ref-metrics dd").all_text_contents()
+
+    def test_tone(self):
+        self.load(signal(bits=24,rate=44100,stereo=True))
+        r = self.run_segment()
+        self.assertEqual(r[:2],["-9.03 dBFS","-6.02 dBFS"])
+        for text in r[2:4]:
+            self.assertAlmostEqual(float(text.split()[0]),440,delta=1)
+        self.assertEqual(r[-2:],["Unresolved"]*2)
+        self.page.set_viewport_size({"width":390,"height":844})
+        self.assertTrue(self.page.locator("#ref-panel").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+
+    def test_edges(self):
+        self.load(signal("edges",32))
+        r = self.run_segment()
+        for value,expected in zip(r[-2:], (160,240)):
+            self.assertAlmostEqual(int(value.split()[0]),expected,delta=20)
+
+    def test_warnings(self):
+        for kind,text in [("noise","Pitch withheld"),("unstable","Pitch withheld"),
+                          ("silence","Digital silence"),("clip","Possible clipping")]:
+            self.load(signal(kind))
+            self.assertEqual(self.run_segment()[3],"Unresolved")
+            self.assertIn(text,self.page.inner_text("#ref-warning"))
+
+    def test_intervals(self):
+        self.load(signal("split"))
+        self.assertEqual(self.run_segment("0.8","1")[0],"−∞ dBFS")
+        self.assertAlmostEqual(float(self.run_segment("0",".2")[3].split()[0]),440,delta=1)
+        for a,b in (("0",".199"),("1","0"),("0","0")):
+            self.run_segment(a,b,"Select 0.2")
+        for a,b in (("","1"),("-1","1"),("0","1.01")):
+            self.run_segment(a,b,"within the recording")
+        self.load(signal(seconds=12.1))
+        self.run_segment("0","12")
+        self.run_segment("0","12.1","Select 0.2")
+
+    def test_bad_files(self):
+        raw = signal()
+        for data in (raw[:-1], raw.replace(b"data",b"JUNK",1), raw[:28]+bytes(4)+raw[32:]):
+            self.load(data,"Invalid")
+        self.load(signal("nan",32),"Invalid float")
+        self.load(signal(seconds=.1),"0.2 to 60")
+        self.load(signal(rate=22050),"Use mono")
+        self.page.evaluate("""() => {
+          const d = new DataTransfer();
+          d.items.add(new File([new Uint8Array(32*1024*1024+1)], 'large.wav'));
+          const picker = document.querySelector('#ref-file');
+          picker.files = d.files;
+          picker.dispatchEvent(new Event('change'));
+        }""")
+        self.assertIn("32 MiB", self.status.inner_text())
+
+    def test_stale(self):
+        self.load(signal())
+        self.run_segment()
+        self.page.evaluate("""() => {
+          document.querySelector('#ref-form').requestSubmit();
+          document.querySelector('#ref-end').dispatchEvent(new Event('input'));
+        }""")
+        self.assertFalse(self.page.is_visible("#ref-result"))
+        self.page.evaluate("""() => {
+          document.querySelector('#ref-form').requestSubmit();
+          document.querySelector('#ref-clear').click();
+        }""")
+        self.load(signal("silence"))
+        self.assertEqual(self.run_segment()[0],"−∞ dBFS")
+        self.page.click("#ref-clear")
+        self.assertFalse(self.page.is_visible("#ref-selection"))
+        self.assertTrue(self.page.is_visible("#ay-prepare"))
+
+    def test_hosted(self):
+        from bridge import ROOT
+        origin = "https://preview.invalid/"
+        def hosted(route):
+            name = route.request.url[len(origin):] or 'index.html'
+            if name in ('index.html','reference.js','audition.js'):
+                route.fulfill(path=ROOT/name)
+            else:
+                route.fulfill(status=200,body="",content_type="application/javascript")
+        self.page.route(origin+'**',hosted)
+        self.page.goto(origin)
+        self.assertTrue(self.page.locator('#ref-panel').evaluate('e=>e.hidden'))

@@ -290,6 +290,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/audition":
                 self.audition_request()
                 return
+            if self.path == "/api/designer-op1":
+                from experiments.ax_web import handle
+                handle(self)
+                return
             if self.path == "/api/esp-balance":
                 self.esp_request()
                 return
@@ -562,8 +566,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(startup_build()).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
+            elif p.path == "/designer_op1.js":
+                self.reply(200,(ROOT/"designer_op1.js").read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/forge-merge":
                 try:
                     if self.server.merger is None:

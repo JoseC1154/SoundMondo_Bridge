@@ -1395,6 +1395,11 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
+#op1-panel[hidden],#op1-ready[hidden]{display:none}
+#op1-panel{overflow-wrap:anywhere}
+#op1-panel input,#op1-panel button{max-width:100%;min-width:0}
+#op1-panel label{display:block;margin:12px 0}
+#op1-panel summary{cursor:pointer}
 :is(#balance-panel,#esp-panel)[hidden]{display:none}
 :is(#balance-panel,#esp-panel){overflow-wrap:anywhere}
 :is(#balance-panel,#esp-panel) input,:is(#balance-panel,#esp-panel) button,:is(#balance-panel,#esp-panel) select{max-width:100%;min-width:0;white-space:normal}
@@ -1423,6 +1428,17 @@ iframe{display:none}
 #inspect-result article{background:var(--bg-recess);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:14px}
 #inspect-result h3{color:var(--accent-blue-text);font-size:14px;margin:0 0 8px}
 #inspect-result p{font-size:13px;line-height:1.55;margin:4px 0}
+#ref-panel{line-height:1.5;min-width:0;overflow-wrap:anywhere}
+#ref-panel summary{cursor:pointer;color:var(--accent-blue-text);font-weight:700}
+#ref-panel :focus-visible{outline:2px solid var(--accent-blue-edge);outline-offset:2px}
+#ref-panel p,#ref-panel .panel-head{margin:10px 0}
+#ref-panel input{display:block;width:100%;margin-top:5px}
+#ref-wave{display:block;background:#101725;width:100%;height:90px;border-radius:6px}
+#ref-form,#ref-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;align-items:end;margin:12px 0}
+#ref-metrics div{padding:10px;background:var(--accent-blue-soft);border-radius:6px}
+#ref-metrics dt{color:var(--text-secondary);font-size:13px}
+#ref-metrics dd{margin:4px 0 0;font-weight:600;font-size:18px;font-variant-numeric:tabular-nums}
+#ref-status,#ref-panel #ref-warning{color:var(--accent-blue-text)}
 #ay-kit, #ay-kit .panel {display:grid; gap:14px; min-width:0; line-height:1.5}
 #ay-kit [hidden], #ay-kit[hidden]{display:none}
 #ay-kit .panel-head{margin:0}
@@ -1785,6 +1801,22 @@ iframe{display:none}
           <div id="plan-result"></div>
         </section>
 
+        <section class="panel" id="op1-panel" hidden aria-labelledby="op1-heading">
+          <div class="panel-head"><h3 id="op1-heading">CFX + FM EP · FM-X preset</h3><span class="badge badge-exp">Studio One · VST3</span></div>
+          <p>Fixed trial independent of the plan above. Part 2 · Operator 1 Level <strong>70 → 71</strong>. Operator 2 stays at 90. Operator level can affect timbre. No listening test yet.</p>
+          <p>Only the exact AX A Baseline Studio One song or its original ESP .vstpreset qualifies. Another save of the same Performance may differ. The file is checked in memory by your local Bridge.</p>
+          <label>Original file <input type="file" id="op1-source" accept=".song,.vstpreset"></label>
+          <button type="button" id="op1-review">Review OP1 change</button>
+          <p id="op1-status" role="status"></p>
+          <div id="op1-ready" hidden>
+            <p id="op1-result"></p>
+            <details><summary>Exact change and SHA-256</summary><p id="op1-evidence"></p></details>
+            <label><input type="checkbox" id="op1-ack"> I can use this source and want a separate preset with only this change.</label>
+            <button type="button" class="btn-primary" id="op1-download" disabled>Download OP1 .vstpreset</button>
+          </div>
+          <p class="panel-note">Use Studio One’s Load Preset File with ESP VST3 in a separate song. Keep the original. No Y2L, keyboard transfer or Store.</p>
+        </section>
+
         <section class="panel" id="esp-panel" hidden aria-labelledby="esp-heading">
           <div class="panel-head"><h3 id="esp-heading">Review an ESP library</h3><span class="badge badge-exp">Experimental · Y2L</span></div>
           <p>Choose one local Forge 5.1.2 library with a single Performance and 2–8 contiguous AWM2 Parts. For MODX .syx files use the next panel.</p>
@@ -1899,6 +1931,32 @@ iframe{display:none}
           <span class="badge">Supervised audition</span></div>
           <p>Compare two steady sounds on one note. You operate ESP. No MIDI is sent and no patch or gain is changed.</p>
         </div></div>
+        <details id="ref-panel" class="panel" hidden>
+          <summary>Inspect a reference WAV · Browser only</summary>
+          <p>Choose one isolated instrument recording you have permission to analyze. It stays in this tab. No separation, reconstruction, engine identification or gain adjustment.</p>
+          <label>Reference WAV · Up to 32 MiB and 60 seconds
+            <input type="file" id="ref-file" accept=".wav,audio/wav" aria-describedby="ref-help">
+          </label>
+          <p id="ref-help">Mono or stereo · 44.1 or 48 kHz · PCM16, PCM24 or float32</p>
+          <div id="ref-selection" hidden>
+            <p id="ref-format"></p>
+            <canvas id="ref-wave" width="1200" height="100" aria-hidden="true"></canvas>
+            <p>Peak overview · Blue marks the selection. Choose 0.2 to 12 seconds.</p>
+            <form id="ref-form" novalidate>
+              <label>Start (s)<input id="ref-start" type="number" min="0" step="any" required></label>
+              <label>End (s)<input id="ref-end" type="number" min="0" step="any" required></label>
+              <button class="btn-primary" type="submit">Analyze selection</button>
+            </form>
+          </div>
+          <div class="panel-head"><button type="button" id="ref-clear">Clear reference</button>
+            <span id="ref-status" role="status" aria-live="polite"></span>
+          </div>
+          <div id="ref-result" hidden>
+            <dl id="ref-metrics"></dl>
+            <p id="ref-warning" role="status"></p>
+            <p>Centroid is the power-weighted mean frequency. Compare similar pitches. Timing includes effects. Articulation, key release and synth settings remain unknown.</p>
+          </div>
+        </details>
         <p id="ay-status" role="status" aria-live="polite">Open the local Bridge with NumPy to compare Studio One exports.</p>
         <div id="ay-kit" hidden>
           <div class="panel">
@@ -2271,8 +2329,10 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 
 <script src="attack_export.js"></script>
 <script src="layer_balance.js"></script>
+<script src="designer_op1.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>
+<script src="reference.js"></script>
 <!-- Local read-only Performance planner -->
 <script id="planning-script">
 (() => {
