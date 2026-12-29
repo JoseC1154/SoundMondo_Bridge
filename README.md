@@ -545,11 +545,45 @@ the same two fields. Scope `modify` additionally requires integer `target`,
 return a transient `designer-request/1` receipt. They validate fields only.
 The text is not interpreted and the reference never opens a file.
 
-A future compatible download requires authorized sources, model and slot
+Other future downloads require authorized sources, model and slot
 verification, gain, attack, effects, polyphony and intentional controller
 checks, plus audition. For changes, require the exact source and compare a
 separate revision to preserve all other Parts and shared behavior. This
-preview creates no files, saved revisions, mixer changes or MIDI messages.
+planning step creates no files, saved revisions, mixer changes or MIDI messages.
+
+### Designer single-Part export (local preview)
+
+Select **Single playable Part** and **MONTAGE M**, type **soften the keyboard
+attack**, then choose an authorized 8,682-byte one-Part MODX AWM2 source
+in the separate draft panel. Use **Check source and request draft**. Review
+the name, source hash, any inherited assignments and the explicit Common
+Portamento change if on. Cancel if unsure. Part Portamento must be off.
+The [recipe restrictions](synth_intelligence/SOFT_ATTACK.md) apply, including
+rejection of direct attack assignments.
+
+The local Bridge accepts size-limited binary requests at `/api/attack-export`
+for source metadata, a provisional MODX draft and a final comparison. The
+browser uses the pinned Forge frame twice. Both downloads stay hidden until
+the exact draft and fresh Performance record pass independent conversion
+checks. The Bridge validates the entire .Y2L against the pinned Forge v1.74
+single-Part writer. It checks the six contiguous sections, one EPFM index
+and its exact DPFM record, including both names, with no trailing data.
+The header, gap and four ancillary chunks must match their fixed hashes.
+The browser compares the full library SHA-256 with the local verification
+receipt before offering either download. The only intended
+payload edits are +4 attack steps per enabled Element and the confirmed
+Common switch if applicable. Save the MODX .syx and MONTAGE M .Y2L as
+separate files. Their internal Performance name stays unchanged. This
+does not authorize Sync or establish playability, loudness or hardware recall.
+
+Run `python3 -B -m unittest synth_intelligence.test_recipe_export` for HTTP
+checks. With Playwright and Chromium available, run
+`python3 -B -m synth_intelligence.test_recipe_export` (optional `CHROMIUM_PATH`).
+The browser smoke test uses synthetic records, a converter stub and a
+stand-in for successful candidate conversion. Set `ATTACK_FORGE_HTML` to
+an existing checksum-matched converter file to also test its container writer
+with synthetic records and production hashes. Real source qualification
+remains separate. See [the validated layout](synth_intelligence/SOFT_ATTACK.md#library-evidence).
 
 ### Sound Designer: layer-volume mixer (preview)
 

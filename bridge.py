@@ -21,6 +21,7 @@ from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
 from synth_intelligence.inspect_performance import LAYOUTS, inspect_capture
+from synth_intelligence import recipe_export
 from synth_intelligence import MODELS as PLANNER_MODELS
 from synth_intelligence.brief import draft as plan_performance
 from sound_designer import inspect as designer_inspect, edit as designer_edit, verify as designer_verify
@@ -204,7 +205,7 @@ def lookup_public_sound(sid):
 
 INJECT = """<script>
 window.addEventListener('message',e=>{
-  if(e.source!==parent || !['convert','legacy-dpfm'].includes(e.data?.type) || !(e.data.bytes instanceof ArrayBuffer)) return;
+  if(e.source!==parent || !['convert','legacy-dpfm','attack-library'].includes(e.data?.type) || !(e.data.bytes instanceof ArrayBuffer)) return;
   const {id,name,bytes}=e.data;
   try {
     const raw=new Uint8Array(bytes), analysis=parseSoundmondo(raw);
@@ -214,11 +215,15 @@ window.addEventListener('message',e=>{
     const built=buildY2LForItem(item,gate);
     const out=Uint8Array.from(built);
     if(out.length<32 || String.fromCharCode(...out.slice(0,11))!=='YAMAHA-YSFC') throw Error('The converter did not return a valid library header.');
-    if(e.data.type==='legacy-dpfm') {
+    if(e.data.type!=='convert') {
       const record=Uint8Array.from(firstDpfmBlob(built));
+      if(e.data.type==='attack-library') {
+        parent.postMessage({type:'attack-library-result',id,bytes:record.buffer,library:out.buffer},'*',[record.buffer,out.buffer]);
+        return;
+      }
       parent.postMessage({type:'legacy-dpfm-result',id,bytes:record.buffer},'*',[record.buffer]);
     } else parent.postMessage({type:'converted',id,bytes:out.buffer},'*',[out.buffer]);
-  } catch(err){ parent.postMessage({type:e.data.type==='legacy-dpfm'?'legacy-dpfm-result':'converted',id,error:String(err.message||err)},'*'); }
+  } catch(err){ parent.postMessage({type:e.data.type==='convert'?'converted':e.data.type+'-result',id,error:String(err.message||err)},'*'); }
 });
 </script>"""
 
@@ -279,6 +284,9 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
+            if self.path == "/api/attack-export":
+                self.attack_export()
+                return
             if self.path == "/api/editor-inspect":
                 self.editor_request()
                 return
@@ -325,6 +333,29 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
+    def attack_export(self):
+        if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
+            self.send_error(403)
+            return
+        if self.headers.get_all("Content-Type") != ["application/octet-stream"]:
+            self.reply(415, b'{"error":"Expected binary request."}', "application/json")
+            return
+        lengths = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(lengths) != 1 or lengths[0] not in recipe_export.LENGTHS):
+            raise ValueError("Unsupported recipe size or encoding.")
+        body = self.bounded_body(int(lengths[0]))
+        if body is None:
+            return
+        try:
+            result = recipe_export.process(body)
+        except (ValueError, IndexError, KeyError, OverflowError):
+            raise ValueError("Source or conversion failed recipe checks.") from None
+        if isinstance(result, bytes):
+            self.reply(200, result, "application/octet-stream")
+        else:
+            self.reply(200, json.dumps(result).encode(), "application/json")
 
     def editor_request(self):
         if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host", "Origin")):
@@ -450,7 +481,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(startup_build()).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/forge-merge":
                 try:

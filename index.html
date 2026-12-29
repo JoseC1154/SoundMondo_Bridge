@@ -1395,7 +1395,9 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
-#planning-preview{overflow-wrap:anywhere}
+#planning-preview,#attack-panel{overflow-wrap:anywhere}
+#attack-panel input,#attack-panel button{max-width:100%;margin:6px 0;white-space:normal}
+#attack-panel[hidden],#attack-files[hidden]{display:none}
 #plan-status:not(:empty),#plan-result h4{margin:12px 0 6px;color:var(--accent-blue-text)}
 #plan-result p{margin:5px 0;line-height:1.5}
 #plan-result article{background:var(--bg-recess);border-radius:var(--radius-sm);padding:0 12px 8px}
@@ -1722,7 +1724,7 @@ iframe{display:none}
               <h2 id="designer-view-heading">Sound Designer</h2>
               <span class="badge badge-exp">AWM2 Draft Mixer</span>
             </div>
-            <p>Preview a two-layer plan locally or mix a compatible MODX AWM2 draft (contiguous Parts 1–8).</p>
+            <p>Plan a sound, soften a single Part’s attack or mix a compatible MODX AWM2 draft (contiguous Parts 1–8).</p>
           </div>
           <button type="button" class="btn-sm" data-view-jump="library">Import .syx in Library</button>
         </div>
@@ -1755,14 +1757,28 @@ iframe{display:none}
             <label hidden>Target Part (1–16)<input id="plan-target" type="number" min="1" max="16" step="1" disabled required></label>
             <button type="submit" class="btn-primary">Preview plan</button>
           </form>
-          <p class="panel-note">Local rules only. No sound file, mixer changes or MIDI. MODX M is planned separately.</p>
+          <p class="panel-note">Reviewing a request only checks the plan. File creation uses the separate single-Part controls. MODX M is planned separately.</p>
           <p role="status" id="plan-status"></p>
           <div id="plan-result"></div>
         </section>
 
+        <section class="panel" id="attack-panel" hidden aria-labelledby="attack-heading">
+          <h3 id="attack-heading">Create a separate keyboard draft</h3>
+          <p>For MONTAGE M, enter <strong>soften the keyboard attack</strong> above. Other descriptions are planning only.</p>
+          <p class="panel-note">Choose an authorized, playable one-Part MODX AWM2 .syx. The local Bridge checks the source and both conversions. Each enabled Element gets +4 attack steps. Gain and controller settings stay unchanged.</p>
+          <label>Source <input id="attack-source" type="file" accept=".syx"></label>
+          <button type="button" id="attack-create" class="btn-primary" disabled>Check source and request draft</button>
+          <p role="status" id="attack-status"></p>
+          <div id="attack-files" hidden>
+            <button type="button" id="attack-syx">Download MODX .syx</button>
+            <button type="button" id="attack-y2l">Download MONTAGE M .Y2L</button>
+          </div>
+          <p class="panel-note">Same embedded name. Save as new files. No MIDI or Sync. Listening, hardware recall and loudness remain unverified.</p>
+        </section>
+
         <!-- Empty state when no local draft is open in builder.js -->
         <div class="empty-panel" id="designer-empty">
-          <h3>No MODX AWM2 draft loaded</h3>
+          <h3>No layer mixer draft loaded</h3>
           <p>Import a compatible local MODX pure AWM2 <code>.syx</code> file in <strong>Library</strong> and click <strong>Sound Designer</strong> on its row. The original file is never edited, and moving sliders never transmits MIDI.</p>
           <button type="button" class="btn-primary" data-view-jump="library">Go to Library</button>
         </div>
@@ -2173,6 +2189,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 })();
 </script>
 
+<script src="attack_export.js"></script>
 <!-- Local read-only Performance planner -->
 <script id="planning-script">
 (() => {
@@ -2296,7 +2313,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
     brief.placeholder = modify ? 'Soften the attack' : 'A mellow electric piano';
     help.textContent = whole ? originalHelp :
       'Describe one Part in your own words. Only the request fields are checked.' +
-      (modify ? ' Name the source revision. This label does not load a file.' : '');
+      (modify ? ' Name the source revision. This label does not load a file.' : ' To create a separate draft below, enter “soften the keyboard attack”.');
     button.textContent = whole ? 'Preview plan' : 'Review request';
   }
   scope.addEventListener('change',configure);
