@@ -1395,16 +1395,17 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
-#balance-panel[hidden]{display:none}
-#balance-panel{overflow-wrap:anywhere}
-#balance-panel input,#balance-panel button,#balance-panel select{max-width:100%;min-width:0;white-space:normal}
-#balance-panel label{display:block;margin:8px 0}
-#balance-panel .balance-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid #8884;padding:8px 0}
-#balance-panel .balance-row label{min-width:0;margin:0}
-#balance-panel .balance-row input,#balance-panel select{width:100%}
-#balance-panel summary{cursor:pointer}
-#balance-panel pre{white-space:pre-wrap;overflow-wrap:anywhere}
-@media(max-width:560px){#balance-panel .balance-row{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}#balance-panel .balance-row strong{grid-column:1/-1}}
+:is(#balance-panel,#esp-panel)[hidden]{display:none}
+:is(#balance-panel,#esp-panel){overflow-wrap:anywhere}
+:is(#balance-panel,#esp-panel) input,:is(#balance-panel,#esp-panel) button,:is(#balance-panel,#esp-panel) select{max-width:100%;min-width:0;white-space:normal}
+:is(#balance-panel,#esp-panel) label{display:block;margin:8px 0}
+:is(#balance-panel,#esp-panel) .balance-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) minmax(0,1fr);gap:10px;align-items:center;border-top:1px solid #8884;padding:8px 0}
+:is(#balance-panel,#esp-panel) .balance-row label{min-width:0;margin:0}
+:is(#balance-panel,#esp-panel) .balance-row input,:is(#balance-panel,#esp-panel) select{width:100%}
+:is(#balance-panel,#esp-panel) summary{cursor:pointer}
+:is(#balance-panel,#esp-panel) pre{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:560px){:is(#balance-panel,#esp-panel) .balance-row{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}:is(#balance-panel,#esp-panel) .balance-row strong{grid-column:1/-1}}
+#esp-panel [hidden]{display:none}
 #planning-preview,#attack-panel{overflow-wrap:anywhere}
 #attack-panel input,#attack-panel button{max-width:100%;margin:6px 0;white-space:normal}
 #attack-panel[hidden],#attack-files[hidden]{display:none}
@@ -1770,6 +1771,28 @@ iframe{display:none}
           <p class="panel-note">Reviewing a request only checks the plan. File creation uses the separate single-Part controls. MODX M is planned separately.</p>
           <p role="status" id="plan-status"></p>
           <div id="plan-result"></div>
+        </section>
+
+        <section class="panel" id="esp-panel" hidden aria-labelledby="esp-heading">
+          <div class="panel-head"><h3 id="esp-heading">Review an ESP library</h3><span class="badge badge-exp">Experimental · Y2L</span></div>
+          <p>Choose one local Forge 5.1.2 library with a single Performance and 2–8 contiguous AWM2 Parts. For MODX .syx files use the next panel.</p>
+          <label>Original library <input id="esp-source" type="file" accept=".y2l"></label>
+          <label><input type="checkbox" id="esp-consent"> I can use this file and have auditioned this original in ESP. It is not a prior draft.</label>
+          <button type="button" id="esp-inspect">Inspect library</button>
+          <div id="esp-findings"></div>
+          <div id="esp-controls" hidden>
+            <p>Assign each Part a role. Keep one role at 0 and reduce another by 1–16 raw steps. Use the same reduction for each Part in a role. Any role shared with a reference-only Part must stay at 0.</p>
+            <div id="esp-rows"></div>
+            <button type="button" id="esp-review">Review ESP balance</button>
+          </div>
+          <div id="esp-result"></div>
+          <div id="esp-export" hidden>
+            <p><strong>Duplicate name and IDs.</strong> Save separately in a private folder. Use an isolated ESP session and stop if asked to replace an existing library.</p>
+            <label><input type="checkbox" id="esp-ack"> I reviewed these levels, controller risks and duplicate IDs. Manual ESP trial only. Listening required.</label>
+            <button type="button" id="esp-download" disabled>Download separate ESP draft (.Y2L)</button>
+          </div>
+          <p role="status" id="esp-status"></p>
+          <p class="panel-note">Local structural checks only. No automatic gain, ESP playback, MIDI or M6 verification. Always start from your original.</p>
         </section>
 
         <section class="panel" id="balance-panel" hidden aria-labelledby="balance-heading">
@@ -2225,6 +2248,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 
 <script src="attack_export.js"></script>
 <script src="layer_balance.js"></script>
+<script src="esp_balance.js"></script>
 <!-- Local read-only Performance planner -->
 <script id="planning-script">
 (() => {

@@ -284,6 +284,9 @@ class Handler(BaseHTTPRequestHandler):
                     or self.headers.get("Origin") != f"http://{host}"):
                 self.send_error(403)
                 return
+            if self.path == "/api/esp-balance":
+                self.esp_request()
+                return
             if self.path in ("/api/layer-balance", "/api/layer-balance-export"):
                 self.balance_request()
                 return
@@ -336,6 +339,31 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
+
+    def esp_request(self):
+        from experiments.esp_balance import web
+        if any(len(self.headers.get_all(k, [])) != 1 for k in ("Host","Origin")):
+            self.send_error(403)
+            return
+        if self.headers.get_all("Content-Type") != ["application/octet-stream"]:
+            self.reply(415, b'{"error":"Expected local library bytes."}', "application/json")
+            return
+        sizes = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
+                or len(sizes)!=1 or not re.fullmatch("[1-9][0-9]{0,5}",sizes[0])
+                or not 116 < int(sizes[0]) <= web.MAX_BODY):
+            raise ValueError("Invalid ESP review size or encoding.")
+        body = self.bounded_body(int(sizes[0]))
+        if body is None:
+            return
+        try:
+            result = web.process(body)
+        except (KeyError,IndexError,OverflowError):
+            raise ValueError("Unsupported ESP layout.") from None
+        if isinstance(result,bytes):
+            self.reply(200,result,"application/octet-stream")
+        else:
+            self.reply(200,json.dumps(result).encode(),"application/json")
 
     def balance_request(self):
         from experiments.role_blend import review
@@ -503,7 +531,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(startup_build()).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/forge-merge":
                 try:
