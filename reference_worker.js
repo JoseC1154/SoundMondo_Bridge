@@ -258,7 +258,7 @@ self.onmessage=async ({data})=>{
     const {file,range}=data;
     check(file instanceof File && file.size<=32*1024*1024,'Choose a WAV up to 32 MiB.');
     const audio=decode(await file.arrayBuffer());
-    if (data.movement===true) return self.postMessage({motion:movement(audio,range)});
+    if (data.movement===true) return self.postMessage({motion:movement(audio,range,data.demo===true)});
     const {rate,channels,bits,length,peaks}=audio;
     self.postMessage({rate,channels,bits,length,peaks,result:range?analyze(audio,...range):null});
   } catch (error) {
@@ -344,7 +344,52 @@ function motionTrace(values,threshold) {
   return out;
 }
 
-function movement(audio,range) {
+// Microphone only. Never join separated sounds into an artificial sustain.
+// A quiet trough lasts at least 60 ms. Use every onset, never a best subset.
+function gesture(frames,max,rate,track) {
+  const events=[];
+  let begin=-1, quiet=0;
+  for (let i=0;i<frames.length;i++) {
+    if (begin<0) {
+      if (frames[i].level>=.24*max) begin=i;
+    } else {
+      quiet=frames[i].level<.10*max ? quiet+1 : 0;
+      if (quiet===3) {
+        events.push([begin,i-2]);
+        begin=-1;
+        quiet=0;
+      }
+    }
+  }
+  if (begin>=0) events.push([begin,frames.length-quiet]);
+  if (events.length<2) return null;
+  const retry=' No reliable burst rate. Try four evenly spaced hums with small gaps over 3–5 seconds.';
+  check(events.length>=4 && events.length<=24,'Too few or too many separate sounds.'+retry);
+  const gaps=events.slice(1).map(([i],j)=>i-events[j][0]);
+  const mean=(events.at(-1)[0]-events[0][0])/gaps.length;
+  check(mean*gaps.length>=63 && gaps.every(g=>g>=13 && g<=65 && Math.abs(g-mean)<=.15*mean),
+    'Spacing is uneven or the pattern is too short.'+retry);
+  for (const [start,end] of events) {
+    const body=frames.slice(start,end);
+    const high=Math.max(...body.map(x=>x.level));
+    check(body.length>=7 && body.length<=50 && !body.some(x=>x.extreme),
+      'A sound is too short, long or outside the usable range.'+retry);
+    // Two separated, energetic, independently voiced windows per burst.
+    const strong=[];
+    for (let j=start;j<end;j++) if (frames[j].level>=.65*high) strong.push(j);
+    const a=strong[Math.floor(strong.length*.2)], b=strong[Math.floor(strong.length*.8)];
+    check(b-a>=3,'Bursts are too brief.'+retry);
+    for (const j of [a,b]) {
+      const offset=j*rate/50;
+      const c=pitchEvidence(track.subarray(offset,offset+N),rate);
+      check(c.peak && c.harmonic>=.85 && c.fundamental>=.1,
+        'Too much noise or unclear voicing.'+retry);
+    }
+  }
+  return {gesture:true,count:events.length,rate:Number((50/mean).toFixed(1))};
+}
+
+function movement(audio,range,demo=false) {
   check(Array.isArray(range) && range.length===2);
   const {rate,tracks}=audio, r=analyze(audio,...range);
   check(!r.quiet && r.peak<.999,'Too quiet or near clipping. Choose a clean sustained passage.');
@@ -352,12 +397,28 @@ function movement(audio,range) {
   for (let i=r.a;i+N<=r.b;i+=hop) frames.push(motionFrame(tracks,rate,i));
   const max=Math.max(...frames.map(x=>x.level));
   check(max>0,'No changing audio signal.');
+  if (demo) {
+    check(tracks.length===1 && r.a===0 && r.b===audio.length && audio.length>=2.5*rate,
+      'Try a 3–5 second demonstration.');
+    const bursts=gesture(frames,max,rate,tracks[0]);
+    if (bursts) return bursts;
+  }
   const active=x=>x.level>=.1*max;
   const first=frames.findIndex(active)+15,end=frames.length-frames.slice().reverse().findIndex(active)-15;
-  check(end-first>=75,'Too short after excluding attack and release. Try a 4–12 second sustain.');
+  check(end-first>=75,demo?'Too little sustained sound. Try a connected “wah” or four separate hums over 3–5 seconds.':'Too short after excluding attack and release. Try a 4–12 second sustain.');
   const body=frames.slice(first,end);
-  check(body.every(x=>x.level>=.02*max),'Gaps or deep dropouts. Choose one continuous sustain.');
+  check(body.every(x=>x.level>=.02*max),demo?'Pauses were too brief to separate. Try a connected “wah” or four separate hums over 3–5 seconds.':'Gaps or deep dropouts. Choose one continuous sustain.');
   check(!body.some(x=>x.extreme),'Unsupported spectral extremes near zero or the sampling limit. Choose another sound.');
+  if (demo) {
+    // Screen continuous broadband noise too. Only the demo uses this veto.
+    let voiced=0;
+    for (let i=0;i<7;i++) {
+      const j=first+Math.floor((i+.5)*body.length/7);
+      const c=pitchEvidence(tracks[0].subarray(j*hop,j*hop+N),rate);
+      if (c.peak && c.harmonic>=.85 && c.fundamental>=.1) voiced++;
+    }
+    check(voiced>=4,'Unclear voicing or noise. Try a short hum in a quieter spot.');
+  }
   const f=body.map(x=>x.pitch);
   const reliable=f.every(Boolean) && Math.max(...f)/Math.min(...f)<1.15 &&
     f.every((v,i)=>!i || Math.abs(v/f[i-1]-1)<.025);

@@ -27,6 +27,25 @@
       line.textContent=text;
       output.append(line);
     }
+    if (!['level','pitch','tone'].some(k=>el(k).checked)) {
+      add(motion.gesture?'No result selected for display. Choose Volume / rhythm to see your separated sounds.':
+        'No result selected for display. Choose Volume / rhythm, Pitch sway or Brightness above.');
+      if (el('other').checked) add('Listening note only · '+(el('note').value.trim() || 'Describe the change above.'));
+      return;
+    }
+    if (motion.gesture) {
+      if (el('level').checked) {
+        add('Volume / rhythm · '+motion.count+' distinct bursts, about '+motion.rate+
+          ' per second. Low confidence · no tempo or effect inferred.');
+        // Hand off the checked listening axis only, without a rate or a
+        // sustained-cycle classification. Designer still requires a choice.
+        if (typeof designerFit!=='undefined') designerFit?.offer('demo',{level:'variable'});
+      }
+      if (el('pitch').checked || el('tone').checked)
+        add('What should we follow? Select Volume / rhythm for separated sounds. For pitch or brightness, try one connected “wah”.');
+      if (el('other').checked) add('Listening note only · '+(el('note').value.trim() || 'Describe the change above.'));
+      return;
+    }
     const describe=(key,label,up,down)=>{
       if (!el(key).checked) return;
       const t=motion[key];
@@ -40,15 +59,16 @@
     describe('level','Volume pulse','swells','fades');
     describe('tone','Brightness','gets brighter','gets darker');
     if (el('other').checked) add('Listening note only · '+(el('note').value.trim() || 'Describe the change above.'));
-    if (!output.childElementCount) return add('Select a movement above to see the estimates.');
+
     // Only checked movement categories. No traces, rates, audio or listening note.
     const observed={};
     for (const id of ['level','pitch','tone']) {
       if (el(id).checked && motion[id]) observed[id]=motion[id].kind;
     }
-    if (!Object.keys(observed).length) add('Select a measured movement to explore listening directions.');
-    else if (typeof designerFit!=='undefined')
+    if (Object.keys(observed).length && typeof designerFit!=='undefined')
       designerFit?.offer('demo',observed);
+    if (el('level').checked && motion.level.kind==='variable')
+      add('What should we follow? For a pulse, try four short “mm” sounds with gaps. For a tone change, choose Brightness.');
     add('Sustain '+motion.start.toFixed(2)+'–'+motion.end.toFixed(2)+' s. Rates require three cycles at 0.4–8 per second. Pitch can shift brightness. No tempo or effect inferred.');
   }
   panel.hidden=false;
@@ -64,13 +84,14 @@
     clearInterval(job.clock);
     if (job.node) {
       job.node.onprocessorerror=null;
-      job.node.port.onmessage=null;
+      job.node.port.onmessage=job.node.port.onmessageerror=null;
       job.node.port.close();
       job.node.disconnect();
     }
     job.source?.disconnect();
     job.stream?.getTracks().forEach(track=>{
       if (job.interrupted) track.removeEventListener('ended',job.interrupted);
+      if (job.gap) track.removeEventListener('mute',job.gap);
       track.stop();
     });
     if (job.ctx) {
@@ -89,12 +110,13 @@
     }
     state('idle',message);
   }
-  function clear() {
+  function clear(keepAspects=false) {
     end(current,'Microphone off. Demonstration cleared.');
     motion=null;
     el('intent').replaceChildren();
     output.replaceChildren();
-    panel.querySelectorAll('input[type=checkbox]').forEach(box=>box.checked=false);
+    if (keepAspects!==true) for (const key of ['level','pitch','tone']) el(key).checked=false;
+    el('other').checked=false;
     el('note').value='';
     el('extra').hidden=true;
   }
@@ -113,9 +135,10 @@
   function finish(job) {
     if (!job || current!==job || !job.samples) return;
     if (!visible()) return clear();
+    if (job.ctx.currentTime-job.started-job.count/job.rate>.5) return job.gap();
     const duration=job.count/job.rate;
     const meta=duration.toFixed(3)+' s · '+job.count+' frames · '+job.rate+' Hz mono float32 (browser rate). ';
-    if (duration<4) return end(job,meta+'Too short. Try holding a note for at least four seconds.');
+    if (duration<2.5) return end(job,'Too short. No analysis. Recording deleted. Try 3–5 seconds with brief gaps. '+meta);
     const fail=()=>end(job,'Analysis unavailable. Recording discarded.');
     try {
       const file=wav(job);
@@ -127,13 +150,15 @@
       worker.onmessage=({data})=>{
         if (job!==current) return;
         if (!visible()) return clear();
-        end(job,meta+'Audio discarded. '+(data.error || 'Choose what to follow above.'));
+        end(job,data.error ? 'No measurement. Recording deleted. '+data.error+' '+meta :
+          meta+'Analysis complete. Recording deleted for privacy. Measurements kept in this tab. Choose what to follow above.');
         if (!data.error) {
           motion=data.motion;
+          for (const id of ['level','pitch','tone']) if (motion[id]) delete motion[id].values;
           report();
         }
       };
-      worker.postMessage({file,range:[0,duration],movement:true});
+      worker.postMessage({file,range:[0,duration],movement:true,demo:true});
     } catch { fail(); }
   }
   record.onclick=async event=>{
@@ -164,6 +189,9 @@
       if (tracks.length!==1 || tracks[0].readyState!=='live' || ctx.state!=='running') return fail();
       if (tracks[0].getSettings().autoGainControl===true)
         return end(job,'Automatic gain is active. Use a clean WAV instead.');
+      job.gap=()=>end(job,'Capture interrupted. Missing audio frames or muted input. No analysis. Recording deleted. Check the microphone connection and retry with this tab in front.');
+      if (tracks[0].muted) return job.gap();
+      tracks[0].addEventListener('mute',job.gap,{once:true});
       job.interrupted=fail;
       tracks[0].addEventListener('ended',fail,{once:true});
       ctx.onstatechange=()=>{ if (ctx.state!=='running') fail(); };
@@ -172,18 +200,24 @@
         numberOfInputs:1,numberOfOutputs:0,channelCount:1,channelCountMode:'explicit'});
       job.samples=new Float32Array(12*job.rate);
       job.node.onprocessorerror=fail;
+      job.node.port.onmessageerror=job.gap;
       job.node.port.onmessage=({data})=>{
         if (job!==current || !job.samples) return;
         if (!visible()) return clear();
-        if (!(data instanceof Float32Array) || !data.length || data.length>job.samples.length-job.count) return fail();
-        job.samples.set(data,job.count);
-        job.count+=data.length;
+        if (!data || data.gap || !Number.isSafeInteger(data.frame) || data.frame<0 || data.offset!==job.count ||
+            (job.count && data.frame!==job.firstFrame+job.count) ||
+            !(data.block instanceof Float32Array) || !data.block.length ||
+            data.block.length>job.samples.length-job.count) return job.gap();
+        if (!job.count) job.firstFrame=data.frame;
+        job.samples.set(data.block,job.count);
+        job.count+=data.block.length;
         if (job.count===job.samples.length) finish(job);
       };
+      job.started=ctx.currentTime;
       job.source.connect(job.node);
       clearTimeout(job.timer);
       job.timer=setTimeout(()=>finish(job),12000);
-      state('recording','Recording · Hold one note. Stops automatically at 12 seconds.');
+      state('recording','Recording · Try a “wah” or four short hums. Stop after 3–5 seconds when comfortable. Automatic stop at 12 seconds.');
       job.clock=setInterval(()=>{
         if (current!==job || !job.samples) return;
         if (!visible() || !document.hasFocus()) return clear();
@@ -196,7 +230,7 @@
   };
   el('stop').onclick=()=>finish(current);
   el('cancel').onclick=()=>end(current,'Canceled. Audio discarded.');
-  el('clear').onclick=clear;
+  el('clear').onclick=()=>clear(true);
   new MutationObserver(()=>{ if (view.hidden) clear(); }).observe(view,{attributes:true,attributeFilter:['hidden']});
   panel.addEventListener('toggle',()=>{ if (!panel.open) clear(); });
   document.addEventListener('visibilitychange',()=>{ if (document.hidden) clear(); });

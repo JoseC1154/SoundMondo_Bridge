@@ -272,6 +272,10 @@
     replayFile.value = '';
     await nativeOperation(localCandidates(file.size),()=>file.arrayBuffer());
   };
+  // Read-only Designer check. No staging, device access or approval.
+  window.bridgeCheckDuskDraft = async bytes => {
+    await verifyExample([duskGlass],()=>bytes);
+  };
   window.bridgeCanStageLocalM6=bytes=>bytes instanceof ArrayBuffer&&localExamples.some(m=>m.bytes===bytes.byteLength);
   window.bridgeStageLocalM6=async bytes=>{
     if(!window.bridgeCanStageLocalM6(bytes)||midiBusy())return;

@@ -794,8 +794,18 @@ Never replay them.
 only the reviewed 25,541-byte native Dusk Glass EP capture with SHA-256
 `5547e454c3ae686d1de0c7ff65cf5ea8669cb024d08cad7a5d38b4755b2741f4`.
 Two independent M6 reads after supervised ESP transfer were byte-identical.
-The player liked the sound. Physical Super Knob behavior and direct Bridge
-transfer of this draft still need separate verification.
+A separate supervised direct Bridge M6 trial matched 379/379 packets.
+The player confirmed that the Super Knob swelled the pad while retaining
+the EP in both trials. Dusk remains a draft.
+
+In local Designer, try “Warm EP with a swelling atmospheric pad” or
+“Warm soft EP with a spacious tone”. The Tasting Menu also offers these
+destinations. For Dusk, choose ESP to assemble the two qualified presets
+or M6 to check an existing exact draft and add it to the session Library.
+There is no native layer assembly. For Velvet Relay, choose the original
+factory capture for M6 or the original preset for ESP. Review and download
+separately. None of these choices starts Sync or Store. Library checks the
+file again before a separately confirmed temporary audition.
 
 Only this fingerprint uses the exact [two-Part layout](experiments/native_part/READBACKS.md)
 of 379 unique packets, including Part 1 AWM2-family and Part 2 FM-X.

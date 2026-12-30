@@ -1401,6 +1401,10 @@ iframe{display:none}
 #native-relay-panel :is(input,button),#velvet-panel :is(input,button){max-width:100%;min-width:0}
 #sources-panel[hidden],#sources-choice[hidden]{display:none}
 #sources-panel{overflow-wrap:anywhere}
+#sources-destinations,#sources-reuse{padding:14px;margin:12px 0;border:1px solid var(--accent-blue-edge);border-radius:10px;background:var(--bg-recess)}
+#sources-panel :is(button,input){max-width:100%;white-space:normal}
+#sources-reuse label{display:block;margin:10px 0}
+#sources-cards a{color:var(--accent-blue-text);text-decoration:underline;padding:9px 0}
 #sources-menu{border-block:1px solid var(--accent-blue-edge);margin:14px 0;padding:12px 0}
 #sources-menu>p{margin:10px 0;line-height:1.45}
 .listening-choice:not(:empty),#sources-priority{margin:14px 0;padding:14px;border:1px solid var(--accent-blue-edge);
@@ -1953,7 +1957,7 @@ iframe{display:none}
         </section>
 
         <section class="panel" id="sources-panel" hidden aria-labelledby="sources-heading">
-          <div class="panel-head"><h3 id="sources-heading">Describe your sound</h3><span class="badge badge-exp">ESP · This tab only</span></div>
+          <div class="panel-head"><h3 id="sources-heading">Describe your sound</h3><span class="badge badge-exp">M6 + ESP · This tab only</span></div>
           <p>Start with a sound in mind. You can sketch a piano, electric piano or pad without choosing any files. For layers, describe the lead EP first.</p>
           <p id="sources-context" class="panel-note"></p>
           <label>What would you like to hear?
@@ -1961,35 +1965,51 @@ iframe{display:none}
           </label>
           <p id="sources-limit" class="panel-note">Up to 180 characters for a sketch</p>
           <p id="sources-help">Try “I’d like a rounder electric piano”, “Warm EP with a dreamy pad” or “Mellow EP with a big hall”. Refine an idea before review. Each suggestion starts from the selected sources and replaces the previous idea.</p>
+          <p id="sources-intent" role="status"></p>
+          <div id="sources-options" role="group" aria-label="Clarify your sound"></div>
+          <div id="sources-other"></div>
+          <div id="sources-destinations" hidden>
+            <strong id="sources-route-title"></strong>
+            <p id="sources-route-help"></p>
+            <button type="button" id="sources-native"></button>
+            <button type="button" id="sources-esp"></button>
+          </div>
+          <div id="sources-reuse" hidden>
+            <strong>Dusk Glass EP · Use a verified native draft</strong>
+            <p>Already have the exact M6 draft? Check it here. This route adds no layers and creates no new file. Without it, use the two ESP presets instead.</p>
+            <label>Dusk Glass EP · existing .syx <input id="sources-capture" type="file" accept=".syx" autocomplete="off"></label>
+            <label><input type="checkbox" id="sources-permission" autocomplete="off"> I am authorized to use this draft.</label>
+            <button type="button" id="sources-queue" disabled>Check draft and add to Library</button>
+            <button type="button" id="sources-cancel">Cancel</button>
+            <p id="sources-message" role="status"></p>
+            <p>Nothing is sent. For a temporary audition, choose Check &amp; Sync on the Dusk row, verify the destination and confirm separately. Start from a different saved sound with no unsaved edits.</p>
+          </div>
           <div id="sketch">
             <button id="sketch-start" class="btn-primary" type="button" hidden disabled>Sketch this sound</button>
             <span class="panel-note">Text to your local Bridge only · Try “A glassy EP with a soft attack, longer release and gentle movement”.</span>
             <p id="sketch-message" tabindex="-1" role="status"></p>
             <div id="sketch-output"></div>
           </div>
-          <strong>Separate ESP draft review</strong>
-          <p class="panel-note">Choose up to eight authorized files together for a supported recipe. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends selected files to your local Bridge.</p>
-          <label>Classic 80s DX7 EP, CFX + FM EP, its Warmer preset or Dark Atmo Pad
-            <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
-          </label>
-          <ul id="sources-list"></ul>
           <details id="sources-menu">
             <summary id="sources-title">Tasting Menu · Explore four electric pianos</summary>
             <div id="sources-priority" hidden>
               <p id="sources-focus"></p>
               <button type="button" id="sources-unfocus">Clear focus and browse all four EPs</button>
             </div>
-            <p id="sources-menu-intro">Curated alternatives, independent of recordings and scores. Choosing one replaces your description and clears the previous recipe review. Your source selection stays in this tab.</p>
+            <p id="sources-menu-intro">Curated alternatives, independent of recordings and scores. An ESP choice replaces your description. M6 links keep your wording. Both clear prior approval. Your source selection stays in this tab.</p>
             <p id="sources-menu-note" role="status"></p>
             <div id="sources-cards"></div>
-            <p class="panel-note" id="sources-menu-next">Choose a direction, then Open for review. Approve each separate ESP draft before download. Audition pending · Listen in Studio One before deciding.</p>
+            <p class="panel-note" id="sources-menu-next">Choose M6 or ESP where offered. Each draft needs separate review. A file check sends nothing.</p>
           </details>
-          <p id="sources-intent" role="status"></p>
-          <div id="sources-options" role="group" aria-label="Clarify your sound"></div>
-          <div id="sources-other"></div>
+          <strong>ESP sources only</strong>
+          <p class="panel-note">Choose up to eight authorized files together for a supported recipe. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends selected files to your local Bridge.</p>
+          <label><span id="sources-needed">Choose ESP files</span>
+            <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
+          </label>
+          <ul id="sources-list"></ul>
           <label id="sources-choice" hidden>Choose the EP source <select id="sources-host"></select></label>
           <p id="sources-status" role="status"></p>
-          <button type="button" id="sources-use" class="btn-primary" disabled>Open for review</button>
+          <button type="button" id="sources-use" class="btn-primary" disabled>Open for ESP review</button>
           <button type="button" id="sources-refine" disabled>Refine this idea</button>
           <button type="button" id="sources-restart">Start over with these files</button>
           <button type="button" id="sources-clear">Forget sources</button>
@@ -2048,6 +2068,7 @@ iframe{display:none}
           <label><input id="native-relay-auth" type="checkbox" autocomplete="off"> I have auditioned this original and am authorized to use it.</label>
           <button type="button" id="native-relay-review" disabled>Review native draft</button>
           <button type="button" id="native-relay-clear">Clear native selection</button>
+          <button type="button" id="native-relay-back">Back to my description</button>
           <p id="native-relay-status" role="status"></p>
           <div id="native-relay-ready" hidden>
             <p>Classic 80's DX7 EP keeps its internal name. Part 1 FM-X algorithm 13 stays fixed. Operator 7 level 80 → 72 and Reverb Send 12 → 21. Only these two values and their checksums change across 241 packets. Controllers and mixer volume stay intact.</p>
@@ -2258,7 +2279,7 @@ iframe{display:none}
         </div>
         <details id="demo-panel" class="panel" hidden>
           <summary>Demonstrate a sound · Microphone</summary>
-          <p id="demo-help">Hum or whistle one steady note, pulse gently or shape a “wah” for 4–12 seconds. Use only your own permitted demonstration. Record requests your microphone. Stop analyzes in this tab. No listening back, upload, saving or transcription. Cancel discards the take. Leaving the view clears it.</p>
+          <p id="demo-help">Try 3–5 seconds. Shape one “wah” or hum four or more evenly spaced “mm” sounds with brief gaps. Stop when comfortable (minimum 2.5 seconds, automatic stop at 12). Use only your own permitted demonstration. Record requests your microphone. Stop analyzes in this tab. No listening back, upload, saving or transcription. Cancel discards the take. Leaving the view clears it.</p>
           <fieldset>
             <legend>Which changes should guide the sound? Choose one or more.</legend>
             <label><input id="demo-pitch" type="checkbox">Pitch sway</label>

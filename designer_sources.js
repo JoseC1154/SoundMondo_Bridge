@@ -35,6 +35,9 @@ const designerFit = (() => {
       .replace(/^(?:please |can you |could you )/,'').replace(/,? please$/,'')
       .replace(/^(?:create|make|give me|i want|i'd like|i'd love) /,'')
       .replace(/^an? (?!little )/,'').replace(/\belectric piano\b/g,'ep');
+    if (/^warm,? soft ep(?: with (?:a spacious tone|more space|a spacious hall))?$/.test(t)) return choose('hall');
+    if (/^warm ep with (?:an? )?(?:swelling (?:atmospheric )?pad(?: (?:on|with) (?:the )?super knob)?|atmospheric pad that swells(?: with (?:the )?super knob)?)$/.test(t))
+      return choose('pad');
     if (/^(?:warm|round|mellow) ep (?:with|and|over) (?:an? )?(?:(?:atmospheric|dreamy|soft|airy|lush) )?pad(?: underneath)?$/.test(t))
       return choose('pad');
     if (/^(?:mellow|soft|warm) ep with (?:a )?(?:(?:softer|gentler) (?:tine )?attack and (?:a )?)?(?:(?:big|spacious|wide|lush) hall(?: reverb)?|more space)$/.test(t))
@@ -68,6 +71,7 @@ const designerFit = (() => {
   }
   function explain(idea) {
     tasting(idea);
+    destinations(idea);
     if (typeof soundGuide !== 'undefined') soundGuide?.reset(idea?.key,busy);
     ui('options').replaceChildren();
     ui('other').replaceChildren();
@@ -110,6 +114,7 @@ const designerFit = (() => {
     }
   }
   function invalidate() {
+    closeNative();
     const previous = active;
     active = null;
     if (previous) {
@@ -136,6 +141,110 @@ const designerFit = (() => {
     B:['Bright attack','Bring out the EP’s bite on firm strikes over the acoustic piano.'],
     hall:['Velvet Relay','A single EP with softer tines and a lingering hall. Try overlapping chords.'],
     pad:['Dusk Glass','Replace the acoustic layer with an atmospheric pad. Swell it under the warm EP.']
+  };
+  // A direction offers destinations. Only a separate click opens one.
+  function destinations(idea) {
+    const layer = idea?.key==='pad', single = idea?.key==='hall';
+    ui('needed').textContent = layer ? 'CFX + FM EP (original or Warmer) and untouched Dark Atmo Pad · .vstpreset' :
+      single ? 'Original Classic 80s DX7 EP · .vstpreset' : 'Classic 80s DX7 EP, CFX + FM EP, its Warmer preset or Dark Atmo Pad';
+    ui('destinations').hidden = busy || !(layer || single);
+    if (ui('destinations').hidden) return;
+    ui('route-title').textContent = directions[idea.key][0]+' · Where will you play it?';
+    ui('route-help').textContent = layer ?
+      'Turn the Super Knob to swell the pad while the EP stays audible. On M6 you need the existing Dusk Glass EP draft. Only ESP can build this layer here.' :
+      'Softer tines and more space. Start with the original Classic 80s DX7 EP in the format for your destination.';
+    ui('native').textContent = layer ? 'M6 · Use verified native draft' : 'M6 · Create from verified factory capture';
+    ui('esp').textContent = layer ? 'ESP · Assemble from two presets' : 'ESP · Create from one preset';
+  }
+  const capture=ui('capture'), permission=ui('permission'), queue=ui('queue'), reuse=ui('reuse');
+  let revision=0;
+  function clearCapture() {
+    revision++;
+    permission.checked=false;
+    queue.disabled=true;
+    ui('message').textContent='';
+  }
+  function cancelReuse() {
+    clearCapture();
+    reuse.hidden=true;
+    capture.value='';
+  }
+  function closeNative() {
+    cancelReuse();
+    const auth=$('native-relay-auth');
+    if (auth.checked) {
+      auth.checked=false;
+      auth.dispatchEvent(new Event('change'));
+    }
+  }
+  function show(field) {
+    field.focus();
+    field.scrollIntoView({block:'center'});
+  }
+  function openNative(key) {
+    closeNative();
+    // Revoke pending or reviewed ESP tickets without discarding selected inputs.
+    $('op1-brief').dispatchEvent(new Event('change'));
+    for (const name of ['velvet-auth','dusk-auth']) {
+      const field=$(name);
+      field.checked=false;
+      field.dispatchEvent(new Event('change'));
+    }
+    if (key==='hall') show($('native-relay-file'));
+    else {
+      reuse.hidden=false;
+      show(capture);
+    }
+  }
+  for (const destination of ['native','esp']) ui(destination).onclick = event => {
+    if (!event.isTrusted || view.hidden || busy || ui('destinations').hidden) return;
+    const {key}=interpret(brief.value);
+    if (!['pad','hall'].includes(key)) return;
+    if (destination==='native') return openNative(key);
+    invalidate();
+    show(requirements(key).missing.length ? files : choice.hidden ? use : host);
+  };
+  $('native-relay-back').onclick=()=>show(brief);
+  for (const name of ['native-relay-file','native-relay-auth','dusk-auth','velvet-auth','op1-ack'])
+    $(name).addEventListener('change',()=>{ if (!reuse.hidden) cancelReuse(); });
+  ui('cancel').onclick=()=>{ cancelReuse(); show(brief); };
+  capture.onchange=clearCapture;
+  permission.onchange=()=>{
+    revision++;
+    queue.disabled=!permission.checked || !capture.files.length;
+    ui('message').textContent='';
+  };
+  queue.onclick=async event=>{
+    const file=capture.files[0], wording=brief.value;
+    if (!event.isTrusted || queue.disabled || !file) return;
+    const id=++revision;
+    const current=()=>!view.hidden && !reuse.hidden && !busy && revision===id &&
+      file===capture.files[0] && permission.checked && wording===brief.value;
+    if (!current()) return;
+    queue.disabled=true;
+    ui('message').textContent='Checking the exact Dusk draft…';
+    try {
+      if (file.size!==25541 || !/\.syx$/i.test(file.name)) throw Error();
+      const bytes=await file.arrayBuffer();
+      await window.bridgeCheckDuskDraft(bytes);
+      if (!current()) return;
+      const input=$('local-syx');
+      if (input.disabled || !input.onchange || window.bridgeMidiBusy()) {
+        ui('message').textContent='Library or MIDI is busy. Check again when ready.';
+        queue.disabled=false;
+        return;
+      }
+      // Queue exactly the checked snapshot. Library still owns Check & Sync.
+      assign(input,new File([bytes],'Dusk Glass EP - verified native draft.syx'));
+      cancelReuse();
+      document.querySelector('.nav-btn[data-view="library"]').click();
+      $('collection').scrollIntoView({block:'center'});
+    } catch {
+      if (current()) {
+        clearCapture();
+        ui('message').textContent='Could not add this file. Select the exact verified Dusk Glass EP .syx draft and authorize it again.';
+      }
+    }
   };
   // Musical contrasts, never ordered by similarity to a recording.
   const contrasts = {
@@ -260,7 +369,7 @@ const designerFit = (() => {
     ui('menu-note').textContent = busy ? 'Checking the selected files…' :
       idea?.key ? 'Current direction · '+directions[idea.key][0]+'. Try another as a separate draft.' :
       brief.value.trim() ? 'Browse independently of your wording. No complete direction selected.' :
-      'Choose a contrast to try. Select the exact files above to unlock review.';
+      'Choose a contrast to try. Choose M6 directly or select ESP files below.';
     if (busy) return;
     const id = generation, wording = brief.value;
     const order = priority ? priority[1] : idea?.key ? contrasts[idea.key] : Object.keys(directions);
@@ -287,15 +396,25 @@ const designerFit = (() => {
         (matches.length===1 ? 'Source ready · ' : 'Choose the host next · ')+
         matches.map(sourceName).join(' or ')+
         (key==='pad' ? ' + '+sourceName('pad') : '');
-      const info = line('p',source);
+      const info = line('p','ESP · '+source);
       info.id = 'taste-source-'+key;
-      const pick = line('button','Choose '+title);
+      if (key==='pad' || key==='hall') {
+        const link=line('a',key==='pad' ? 'M6 · Use verified Dusk draft' : 'M6 · Create Velvet Relay from factory capture');
+        link.href=key==='pad' ? '#sources-reuse' : '#native-relay-panel';
+        link.onclick=event=>{
+          event.preventDefault();
+          if (event.isTrusted && !busy && !view.hidden && menu.open && link.isConnected &&
+              generation===id && brief.value===wording) openNative(key);
+        };
+      }
+      const pick = line('button','Choose '+title+' for ESP');
       pick.type='button';
       pick.setAttribute('aria-describedby',info.id);
       pick.disabled=!!missing.length;
       pick.onclick = event => {
         if (!event.isTrusted || busy || view.hidden || !menu.open || !pick.isConnected ||
             generation!==id || brief.value!==wording || requirements(key).missing.length) return;
+        closeNative();
         // Also clear an independently opened manual review, even when the
         // collector did not open it. Do not carry its authorization forward.
         for (const kind of ['op1','dusk','velvet']) {
@@ -370,7 +489,9 @@ const designerFit = (() => {
     const id = ++generation;
     files.dispatchEvent(new Event("collectionreset"));
     invalidate();
-    resetIdea();
+    // Preserve resolved layer requests such as “add an airy pad” across
+    // ESP file selection. No approval or host selection follows the text.
+    if (!context || interpret(brief.value).key!=='pad') resetIdea();
     available.clear();
     list.replaceChildren();
     host.replaceChildren();
@@ -425,6 +546,7 @@ const designerFit = (() => {
     busy = false;
     invalidate();
     resetIdea();
+    $('native-relay-clear').click();
     files.value = brief.value = '';
     available.clear();
     list.replaceChildren();
@@ -496,14 +618,14 @@ const designerFit = (() => {
   host.onchange = () => { invalidate(); suggest(false); };
   ui('clear').onclick = forget;
   for (const field of [scope,model]) field.addEventListener('change', () => {
-    if (!setting) { active = null; resetIdea(); suggest(); }
+    if (!setting) { closeNative(); active = null; resetIdea(); suggest(); }
   });
   for (const name of ['op1-source','dusk-host','dusk-pad','velvet-source','op1-reset','dusk-reset','velvet-reset']) {
     $(name).addEventListener(name.endsWith('reset') ? 'click' : 'change', event => {
-      if (event.isTrusted && !setting) { resetIdea(); suggest(); }
+      if (event.isTrusted && !setting) { closeNative(); resetIdea(); suggest(); }
     });
   }
-  new MutationObserver(() => { if (view.hidden) { focus=null; active = null; resetIdea(); suggest(); } }).observe(view,{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(() => { if (view.hidden) { cancelReuse(); focus=null; active = null; resetIdea(); suggest(); } }).observe(view,{attributes:true,attributeFilter:['hidden']});
   window.addEventListener('pagehide',forget);
   forget();
   ui('panel').hidden = false;
