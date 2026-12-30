@@ -119,6 +119,24 @@ class Web(unittest.TestCase):
             paths = field("names").locator("code").all_text_contents()
             standard = [upload(name,wav(g,384000)) for name,g in zip(paths,(.3,.301,.15))]
             self.assertIn("measured twice",compare(standard,False))
+            # An 80 ms shift on all three files can pass relative manual checks.
+            field("prepare").click()
+            field("guide").wait_for()
+            paths = field("names").locator("code").all_text_contents()
+            def late(gain, repeat=False):
+                raw = bytearray(wav(gain,384000))
+                shift = 3840*8
+                raw[56:] = bytes(shift)+raw[56:-shift]
+                if repeat:
+                    raw[56:60] = struct.pack("<f",1e-8)
+                return bytes(raw)
+            shifted = [upload(name,late(g,i==1)) for i,(name,g) in enumerate(zip(paths,(.25,.25,.15)))]
+            self.assertIn("measured twice",compare(shifted,False))
+            measured = json.loads(download("save"))
+            self.assertEqual(measured["analysis"]["passes"]["A"]["onset_ms"],2080)
+            self.assertEqual(measured["analysis"]["repeat_quality"],"no_shape_delta_detected")
+            self.assertNotIn("Matched",field("summary").inner_text())
+            self.assertIn("Measurement only",field("summary").inner_text())
             page.set_viewport_size({"width":390,"height":844})
             self.assertTrue(field("kit").evaluate("e=>e.scrollWidth <= e.clientWidth+1"))
             field("reset").click()

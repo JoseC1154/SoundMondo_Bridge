@@ -36,7 +36,7 @@ const velvetRecipe = (() => {
     return draft;
   }
   // Local Node qualification returns hashes only, never a file or draft bytes.
-  const info = Object.freeze({source,size,matches});
+  const info = Object.freeze({source,output,size,matches});
   if (typeof module !== 'undefined' && module.exports && typeof window === 'undefined') {
     module.exports = {...info, inspect:async bytes => ({source,output:await hash(await build(bytes)),size})};
     return info;
@@ -52,6 +52,7 @@ const velvetRecipe = (() => {
   function update() {
     review.disabled = busy || !file.files.length || !brief.value.trim() || !auth.checked;
     save.disabled = busy || !approval || !auth.checked || !ack.checked;
+    ui('audition').disabled = save.disabled;
   }
   function clear(message='') {
     epoch++;
@@ -83,7 +84,7 @@ const velvetRecipe = (() => {
   window.addEventListener('pagehide',reset);
   reset();
 
-  async function run(download) {
+  async function run(download, audition=false) {
     if (busy || !visible() || panel.hidden || (download ? save.disabled : review.disabled)) return;
     if (!download) clear();
     const id = epoch, text = brief.value, selected = file.files[0], prior = approval;
@@ -105,7 +106,12 @@ const velvetRecipe = (() => {
       if (download) {
         const link = document.createElement('a');
         link.download = 'Velvet Relay EP.vstpreset';
-        link.href = URL.createObjectURL(new Blob([draft],{type:'application/octet-stream'}));
+        const candidate = new File([draft],link.download,{type:'application/octet-stream'});
+        if (audition) {
+          check(typeof prepareVelvetAudition === 'function','Local audition unavailable.');
+          check(prepareVelvetAudition(selected,candidate), 'Clear the existing Sound Match session first, then review again.');
+        }
+        link.href = URL.createObjectURL(candidate);
         clear('Download requested. Audition separately. Review again for another copy.');
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href),30000);
@@ -124,6 +130,7 @@ const velvetRecipe = (() => {
     }
   }
   review.onclick = event => { if (event.isTrusted) run(false); };
+  ui('audition').onclick = event => { if (event.isTrusted) run(true,true); };
   save.onclick = event => { if (event.isTrusted) run(true); };
   return info;
 })();

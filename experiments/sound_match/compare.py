@@ -90,6 +90,20 @@ def db(value):
     return 20 * np.log10(value) if value else None
 
 
+def check_note_window(x, peak, blocks, rms):
+    """Signal sanity check only. The actual MIDI events cannot be inferred."""
+    onset = int(np.argmax(np.max(abs(x), axis=1) >= .01 * peak))
+    if not 2 * RATE <= onset <= 2 * RATE + RATE // 50 or blocks[299] < .1 * rms:
+        raise ValueError("unexpected onset or early release")
+    return onset
+
+
+def check_standard_window(blob):
+    x, _bits, _hash = decode(blob)
+    blocks = block_rms(x, RATE // 100)
+    check_note_window(x, np.max(abs(x)), blocks, np.sqrt(np.mean(blocks[210:290]**2)))
+
+
 def measure(x):
     return _measure(x, False)
 
@@ -116,9 +130,7 @@ def _measure(x, studio):
         # Also check the exact final 100 ms, including the two earlier frames.
         if block_rms(x[-RATE//10:], RATE//100).max() > .01 * rms:
             raise ValueError("unfinished final 100 ms")
-        onset = int(np.argmax(np.max(abs(x), axis=1) >= .01 * peak))
-        if not 2 * RATE <= onset <= 2 * RATE + RATE // 50 or blocks[299] < .1 * rms:
-            raise ValueError("unexpected onset or early release")
+        onset = check_note_window(x, peak, blocks, rms)
     # A narrow sanity check for the expected diagnostic fundamental.
     held = x[21 * RATE // 10:29 * RATE // 10]
     power = np.sum(abs(np.fft.rfft(held * np.hanning(len(held))[:, None], axis=0))**2, axis=1)

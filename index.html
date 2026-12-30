@@ -1878,6 +1878,8 @@ iframe{display:none}
             </details>
             <label><input type="checkbox" id="velvet-ack" autocomplete="off"> I approve this exact draft for a separate audition.</label>
             <button type="button" class="btn-primary" id="velvet-download" disabled>Download Velvet Relay EP.vstpreset</button>
+            <p>Or download this draft and prepare a Studio One comparison in Sound Match. Only the preset hashes go to your local Bridge. You render the audio manually.</p>
+            <button type="button" id="velvet-audition" disabled>Download and prepare ESP audition</button>
           </div>
         </section>
 
@@ -2087,11 +2089,17 @@ iframe{display:none}
         <p id="ay-status" role="status" aria-live="polite">Open the local Bridge with NumPy to compare Studio One exports.</p>
         <div id="ay-kit" hidden>
           <div class="panel">
-            <div class="panel-head"><h3>1 · Choose your libraries</h3><button id="ay-reset">Clear session</button></div>
+            <div class="panel-head"><h3 id="ay-heading">1 · Choose your libraries</h3><button id="ay-reset">Clear session</button></div>
+            <div id="ay-pair" hidden style="overflow-wrap:anywhere">
+              <p id="ay-identities"></p>
+              <p id="ay-load">In a separate Studio One song, use Load Preset File in ESP VST3. Both presets have the same internal name. Load the original for A and A2, then the downloaded Velvet Relay EP.vstpreset for B. Confirm each file before rendering. Clear session to return to manual library selection.</p>
+            </div>
+            <div id="ay-manual">
             <p>Use two authorized single-Performance Y2L files, up to 8 MB each. Only their hashes go to your local Bridge. Keep this tab open and save downloads in a private, unsynced folder.</p>
             <div class="grid-2">
               <label>A · Baseline<input type="file" id="ay-a" accept=".y2l"></label>
               <label>B · Candidate<input type="file" id="ay-b" accept=".y2l"></label>
+            </div>
             </div>
             <button id="ay-prepare" class="btn-primary">Prepare audition</button>
           </div>

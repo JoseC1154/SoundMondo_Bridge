@@ -8,6 +8,7 @@ import struct
 from . import daw_handoff as af
 from .audition import EVIDENCE, sequence
 from .gain import require
+from .compare import check_standard_window
 from .repeat_precision import residual
 
 
@@ -26,7 +27,9 @@ def process(body):
     if len(body) == 64:
         return af.canonical(dict(plan=plan, token=token, midi=sequence().hex()))
     require(body[80:112].hex() == token, "Sources or plan changed.")
-    require(body[112] in (0, 1) and body[113] == 1, "Check frame mode and attestation.")
+    require(body[112] in (0, 1) and body[113] in (1, 2), "Check frame mode and attestation.")
+    # 1 = manual libraries, 2 = operator-attested Designer preset pair.
+    designer = body[113] == 2
     studio = bool(body[112])
     sizes = struct.unpack_from(">III", body, 114)
     require(all(44 <= n <= af.LIMIT for n in sizes) and sum(sizes)+126 == len(body),
@@ -38,15 +41,29 @@ def process(body):
         pos += size
 
     def measure():
-        return af.analyze_prints(plan, prints, token, EVIDENCE, studio)
+        report = af.analyze_prints(plan, prints, token, EVIDENCE, studio)
+        analysis = report["analysis"]
+        require(analysis["bits"] == 32, "Use float32 WAVs.")
+        precision = None
+        if studio:
+            precision = residual(*(af.decode_studio_one(prints[k].raw)[0].astype("float32")
+                                   for k in ("A", "A2")))
+        if designer:
+            if not studio:
+                for role in af.ORDER:
+                    check_standard_window(prints[role].raw)
+            matched = (analysis["repeat_quality"] == "no_shape_delta_detected"
+                       and not analysis["warnings"] and (not studio or
+                       precision["classification"] == "precision-scale numerical difference"))
+            report["comparison"] = dict(
+                scope="plan and repeat checks only", musical_match_verified=False,
+                repeat_precision=precision["classification"] if studio else None,
+                verdict="matched" if matched else "needs-review",
+                frames=383998 if studio else 384000, midi_sha256=af.digest(sequence()))
+        return report, precision
 
-    report = measure()
-    require(report["analysis"]["bits"] == 32, "Use float32 WAVs.")
-    precision = None
-    if studio:
-        precision = residual(*(af.decode_studio_one(prints[k].raw)[0].astype("float32")
-                               for k in ("A", "A2")))
+    report, precision = measure()
     encoded = af.canonical(report)
-    require(af.canonical(measure()) == encoded, "Remeasurement mismatch.")
+    require(af.canonical(measure()[0]) == encoded, "Remeasurement mismatch.")
     return af.canonical(dict(receipt=encoded.decode(), sha256=af.digest(encoded),
                              precision=precision))
