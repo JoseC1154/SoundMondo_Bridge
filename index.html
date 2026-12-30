@@ -1456,6 +1456,15 @@ iframe{display:none}
 #inspect-result article{background:var(--bg-recess);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:14px}
 #inspect-result h3{color:var(--accent-blue-text);font-size:14px;margin:0 0 8px}
 #inspect-result p{font-size:13px;line-height:1.55;margin:4px 0}
+#demo-panel{line-height:1.5;overflow-wrap:anywhere;min-width:0}
+#demo-panel summary{cursor:pointer;font-weight:700;color:var(--accent-blue-text)}
+#demo-panel fieldset{min-width:0;margin:12px 0;border:1px solid var(--accent-blue-edge);border-radius:8px}
+#demo-panel label{display:inline-flex;align-items:center;gap:6px;padding:6px}
+#demo-panel input[type=checkbox]{width:auto;accent-color:#ff619c}
+#demo-note{width:100%;box-sizing:border-box}
+#demo-panel button{margin:4px 4px 4px 0}
+#demo-panel :focus-visible{outline:2px solid #ff99bf;outline-offset:2px}
+#demo-panel[data-state=recording] #demo-status{color:#ff9dc2;font-weight:bold}
 #ref-panel{line-height:1.5;min-width:0;overflow-wrap:anywhere}
 #ref-panel summary{cursor:pointer;color:var(--accent-blue-text);font-weight:700}
 #ref-panel :focus-visible{outline:2px solid var(--accent-blue-edge);outline-offset:2px}
@@ -2197,6 +2206,28 @@ iframe{display:none}
           <span class="badge">Supervised audition</span></div>
           <p>Explore movement in one sound or compare steady notes. You operate ESP. No MIDI is sent and no patch or gain is changed.</p>
         </div></div>
+        <details id="demo-panel" class="panel" hidden>
+          <summary>Demonstrate a sound · Microphone</summary>
+          <p id="demo-help">Hum or whistle one steady note, pulse gently or shape a “wah” for 4–12 seconds. Use only your own permitted demonstration. Record requests your microphone. Stop analyzes in this tab. No listening back, upload, saving or transcription. Cancel discards the take. Leaving the view clears it.</p>
+          <fieldset>
+            <legend>Which changes should guide the sound? Choose one or more.</legend>
+            <label><input id="demo-pitch" type="checkbox">Pitch sway</label>
+            <label><input id="demo-level" type="checkbox">Volume / rhythm</label>
+            <label><input id="demo-tone" type="checkbox">Brightness</label>
+            <label><input id="demo-other" type="checkbox" aria-controls="demo-extra">Other</label>
+            <div id="demo-extra" hidden>
+              <label for="demo-note">Listening note · Up to 120 characters, kept here only</label>
+              <input id="demo-note" type="text" maxlength="120" autocomplete="off" spellcheck="false">
+            </div>
+          </fieldset>
+          <button type="button" id="demo-record" aria-describedby="demo-help">Record</button>
+          <button type="button" id="demo-stop" disabled>Stop and analyze<span id="demo-elapsed" aria-hidden="true"></span></button>
+          <button type="button" id="demo-cancel" disabled>Cancel</button>
+          <button type="button" id="demo-clear">Clear demonstration</button>
+          <p id="demo-status" role="status" aria-atomic="true"></p>
+          <div id="demo-result" aria-live="polite"></div>
+          <p>Movement guidance only. Your voice and microphone can color the estimates. This cannot identify an instrument or effect, transcribe a melody or create a playable preset.</p>
+        </details>
         <details id="ref-panel" class="panel" hidden>
           <summary>Inspect a reference WAV and compare one or two candidates · Browser only</summary>
           <p>Choose one isolated instrument recording you have permission to analyze. It stays in this tab. No separation, reconstruction, engine identification or gain adjustment.</p>
@@ -2642,6 +2673,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>
 <script src="reference.js"></script>
+<script src="demonstrate.js"></script>
 <!-- Local read-only Performance planner -->
 <script id="planning-script">
 (() => {

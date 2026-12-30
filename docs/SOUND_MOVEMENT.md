@@ -61,3 +61,36 @@ The rate oracle uses a separate 10 ms RMS series and zero-padded NumPy FFT.
 Tests use generated tones, a moving fourth harmonic with and without
 constant energy, pitch modulation, noise and edge cases. Real synth
 textures and subjective similarity are unqualified.
+
+## Demonstrate a sound on the local Bridge
+
+In Sound Match, open **Demonstrate a sound**. Mark any combination of
+pitch sway, volume pulse and brightness. Other keeps a short listening
+note in the panel without interpreting it. Press Record to request access.
+Wait for Recording, then sustain a single hum, whistle or “wah” for 4–12
+seconds. Stop and analyze ends capture early. Cancel discards the take.
+Clear demonstration also clears the choices, note and results.
+
+Capture runs only in the foreground, top-level local Bridge page. Closing
+the panel, hiding the page or leaving Sound Match clears the demonstration.
+Loss of focus during recording cancels the take. A browser permission prompt
+can outlive Cancel. Any stream arriving after cancellation is stopped.
+Permission retention belongs to the browser. The app keeps no permission
+or recording preference.
+
+Web Audio supplies mono float32 at the context rate (44.1 or 48 kHz).
+The reported frame count and duration describe those samples. The device
+may resample or process input. The app requests no automatic gain, echo
+cancellation or noise suppression and rejects reported active automatic
+gain. Actual device processing cannot be independently verified.
+
+The input worklet has no audio output. The page stops capture at 12 seconds
+or the frame limit, whichever comes first. A short in-memory WAV passes
+through the same decoder and movement checks as a selected WAV. No samples
+go to Bridge or a provider. The app releases its audio references and
+terminates the worker after analysis. Only the movement summary and traces
+remain in tab memory until cleared or replaced. Memory reclamation is
+browser-managed. There is no playback, transcript, note sequence, download,
+automatic edit, candidate ranking or Designer approval from this input.
+Use estimates as listening prompts only. Breathing, pulse gaps, noisy rooms
+and complex vocal sounds can obscure pitch or prevent a usable result.
