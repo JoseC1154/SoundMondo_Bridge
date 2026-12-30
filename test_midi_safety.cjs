@@ -504,3 +504,76 @@ for(const passive of [false,true]){
     });
   }
 }
+
+// Arbitrary synthetic blocks, not an inventory or reconstruction of the M6 capture.
+// The two known digest returns model gate decisions only.
+const relayPin='c3b4a81dc1d275df2e27409762a496b6fc9ee1f3e977519abcae5dc9ecebff12';
+const relayLabel="Velvet Relay EP (Classic 80's DX7 EP draft)";
+function relayStream(count=241,title="Classic 80's DX7 EP") {
+  const data=new Uint8Array(stream(15942,count));
+  const start=data.indexOf(247)+1, sum=data.indexOf(247,start)-1;
+  data.set(Buffer.from(title),start+12);
+  data[start+31]=0;
+  data[sum]=-data.slice(start+7,sum).reduce((a,b)=>a+b,0)&127;
+  return data.buffer;
+}
+async function relayRow(m,bytes,pin=relayPin) {
+  m.ctx.crypto.subtle.digest=async()=>Buffer.from(pin,'hex');
+  const file={name:'untrusted.syx',size:bytes.byteLength,arrayBuffer:async()=>bytes};
+  await m.get('local-syx').onchange({target:{files:[file]}});
+  const row=m.get('collection').children.at(-1);
+  assert(tree(row).some(e=>e.textContent==='untrusted.syx'));
+  return tree(row).find(e=>e.textContent==='Check & Sync');
+}
+test('Velvet Relay row confirms distinct draft, sends only input packets then reads fresh',async()=>{
+  const m=await setup(), data=relayStream();
+  const button=await relayRow(m,data);
+  assert.equal(m.confirmations.length+m.writes.length+m.requests.length,0);
+  await button.onclick();
+  assert.equal(m.confirmations.length,1);
+  assert(m.confirmations[0].includes(relayLabel+' to '+label+' (Yamaha)'));
+  assert.match(m.confirmations[0],/will not Store/);
+  assert.equal(m.writes.length,241);
+  assert.deepEqual(Buffer.concat(m.writes),Buffer.from(data));
+  assert.equal(m.requests.length,1);
+  const row=m.get('collection').children.at(-1);
+  assert(tree(row).some(e=>e.textContent.includes('241 / 241 exact blocks.')));
+  assert(!receipt(row).disabled);
+});
+for(const [reason,bytes,pin,expected] of [
+  ['factory',relayStream(),'4fed25b9643a690a49b51a1e22e57a2f6a35a6a8d22c209f8cb60f23089d6a9a',/differs/],
+  ['unlisted',relayStream(),relayPin.slice(0,-1)+'3',/differs/],
+  ['wrong name',relayStream(241,"Classic 80s DX7 EP!"),relayPin,/Performance name/],
+  ['wrong count',relayStream(240),relayPin,/packet count/],
+  ['bad checksum',(()=>{const x=relayStream();new Uint8Array(x)[60]^=1;return x})(),relayPin,/bulk packet/]
+]) test('Velvet Relay refuses '+reason+' before consent',async()=>{
+  const m=await setup();
+  await (await relayRow(m,bytes,pin)).onclick();
+  assert.match(m.status(),expected);
+  assert.equal(m.confirmations.length+m.writes.length+m.requests.length,0);
+  assert(m.button('Audition captured sound').disabled);
+});
+test('Velvet Relay length mismatch and same-size edit without digest stand-in',async()=>{
+  const m=await setup(), bytes=relayStream();
+  m.ctx.crypto=require('node:crypto').webcrypto;
+  assert(!m.ctx.bridgeCanStageLocalM6(bytes.slice(1)));
+  new Uint8Array(bytes)[60]^=1;
+  await m.ctx.bridgeSyncLocalM6(bytes);
+  assert.match(m.status(),/differs/);
+  assert.equal(m.confirmations.length+m.writes.length+m.requests.length,0);
+});
+test('Velvet Relay Settings decline and stale approval after port replacement cannot send',async()=>{
+  const m=await setup();
+  m.ctx.crypto.subtle.digest=async()=>Buffer.from(relayPin,'hex');
+  await m.ctx.bridgeStageLocalM6(relayStream());
+  const audition=m.button('Audition '+relayLabel);
+  m.ctx.confirm=()=>false;
+  await audition.onclick();
+  assert.match(m.status(),/cancelled/);
+  let approve;
+  m.ctx.confirm=()=>new Promise(resolve=>approve=resolve);
+  const pending=audition.onclick();
+  m.access.outputs.set('out',{...m.target});m.change();
+  approve(true);await pending;
+  assert.equal(m.writes.length+m.requests.length,0);
+});

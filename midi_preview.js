@@ -140,7 +140,11 @@
   // The edit keeps the original embedded name and size. Only its digest identifies it.
   const joseEdit={...nativeStockBlend,sha:'f7f3d856ec996b44a055fee084dce97044faa2953ce1fc0d2efe1d5e90a915aa',label:'JC FM Velvet Grand (Jose Edit)'};
   const gridClean={...nativeStockBlend,sha:'c4113ae89ef609a7d6a1bb2357d7a59eb95b64f316f27e86353fa9dab6704974',label:'JC FM Velvet Grand (Jose Edit - Grid Clean)'};
-  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit,gridClean];
+  // Factory and Velvet Relay share a name and size. Only this draft is eligible.
+  const velvetRelay={bytes:15942,count:241,nativeDraft:true,title:"Classic 80's DX7 EP",
+    label:"Velvet Relay EP (Classic 80's DX7 EP draft)",
+    sha:'c3b4a81dc1d275df2e27409762a496b6fc9ee1f3e977519abcae5dc9ecebff12'};
+  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit,gridClean,velvetRelay];
   const localCandidates=size=>localExamples.filter(m=>m.bytes===size);
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
@@ -224,6 +228,12 @@
       if(Array.from(frames[0].slice(8,12)).join(',')!=='4,4,0,0'||
           Array.from(frames[frames.length-1].slice(8,12)).join(',')!=='5,4,0,0')
         throw Error('Unexpected native edit-buffer boundaries.');
+      if (meta===velvetRelay) {
+        const common=frames.find(f=>blockKey(f)==='6,0,0,0');
+        const title=common?.slice(12,-2).subarray(0,20);
+        if (title?.length!==20 || ![meta.title+' ',meta.title+'\0'].includes(String.fromCharCode(...title)))
+          throw Error('Unexpected Velvet Relay Performance name.');
+      }
     }
     return {frames,meta};
   }
