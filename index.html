@@ -1447,7 +1447,11 @@ iframe{display:none}
 #ref-panel p,#ref-panel .panel-head{margin:10px 0}
 #ref-panel input{display:block;width:100%;margin-top:5px}
 #ref-wave{display:block;background:#101725;width:100%;height:90px;border-radius:6px}
-#ref-panel #ref-confirm{display:inline;width:auto}
+#ref-panel input[type=checkbox]{display:inline;width:auto}
+#ref-fit select,#ref-fit button{max-width:100%;white-space:normal}
+#ref-fit label{display:block;margin:10px 0}
+#ref-fit table{width:100%;table-layout:fixed;font-variant-numeric:tabular-nums;text-align:left}
+#ref-fit :is(th,td){padding:6px 2px;vertical-align:top}
 #ref-comparison{white-space:pre-line;font-variant-numeric:tabular-nums}
 #ref-form,#ref-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;align-items:end;margin:12px 0}
 #ref-metrics div{padding:10px;background:var(--accent-blue-soft);border-radius:6px}
@@ -2055,7 +2059,7 @@ iframe{display:none}
           <p>Compare two steady sounds on one note. You operate ESP. No MIDI is sent and no patch or gain is changed.</p>
         </div></div>
         <details id="ref-panel" class="panel" hidden>
-          <summary>Inspect a reference WAV and compare a candidate · Browser only</summary>
+          <summary>Inspect a reference WAV and compare one or two candidates · Browser only</summary>
           <p>Choose one isolated instrument recording you have permission to analyze. It stays in this tab. No separation, reconstruction, engine identification or gain adjustment.</p>
           <label>Reference WAV · Up to 32 MiB and 60 seconds
             <input type="file" id="ref-file" accept=".wav,audio/wav" aria-describedby="ref-help">
@@ -2089,6 +2093,21 @@ iframe{display:none}
             </form>
             <p id="ref-comparison" role="status" aria-live="polite" aria-atomic="true"></p>
             <p>One take each. Higher centroid can suggest brightness. Window placement, noise and effects affect every estimate. RMS measures signal level. Alignment and recording conditions are unverified. No identity, patch match or gain correction is inferred.</p>
+            <details id="ref-fit">
+              <summary>Which of two takes is closer?</summary>
+              <p>Use the reference selection above (0.6–8 seconds). Trim two independent WAVs to its exact frame count and format. Include quiet margins and one steady note with a clear rise and fade. Match note onset and hold.</p>
+              <form id="ref-exercise" novalidate autocomplete="off">
+                <label>Shared MIDI note · 60–84 (60 = C4)<input id="ref-note" type="number" min="60" max="84" required></label>
+                <label>Reference velocity · 1–127<input id="ref-velocity" type="number" min="1" max="127" required></label>
+                <div id="ref-takes"></div>
+                <label><input type="checkbox" id="ref-attest"> I have permission, auditioned these takes and checked any recipe labels. Each contains one isolated note without chords or octave doubling. I matched velocity, hold, controller position, recording path and gain without normalization.</label>
+                <button class="btn-primary" type="submit">Compare tone and response</button>
+                <button type="button" id="ref-forget">Clear both takes</button>
+              </form>
+              <p id="ref-fit-status" role="status"></p>
+              <div id="ref-advice"></div>
+              <p>Octave doubling can resemble a harmonic. One strike cannot establish a velocity curve or prove a sound’s identity. Velocity, recording conditions and labels are your declarations. Audio stays in this tab. No gain or preset is changed.</p>
+            </details>
           </div>
         </details>
         <p id="ay-status" role="status" aria-live="polite">Open the local Bridge with NumPy to compare Studio One exports.</p>

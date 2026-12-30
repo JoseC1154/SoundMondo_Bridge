@@ -48,6 +48,15 @@ def signal(kind="tone", bits=16, rate=48000, stereo=False, seconds=1):
                        b"data", len(data)) + data
 
 
+def exercise(harmonic=.2, rise=.15, gain=.4, pitch=440, shift=0, extra=0, rate=48000):
+    import numpy as np
+    t = np.arange(rate)/rate
+    env = np.clip(np.minimum((t-.1-shift)/rise, (.9+shift-t)/.25), 0, 1)
+    wave = np.sin(2*np.pi*pitch*t)+harmonic*np.sin(4*np.pi*pitch*t)
+    wave += .6*np.sin(2*np.pi*extra*t)
+    return signal(bits=32,rate=rate)[:44]+(gain*env*wave).astype("<f4").tobytes()
+
+
 @unittest.skipUnless(os.environ.get("CHROMIUM_PATH"), "requires local Chromium")
 class Reference(unittest.TestCase):
     @classmethod
@@ -235,6 +244,141 @@ class Reference(unittest.TestCase):
             self.assertEqual(p.text_content("#ref-comparison"),"")
         self.assertFalse(p.is_visible("#ref-pair"))
         self.assertEqual(p.input_value("#ref-candidate"),"")
+
+    def fit_setup(self, rate=48000):
+        self.load(exercise(rate=rate))
+        self.run_segment()
+        p = self.page
+        if not p.locator("#ref-fit").evaluate("e=>e.open"):
+            p.click("#ref-fit summary")
+        p.fill("#ref-note","69")
+        p.fill("#ref-velocity","80")
+        self.fit_file("A", exercise(.21,.20,.19,rate=rate))
+        self.fit_file("B", exercise(.52,rate=rate))
+
+    def fit_file(self, key, raw):
+        self.page.set_input_files("#ref-"+key+"-file",dict(name="<img>.wav",mimeType="audio/wav",buffer=raw))
+        self.assertEqual(self.page.input_value("#ref-"+key+"-recipe"),"")
+        self.assertEqual(self.page.input_value("#ref-"+key+"-number"),"")
+        self.page.fill("#ref-"+key+"-number","80")
+
+    def fit(self, message="one take each"):
+        p=self.page
+        p.check("#ref-attest")
+        p.click("#ref-exercise button[type=submit]")
+        p.locator("#ref-fit-status").filter(has_text=message).wait_for()
+        self.assertEqual(p.locator("#ref-advice table").count(),int(message=="one take each"))
+
+    def test_fit(self):
+        p=self.page
+        self.fit_setup()
+        self.fit()
+        rows=p.locator("#ref-advice tr")
+        self.assertEqual(rows.nth(1).locator("td").last.inner_text(),"A")
+        self.assertAlmostEqual(float(rows.nth(1).locator("td").first.inner_text()),457,delta=1)
+        self.assertEqual(rows.nth(2).locator("td").last.inner_text(),"B")
+        self.assertEqual(rows.nth(5).locator("td").last.inner_text(),"Excluded")
+        self.assertEqual(p.locator("#ref-advice img,#ref-advice button").count(),0)
+        p.set_viewport_size({"width":390,"height":844})
+        self.assertTrue(p.locator("#ref-fit").evaluate("e=>e.scrollWidth<=e.clientWidth+1"))
+        p.select_option("#ref-A-recipe","pad")
+        self.fit_file("A", exercise(.21,.17,.19))
+        self.fit()
+        self.assertEqual(rows.nth(2).locator("td").last.inner_text(),"Close")
+        p.fill("#ref-B-number","81")
+        self.assertEqual(p.inner_text("#ref-advice"),"")
+        self.assertFalse(p.is_checked("#ref-attest"))
+        self.fit("same known velocity")
+        p.fill("#ref-B-number","80")
+        p.evaluate("""()=>{
+          document.querySelector('#ref-exercise').requestSubmit();
+          document.querySelector('#ref-A-file').dispatchEvent(new Event('change',{bubbles:true}));
+        }""")
+        self.assertEqual(p.inner_text("#ref-fit-status"),"")
+        p.fill("#ref-start","0.02")
+        self.assertEqual(p.input_value("#ref-A-file"),"")
+
+    def test_fit_guards(self):
+        p=self.page
+        self.fit_setup()
+        shifted=exercise()[:44]+bytes(480*4)+exercise()[44:-480*4]
+        for raw,why in [(shifted,"Duplicate"),(exercise(),"Duplicate"),(exercise(gain=.2),"rescaled"),
+                        (exercise(.21,.20,.19),"Duplicate"),(exercise(pitch=466),"pitch"),
+                        (exercise(extra=554),"pitch"),(exercise(shift=.06),"edges"),
+                        (signal(bits=32),"measurable"),(signal("clip",32),"clipping"),
+                        (signal("noise",32),"pitch"),(signal("silence",32),"quiet"),
+                        (signal("edges",32,44100),"format"),(exercise()[:-1],"Invalid")]:
+            with self.subTest(reason=why):
+                self.fit_file("B",raw)
+                self.fit(why)
+        p.fill("#ref-note","69.1")
+        self.fit("MIDI note")
+        p.click("#ref-forget")
+        self.assertEqual(p.input_value("#ref-B-file"),"")
+
+    def test_shifted_copies(self):
+        import numpy as np
+        for rate in (48000,44100):
+            self.fit_setup(rate)
+            self.fit()  # Independent exercises with different spectra and attacks.
+            ref = exercise(rate=rate)
+            other = exercise(.21,.20,.19,rate=rate)
+            for frames in sorted({960,961,1200,rate//50,rate//50+1,3*(rate//100)}):
+                for sign in (-1,1):
+                    for raw,gain in [(ref,1),(other,-.625)]:
+                        with self.subTest(rate=rate,frames=frames*sign,gain=gain):
+                            x = np.frombuffer(raw,offset=44,dtype="<f4")
+                            y = np.zeros_like(x)
+                            if sign>0:
+                                y[frames:] = gain*x[:-frames]
+                            else:
+                                y[:-frames] = gain*x[frames:]
+                            self.fit_file("B",raw[:44]+y.tobytes())
+                            self.fit("Duplicate")
+            # A small pre-roll tick moves the 1% crossing away from the true
+            # lag. Correlation still exceeds the threshold at the true lag.
+            y = np.frombuffer(ref,offset=44,dtype="<f4").copy()
+            y[961:] = y[:-961].copy()
+            y[1] = .0101*np.max(np.abs(y))
+            self.fit_file("B",ref[:44]+y.tobytes())
+            self.fit("Duplicate")
+            self.fit_file("B",exercise(.52,rate=rate))
+            self.fit()
+
+    def test_fit_handoff(self):
+        from test_designer_velvet import ORIGINAL, synthetic
+        p=self.page
+        p.route("**/designer_velvet.js",lambda r:r.fulfill(body=synthetic(),content_type="text/javascript"))
+        p.reload()
+        p.click('.nav-btn[data-view="sound-match"]')
+        if not p.locator("#ref-panel").evaluate("e=>e.open"):
+            p.click("#ref-panel > summary")
+        self.fit_setup()
+        p.select_option("#ref-A-recipe","hall")
+        self.fit()
+        self.assertEqual(p.locator("#ref-advice button").count(),0)
+        def choose(data):
+            p.set_input_files("#sources-files",dict(name="classic.vstpreset",mimeType="application/octet-stream",buffer=data))
+        choose(ORIGINAL)
+        p.locator("#sources-list").filter(has_text="Classic 80s").wait_for(state="attached")
+        self.assertEqual(p.inner_text("#ref-advice"),"")
+        self.fit()
+        link=p.locator("#ref-advice button")
+        link.wait_for()
+        link.evaluate("e=>e.click()")
+        self.assertTrue(p.is_visible("#view-sound-match"))
+        choose(ORIGINAL[:-1])
+        self.assertEqual(link.count(),0)
+        choose(ORIGINAL)
+        p.locator("#sources-list").filter(has_text="Classic 80s").wait_for(state="attached")
+        self.fit()
+        link.click()
+        self.assertTrue(p.is_visible("#view-designer"))
+        self.assertIn("Mellow EP",p.input_value("#sources-brief"))
+        p.click("#sources-use")
+        self.assertFalse(p.is_checked("#velvet-auth"))
+        self.assertTrue(p.is_disabled("#velvet-review"))
+        self.assertTrue(p.is_disabled("#velvet-download"))
 
     def test_hosted(self):
         from bridge import ROOT

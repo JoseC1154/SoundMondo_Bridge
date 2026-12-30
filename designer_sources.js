@@ -1,6 +1,6 @@
 // FILE: designer_sources.js
 // Selection only. The existing panels retain sole control of review and export.
-(() => {
+const designerFit = (() => {
   if (!isLocal) return;
   const roles = [
     ['original',25448,'vstpreset','c634f4aff43915ca71df817a43c9b732fe47333d1537af0c3292f3bee5c04cf2','Original EP · tone or layer'],
@@ -141,6 +141,7 @@
   }
   async function collect() {
     const id = ++generation;
+    files.dispatchEvent(new Event("collectionreset"));
     invalidate();
     resetIdea();
     explain(null);
@@ -190,6 +191,7 @@
   }
   function forget() {
     generation++;
+    files.dispatchEvent(new Event("collectionreset"));
     busy = false;
     invalidate();
     resetIdea();
@@ -273,4 +275,23 @@
   window.addEventListener('pagehide',forget);
   forget();
   ui('panel').hidden = false;
+
+  // No WAVs, filenames or measurements cross into Designer. A declared label
+  // can populate a brief only with a unique, still-selected qualified source.
+  function eligible(key) {
+    if (busy || !Object.hasOwn(ideas,key)) return false;
+    const has = role => available.has(role) && Array.from(files.files).includes(available.get(role).file);
+    if (key === 'hall') return has('classic');
+    if (key === 'pad') return has('pad') && has('original') !== has('warm');
+    return has('original') !== has('song');
+  }
+  return Object.freeze({eligible,open(key,event) {
+    if (!event.isTrusted || !eligible(key)) return;
+    invalidate();
+    resetIdea();
+    document.querySelector('.nav-btn[data-view="designer"]').click();
+    brief.value = ideas[key][1];
+    suggest();
+    brief.focus();
+  }});
 })();

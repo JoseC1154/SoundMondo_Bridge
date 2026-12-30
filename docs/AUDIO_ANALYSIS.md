@@ -8,6 +8,53 @@ Performance. Layers can mask one another, gain and filtering can compensate
 for source differences, and one strike reveals little about velocity curves,
 key ranges, controls or the distinction between release and reverb.
 
+## Compare two auditioned candidates in Sound Match
+
+In the local Bridge, optionally collect the exact source presets in Designer
+first. In Sound Match, inspect a permitted isolated reference WAV, select
+0.6–8 seconds including quiet margins, then open **Which of two takes is
+closer?** Supply two independently auditioned WAVs trimmed to the selection’s
+exact frame count. Match the format, note, velocity, hold, controller state,
+recording chain and gain. Use one steady note without chords or octave
+doubling. All three recordings stay in a browser worker. The original
+one-candidate inspector remains available for less constrained comparisons.
+
+* Use mono or stereo 44.1 or 48 kHz PCM16, PCM24 or float32. Each file is
+  bounded to 32 MiB and 60 seconds. Enter a shared MIDI note 60–84 (A4 =
+  440 Hz) and the known velocity of each strike. The velocities must agree.
+  Velocity, recipe, take independence and playback conditions are declarations.
+* The worker checks overall RMS ≥ −60 dBFS and peak below 0.999 full scale.
+  Active Hann windows must have a dominant stable fundamental (≥60% of
+  power) and ≥98% of power near its first 20 harmonics. Pitch must be within
+  0.5% of the declared note and consistent across takes. Octaves, weak
+  secondary notes and noise can fool this heuristic. Complex or very fast
+  attacks can be rejected even on genuine presets.
+* The 10 ms RMS envelope must show one continuous region spanning at least
+  300 ms between its first and last 10% blocks, with resolved rise and fade.
+  Corresponding boundaries must agree within two blocks. These acoustic
+  boundaries include effects and cannot establish MIDI event timing. Near
+  identical PCM including rescaled copies is rejected by normalized correlation
+  (≥0.99999999). The search includes both directions through three blocks
+  (30 ms, 1,323 frames at 44.1 kHz or 1,440 at 48 kHz) because the two-block
+  edge tolerance uses rounded timing. After zero lag and a possible 1% peak
+  alignment, a sampled residual bound screens every remaining lag. At most
+  twelve more full correlations per pair are allowed. Excessive ambiguity
+  stops the comparison. Passing this check cannot prove independent takes.
+* Compare the power-weighted centroid, 10–90% rise, 90–10% fade and
+  peak-to-RMS crest across the whole selection. The smaller absolute displayed
+  difference leads each row. Differences within one display step are called
+  close. These are display conventions without perceptual calibration.
+  A lower crest suggests less peak contrast for this strike only. RMS is
+  level context and never chooses a candidate. No overall similarity score,
+  automatic adjustment, velocity curve or listening result is inferred.
+
+An optional label names a recipe the player says they auditioned. A suggestion
+can fill the Designer brief only when exactly one compatible source set is
+present. The WAV cannot identify that preset. Opening the review, validating
+the inputs, approving and exporting remain separate actions. Run the
+synthetic Chromium cases with `CHROMIUM_PATH` configured and
+`python3 -B -m unittest test_reference_web`.
+
 ## Reproduce the offline experiment
 
 From the repository root with Python 3.10+ and an environment containing

@@ -76,9 +76,9 @@ function addPower(x,power) {
   for (let k=1;k<=N/2;k++) power[k]+=(re[k]**2+im[k]**2)*(k===N/2?1:2);
 }
 
-function spectrum(tracks,rate) {
+function spectrum(tracks,rate,strict=false) {
   const length=tracks[0].length, hz=rate/N;
-  const count=Math.min(32,1+Math.floor((length-N)/(N/2)));
+  const count=Math.min(strict?192:32,1+Math.floor((length-N)/(N/2)));
   const windows=[];
   let total=0,moment=0,max=0;
   for (let i=0;i<count;i++) {
@@ -94,7 +94,7 @@ function spectrum(tracks,rate) {
     windows.push({power,p,k});
   }
   if (!total) return {centroid:null,pitch:null};
-  const active=windows.filter(w=>w.power>=max*.1);
+  const active=windows.filter(w=>w.power>=max*(strict ? .01:.1));
   const estimates=[];
   for (const {p,k,power} of active) {
     if (k<6 || k>155) continue;
@@ -108,7 +108,7 @@ function spectrum(tracks,rate) {
       if (h>=1 && h<=20 && Math.abs(j*hz-h*f)<=2*hz) harmonic+=p[j];
       if (j*hz<f-2*hz) below+=p[j];
     }
-    if (fundamental>=.6*power && harmonic>=.9*power && below<=.02*power) estimates.push(f);
+    if (fundamental>=.6*power && harmonic>=(strict ? .98:.9)*power && below<=(strict ? .005:.02)*power) estimates.push(f);
   }
   const stable=estimates.length>=3 && estimates.length===active.length &&
     Math.max(...estimates)<=1.01*Math.min(...estimates);
@@ -122,7 +122,7 @@ function edge(env) {
   return (end-start)*10;
 }
 
-function analyze({tracks,rate,bits,length},from,to) {
+function analyze({tracks,rate,bits,length},from,to,strict=false) {
   check(Number.isFinite(from) && Number.isFinite(to) && from>=0 && to<=length/rate+.0000005,
     'Enter times within the recording.');
   const a=Math.round(from*rate), b=Math.round(to*rate);
@@ -144,7 +144,7 @@ function analyze({tracks,rate,bits,length},from,to) {
   const rms=Math.sqrt(sum/((b-a)*tracks.length)), high=Math.max(...env);
   const result={a,b,rms,peak,rails,quiet:rms<1e-4,rise:null,fade:null,centroid:null,pitch:null};
   if (result.quiet || !high) return result;
-  Object.assign(result,spectrum(selected,rate));
+  Object.assign(result,spectrum(selected,rate,strict));
   if (rails) { result.pitch=null; return result; }
   const norm=env.map(v=>v/high);
   const first=norm.findIndex(v=>v>=.1);
@@ -158,8 +158,101 @@ function analyze({tracks,rate,bits,length},from,to) {
   return result;
 }
 
-self.onmessage=async ({data:{file,range}})=>{
+// A stricter one-note exercise only. Never retain PCM after returning the three summaries.
+const edgeBlocks=2, copyThreshold=.99999999;
+function scaledCopy(x,y,shift=0) {
+  let xx=0, yy=0, xy=0;
+  for (let c=0;c<x.length;c++) {
+    let dot=0;
+    for (let j=Math.max(0,-shift);j<Math.min(x[c].length,y[c].length-shift);j++) {
+      const a=x[c][j], b=y[c][j+shift];
+      xx+=a*a; yy+=b*b; dot+=a*b;
+    }
+    xy+=Math.abs(dot);
+  }
+  return xx>0 && yy>0 && xy>=copyThreshold*Math.sqrt(xx*yy);
+}
+
+// Two rounded edge blocks allow almost three blocks of sample displacement.
+// Check each lag in that window, even if the first threshold crossing moved
+// under rescaling. A subset's least-squares error (free signed gain per
+// channel) lower-bounds full overlap error. A copy at correlation r has
+// error <= (1-r²) times total y energy. Only prune impossible lags.
+function shiftedCopy(previous,current,rate) {
+  const x=previous.pcm, y=current.pcm, n=x[0].length;
+  const limit=(edgeBlocks+1)*(rate/100);
+  const crossing=current.onset-previous.onset;
+  if (scaledCopy(x,y) || (crossing && Math.abs(crossing)<=limit && scaledCopy(x,y,crossing))) return true;
+  const tolerance=(1-copyThreshold**2+1e-12)*current.energy;
+  let remaining=12;
+  for (let lag=-limit;lag<=limit;lag++) {
+    if (!lag || lag===crossing) continue;
+    const start=Math.max(0,-lag), span=n-Math.abs(lag);
+    let error=0;
+    for (let c=0;c<x.length;c++) {
+      let xx=0, yy=0, xy=0;
+      // 128 disjoint groups across the overlap. Minimum span is 0.57 s.
+      for (let i=0;i<128;i++) {
+        const offset=start+Math.floor(i*span/128);
+        for (let j=offset;j<offset+8;j++) {
+          const a=x[c][j], b=y[c][j+lag];
+          xx+=a*a; yy+=b*b; xy+=a*b;
+        }
+      }
+      error+=xx ? Math.max(0,yy-xy*xy/xx) : yy;
+    }
+    if (error>tolerance) continue;
+    check(remaining-- > 0,'Too many similar alignments. Choose more distinct independent takes.');
+    if (scaledCopy(x,y,lag)) return true;
+  }
+  return false;
+}
+
+async function exercise({takes,range,note}) {
+  check(takes.length===3 && Number.isInteger(note) && note>=60 && note<=84,'Use MIDI note 60–84.');
+  const summaries=[], prior=[];
+  let base;
+  for (const [i,file] of takes.entries()) {
+    const role=['Reference','A','B'][i]+' · ';
+    check(file instanceof File && file.size<=32*1024*1024,role+'Choose a WAV up to 32 MiB.');
+    const audio=decode(await file.arrayBuffer());
+    const {rate,bits,channels,length,tracks}=audio;
+    if (!i) base={rate,bits,channels};
+    const [a,b]=i ? [0,range[1]-range[0]] : range;
+    check(base.rate===rate && base.bits===bits && base.channels===channels &&
+      (!i || b===length),role+'Match format and trim to the exact reference frame count.');
+    check(b-a>=rate*.6 && b-a<=rate*8, 'Select 0.6–8 seconds with quiet margins.');
+    const pcm=tracks.map(t=>t.slice(a,b));
+    const r=analyze(audio,a/rate,b/rate,true);
+    check(r.peak<.999 && !r.rails && r.rms>=.001,role+'Too quiet or near clipping.');
+    // Also check exact copies with shifted leading silence, using the 1% peak crossing.
+    const onset=Math.min(...pcm.map(t=>t.findIndex(x=>Math.abs(x)>=.01*r.peak)).filter(i=>i>=0));
+    let energy=0;
+    for (const track of pcm) for (let j=0;j<track.length;j++) energy+=track[j]**2;
+    const current={pcm,onset,energy};
+    for (const previous of prior) {
+      check(!shiftedCopy(previous,current,rate),
+        role+'Duplicate or rescaled take. Choose independent performances.');
+    }
+    const hz=440*2**((note-69)/12);
+    check(r.pitch && Math.abs(r.pitch/hz-1)<=.005,role+'Unclear pitch or wrong note. Use one steady isolated note.');
+    check(r.activeBlocks && r.activeBlocks[1]-r.activeBlocks[0]>=30 &&
+      r.rise>0 && r.fade>0,role+'Need one continuous note with measurable rise and fade and quiet margins.');
+    if (i) for (const x of summaries) {
+      check(Math.abs(x.pitch/r.pitch-1)<=.005,role+'Pitch differs. Check tuning.');
+      check(x.activeBlocks.every((v,k)=>Math.abs(v-r.activeBlocks[k])<=edgeBlocks),
+        role+'Note edges differ by more than 20 ms. Check alignment and hold.');
+    }
+    prior.push(current);
+    summaries.push(r);
+  }
+  return summaries;
+}
+
+self.onmessage=async ({data})=>{
   try {
+    if (data.takes) return self.postMessage({exercise:await exercise(data)});
+    const {file,range}=data;
     check(file instanceof File && file.size<=32*1024*1024,'Choose a WAV up to 32 MiB.');
     const audio=decode(await file.arrayBuffer());
     const {rate,channels,bits,length,peaks}=audio;

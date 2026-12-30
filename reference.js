@@ -85,7 +85,128 @@
     job.postMessage({file,range:[first/ref.rate,(first+r.b-r.a)/ref.rate]});
   };
 
+  // Separate from the permissive one-pair inspector. Each row is operator-labelled.
+  const form=el('exercise'), attest=el('attest'), message=el('fit-status'), advice=el('advice');
+  const node=(tag,text)=>{ const n=document.createElement(tag); n.textContent=text; return n; };
+  const rows=['A','B'].map(name=>{
+    const section=node('fieldset','');
+    section.append(node('legend','Candidate '+name));
+    function control(label,tag,type) {
+      const field=document.createElement(tag), wrap=node('label',label+' ');
+      if (type) field.type=type;
+      field.id='ref-'+name+'-'+(type || 'recipe');
+      wrap.append(field);
+      section.append(wrap);
+      return field;
+    }
+    const wav=control('Isolated WAV','input','file');
+    wav.accept='.wav,audio/wav';
+    const velocity=control('Velocity · 1–127','input','number');
+    velocity.min=1; velocity.max=127;
+    const recipe=control('Recipe I auditioned (optional)','select');
+    for (const [key,label] of [['','Other or unknown'],['W','Warmer CFX + FM EP'],
+      ['B','Brighter CFX + FM EP'],['pad','Dusk Glass'],['hall','Velvet Relay']])
+      recipe.add(new Option(label,key));
+    el('takes').append(section);
+    return {name,wav,velocity,recipe};
+  });
+  let fit;
+  function dismiss() {
+    fit?.terminate();
+    fit=null;
+    message.textContent='';
+    advice.replaceChildren();
+  }
+  function empty() {
+    dismiss();
+    form.reset();
+  }
+  function revise(event) {
+    dismiss();
+    if (event.target!==attest) attest.checked=false;
+    for (const {wav,recipe,velocity} of rows) {
+      if (event.target===wav) { recipe.value=''; velocity.value=''; }
+    }
+  }
+  for (const type of ['input','change']) form.addEventListener(type,revise);
+  el('forget').onclick=empty;
+  document.getElementById('sources-files').addEventListener('collectionreset',revise);
+  const view=document.getElementById('view-sound-match');
+  new MutationObserver(()=>{ if (view.hidden) { dismiss(); attest.checked=false; } })
+    .observe(view,{attributes:true,attributeFilter:['hidden']});
+
+  function report(results) {
+    const table=node('table',''), header=node('tr','');
+    table.append(node('caption','Candidate minus reference · closest absolute difference per row'));
+    for (const label of ['Measure','Reference','Δ A','Δ B','Closer']) header.append(node('th',label));
+    table.append(header);
+    const db=x=>20*Math.log10(x);
+    for (const [label,metric,step] of [
+      ['Brightness · centroid Hz',r=>r.centroid,1],
+      ['Rise · ms',r=>r.rise,10],['Fade · ms',r=>r.fade,10],
+      ['Crest · dB',r=>db(r.peak/r.rms),.1],
+      ['Level · RMS dBFS',r=>db(r.rms),0]
+    ]) {
+      const [ref,a,b]=results.map(metric);
+      const diff=[a-ref,b-ref], row=node('tr','');
+      const digits=step>=1 ? 0 : 1;
+      const round=v=>Number(v.toFixed(digits));
+      const gap=Math.abs(round(diff[0]))-Math.abs(round(diff[1]));
+      row.append(node('th',label),node('td',ref.toFixed(digits)));
+      for (const d of diff) row.append(node('td',(round(d)>0?'+':'')+round(d).toFixed(digits)));
+      row.append(node('td',!step?'Excluded':Math.abs(gap)<=step+1e-9?'Close':gap<0?'A':'B'));
+      table.append(row);
+    }
+    advice.append(table,node('p','Positive means brighter, longer or higher on that measure. Crest compares peak to RMS within one note. Close means within one display step (1 Hz, 10 ms or 0.1 dB), not a hearing threshold. Listen for tradeoffs. No overall score.'));
+    for (const {name,recipe,wav} of rows) {
+      const key=recipe.value;
+      const row=node('p',name+' · '+wav.files[0].name+' · '+recipe.selectedOptions[0].text+' ');
+      if (key && typeof designerFit!=='undefined' && designerFit?.eligible(key)) {
+        const open=node('button','Suggest '+name+' in Designer');
+        open.type='button';
+        open.onclick=e=>{
+          if (open.isConnected && attest.checked && !view.hidden && recipe.value===key)
+            designerFit.open(key,e);
+        };
+        row.append(open);
+      } else if (key) {
+        const source=key==='hall' ? 'the original Classic 80s DX7 EP' :
+          key==='pad' ? 'the original or warm CFX + FM EP preset plus untouched Dark Atmo Pad' :
+          'the original CFX + FM EP preset or AX baseline song';
+        row.append('Select '+source+' in Designer, one copy per role, then compare again.');
+      }
+      advice.append(row);
+    }
+    advice.append(node('p','Suggestions replace the Designer brief and clear prior review. Review the selected sources and audition the draft separately.'));
+  }
+  form.onsubmit=e=>{
+    e.preventDefault();
+    dismiss();
+    if (view.hidden || !overview?.result || el('result').hidden) return;
+    const note=el('note').valueAsNumber, v=el('velocity').valueAsNumber;
+    const takes=[file.files[0],...rows.map(r=>r.wav.files[0])];
+    const fail=reason=>{ dismiss(); message.textContent=reason; };
+    if (!attest.checked) return fail('Confirm the recording conditions first.');
+    if (!Number.isInteger(note) || note<60 || note>84) return fail('Enter the shared MIDI note, 60–84.');
+    if (!Number.isInteger(v) || v<1 || v>127 || rows.some(r=>r.velocity.valueAsNumber!==v))
+      return fail('Enter the same known velocity for all three takes, 1–127.');
+    if (takes.some(f=>!f || !f.size || f.size>32*1024*1024)) return fail('Choose three WAVs up to 32 MiB each.');
+    const job=fit=new Worker('/reference_worker.js');
+    message.textContent='Checking the three takes…';
+    job.onerror=()=>{ if (job===fit) fail('Analysis unavailable. Reload the local Bridge.'); };
+    job.onmessage=({data})=>{
+      if (job!==fit) return;
+      dismiss();
+      if (data.error) return fail(data.error);
+      if (!attest.checked || view.hidden) return;
+      message.textContent='Note '+note+' · velocity '+v+' · one take each. Compare by ear before choosing.';
+      report(data.exercise);
+    };
+    job.postMessage({takes,note,range:[overview.result.a,overview.result.b]});
+  };
+
   function cancel() {
+    empty();
     drop();
     worker?.terminate();
     worker=null;
