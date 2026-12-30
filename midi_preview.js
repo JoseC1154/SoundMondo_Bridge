@@ -144,7 +144,10 @@
   const velvetRelay={bytes:15942,count:241,nativeDraft:true,title:"Classic 80's DX7 EP",
     label:"Velvet Relay EP (Classic 80's DX7 EP draft)",
     sha:'c3b4a81dc1d275df2e27409762a496b6fc9ee1f3e977519abcae5dc9ecebff12'};
-  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit,gridClean,velvetRelay];
+  const duskGlass={bytes:25541,count:379,nativeDraft:true,title:'Dusk Glass EP',
+    label:'Dusk Glass EP (two-engine draft)',
+    sha:'5547e454c3ae686d1de0c7ff65cf5ea8669cb024d08cad7a5d38b4755b2741f4'};
+  const localExamples=[localExample,nativeRomance,nativeStockBlend,joseEdit,gridClean,velvetRelay,duskGlass];
   const localCandidates=size=>localExamples.filter(m=>m.bytes===size);
   const publicExample = {id:'150280',owner:'44854',bytes:15419,count:235,
     sha:'8a0d3a7cfaf5dc92d4f964ab887ad85d9415d8dfefe67489b4f5dac12d20adf7',title:'NL2 Voice'};
@@ -198,6 +201,29 @@
       finish();
     }
   }
+  // Only after the exact Dusk digest. Mirror the two-slot inventory in
+  // experiments/native_part/readbacks.py, including both optional Common rows.
+  function verifyDusk(frames) {
+    const rows=new Map(frames.map(f=>[blockKey(f),f.subarray(12,-2)]));
+    const expected=commonLayout([16,17]);
+    expected.push([6,0,9,0,68],[6,9,0,0,8],[5,4,0,0,0]);
+    [43,40,54,48,108].forEach((size,row)=>{
+      for(let i=0;i<8;i++)expected.push([32,row,i,0,size]);
+    });
+    expected.push([49,0,0,0,82],[49,0,1,0,70]);
+    for(let i=0;i<8;i++)expected.push([49,1,i,0,39],[49,2,i,0,76]);
+    if(rows.size!==expected.length || expected.some(([a,b,c,d,n])=>rows.get([a,b,c,d].join(','))?.length!==n))
+      throw Error('Unexpected Dusk Glass two-engine inventory.');
+    const title=String.fromCharCode(...rows.get('6,0,0,0'));
+    if(![duskGlass.title.padEnd(20,' '),duskGlass.title.padEnd(20,'\0')].includes(title))
+      throw Error('Unexpected Dusk Glass Performance name.');
+    const word=(row,i)=>row[i]*128+row[i+1];
+    const mix=rows.get('16,0,2,0');
+    if(word(rows.get('49,0,0,0'),60)!==66 || word(rows.get('49,2,0,0'),48)!==64 ||
+       word(mix,16)!==36 || word(mix,20)!==54 || word(mix,22)!==0 ||
+       ['16,0,1,0','17,0,1,0'].some(key=>rows.get(key)[2]!==1 || rows.get(key)[3]!==0))
+      throw Error('Unexpected Dusk Glass Part settings.');
+  }
   async function verifyExample(candidates, getBytes) {
     if (!candidates.length) throw Error('This sound differs from the verified preview.');
     const data = new Uint8Array(await getBytes()).slice();
@@ -215,19 +241,22 @@
     if (frames.length!==meta.count) throw Error('Unexpected packet count.');
     if(meta.nativeDraft){
       const addresses=new Set();
+      const tops=meta===duskGlass ? [0,4,5,6,16,17,32,49] :
+        [0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51,54];
       for(const f of frames){
         if(f.length<14||f[1]!==0x43||f[2]!==0||f[3]!==0x7f||f[4]!==0x1c||f[7]!==13||
            f[5]*128+f[6]!==f.length-9||f.slice(1,-1).some(v=>v>127)||
            f.slice(7,-1).reduce((a,v)=>a+v,0)%128!==0||f[11]!==0)
           throw Error('Unexpected native bulk packet.');
         const key=Array.from(f.slice(8,12)).join(',');
-        if(addresses.has(key)||![0,4,5,6,16,17,18,19,20,21,22,23,33,36,37,38,39,48,50,51,54].includes(f[8]))
+        if(addresses.has(key)||!tops.includes(f[8]))
           throw Error('Unexpected native edit-buffer address.');
         addresses.add(key);
       }
       if(Array.from(frames[0].slice(8,12)).join(',')!=='4,4,0,0'||
           Array.from(frames[frames.length-1].slice(8,12)).join(',')!=='5,4,0,0')
         throw Error('Unexpected native edit-buffer boundaries.');
+      if (meta===duskGlass) verifyDusk(frames);
       if (meta===velvetRelay) {
         const common=frames.find(f=>blockKey(f)==='6,0,0,0');
         const title=common?.slice(12,-2).subarray(0,20);

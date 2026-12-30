@@ -790,4 +790,30 @@ destination, confirm explicitly and verify fresh readback. No automatic
 restore or Store. Observed Port 4 frames were identical between samples.
 Never replay them.
 
+**Dusk Glass EP (two-engine draft).** The local Library check accepts
+only the reviewed 25,541-byte native Dusk Glass EP capture with SHA-256
+`5547e454c3ae686d1de0c7ff65cf5ea8669cb024d08cad7a5d38b4755b2741f4`.
+Two independent M6 reads after supervised ESP transfer were byte-identical.
+The player liked the sound. Physical Super Knob behavior and direct Bridge
+transfer of this draft still need separate verification.
+
+Only this fingerprint uses the exact [two-Part layout](experiments/native_part/READBACKS.md)
+of 379 unique packets, including Part 1 AWM2-family and Part 2 FM-X.
+The check requires the title, both keyboard controls on and unmuted,
+pad volume/reverb/variation 36/54/0 and FM-X algorithm 67 with OP1 at 64.
+Private inspection reported Assign 1 → Volume at +12 and no obsolete
+Assign 2 → Variation Send. The digest binds those rows without establishing
+the audible controller response. An ESP preset is not a native capture.
+
+Before publication, privately stage both originals offline on the Mac
+with MIDI disconnected. Confirm the label above, reject a changed copy
+and verify no files changed. Stop before sending. For any later separately
+authorized temporary trial, never start from Dusk. Start from a saved,
+recoverable, contrasting preset with no unsaved edits. Independently verify
+a fresh baseline against its expected hash (for example the reviewed
+two-Part CFX + FM EP if compatible). Check the unique Port 1 destination
+and draft label before confirming. Require 379 exact fresh blocks, no
+extras, and verify the downloaded hash above before listening. No Store,
+automatic restoration or Port 4 replay.
+
 See the [unified Sync workflow](docs/PROJECT_HANDOFF.md#unified-sync) for the safety checks.
