@@ -1403,6 +1403,11 @@ iframe{display:none}
 #sources-panel{overflow-wrap:anywhere}
 #sources-menu{border-block:1px solid var(--accent-blue-edge);margin:14px 0;padding:12px 0}
 #sources-menu>p{margin:10px 0;line-height:1.45}
+.listening-choice:not(:empty),#sources-priority{margin:14px 0;padding:14px;border:1px solid var(--accent-blue-edge);
+  background:var(--bg-recess);border-radius:10px;line-height:1.5;overflow-wrap:anywhere}
+.listening-choice :is(select,input,button){display:block;min-width:0;max-width:100%;margin-top:8px;white-space:normal}
+.listening-choice select{width:100%}
+.listening-choice label,#demo-panel .listening-choice label{display:block;margin-top:8px}
 #sources-menu summary{scroll-margin-top:16px;cursor:pointer;font-weight:700;color:var(--accent-blue-text)}
 #sources-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}
 #sources-cards article{display:flex;flex-direction:column;min-width:0;padding:14px;background:var(--bg-recess);
@@ -1969,11 +1974,15 @@ iframe{display:none}
           </label>
           <ul id="sources-list"></ul>
           <details id="sources-menu">
-            <summary>Tasting Menu · Explore four electric pianos</summary>
-            <p>Curated alternatives, independent of recordings and scores. Choosing one replaces your description and clears the previous recipe review. Your source selection stays in this tab.</p>
+            <summary id="sources-title">Tasting Menu · Explore four electric pianos</summary>
+            <div id="sources-priority" hidden>
+              <p id="sources-focus"></p>
+              <button type="button" id="sources-unfocus">Clear focus and browse all four EPs</button>
+            </div>
+            <p id="sources-menu-intro">Curated alternatives, independent of recordings and scores. Choosing one replaces your description and clears the previous recipe review. Your source selection stays in this tab.</p>
             <p id="sources-menu-note" role="status"></p>
             <div id="sources-cards"></div>
-            <p class="panel-note">Choose a direction, then Open for review. Approve each separate ESP draft before download. Audition pending · Listen in Studio One before deciding.</p>
+            <p class="panel-note" id="sources-menu-next">Choose a direction, then Open for review. Approve each separate ESP draft before download. Audition pending · Listen in Studio One before deciding.</p>
           </details>
           <p id="sources-intent" role="status"></p>
           <div id="sources-options" role="group" aria-label="Clarify your sound"></div>
@@ -2250,6 +2259,7 @@ iframe{display:none}
           <button type="button" id="demo-clear">Clear demonstration</button>
           <p id="demo-status" role="status" aria-atomic="true"></p>
           <div id="demo-result" aria-live="polite"></div>
+          <div id="demo-intent" class="listening-choice"></div>
           <p>Movement guidance only. Your voice and microphone can color the estimates. This cannot identify an instrument or effect, transcribe a melody or create a playable preset.</p>
         </details>
         <details id="ref-panel" class="panel" hidden>
@@ -2280,6 +2290,7 @@ iframe{display:none}
             <p>Try 4–12 seconds of one sustained sound. Look for pulses, changing tone and pitch sway. The comparisons below summarize whole notes and cannot match movement.</p>
             <button type="button" id="ref-motion">Analyze movement</button>
             <div id="ref-traces" role="status"></div>
+            <div id="ref-intent" class="listening-choice"></div>
             <h3>Compare one candidate</h3>
             <p>Choose another permitted, isolated note with matching WAV format. Align the same part of the note at the start. The duration follows your reference. Both recordings stay in this browser.</p>
             <form id="ref-pair" novalidate>

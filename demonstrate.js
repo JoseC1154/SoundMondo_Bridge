@@ -19,6 +19,7 @@
     el('cancel').disabled=!current;
   }
   function report() {
+    el('intent').replaceChildren();
     output.replaceChildren();
     if (!motion) return;
     function add(text) {
@@ -40,6 +41,14 @@
     describe('tone','Brightness','gets brighter','gets darker');
     if (el('other').checked) add('Listening note only · '+(el('note').value.trim() || 'Describe the change above.'));
     if (!output.childElementCount) return add('Select a movement above to see the estimates.');
+    // Only checked movement categories. No traces, rates, audio or listening note.
+    const observed={};
+    for (const id of ['level','pitch','tone']) {
+      if (el(id).checked && motion[id]) observed[id]=motion[id].kind;
+    }
+    if (!Object.keys(observed).length) add('Select a measured movement to explore listening directions.');
+    else if (typeof designerFit!=='undefined')
+      designerFit?.offer('demo',observed);
     add('Sustain '+motion.start.toFixed(2)+'–'+motion.end.toFixed(2)+' s. Rates require three cycles at 0.4–8 per second. Pitch can shift brightness. No tempo or effect inferred.');
   }
   panel.hidden=false;
@@ -83,6 +92,7 @@
   function clear() {
     end(current,'Microphone off. Demonstration cleared.');
     motion=null;
+    el('intent').replaceChildren();
     output.replaceChildren();
     panel.querySelectorAll('input[type=checkbox]').forEach(box=>box.checked=false);
     el('note').value='';
@@ -129,6 +139,7 @@
   record.onclick=async event=>{
     if (!event.isTrusted || !visible() || current || !available) return;
     motion=null;
+    el('intent').replaceChildren();
     output.replaceChildren();
     const job=current={count:0};
     const fail=()=>end(job,'Recording unavailable or interrupted. Check microphone access and try again.');

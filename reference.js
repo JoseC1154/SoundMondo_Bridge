@@ -9,8 +9,16 @@
   let worker, overview;
 
   const candidate=el('candidate'), offset=el('offset'), confirm=el('confirm'), output=el('comparison');
+  // Movement is independent of either comparison. A new comparison or
+  // changed attestation retires its handoff, including any pending offer.
+  let intentVersion=0;
+  function retireIntent() {
+    intentVersion++;
+    el('intent').replaceChildren();
+  }
   let comparison;
   function invalidate() {
+    retireIntent();
     comparison?.terminate();
     comparison=null;
     output.textContent='';
@@ -112,6 +120,7 @@
   });
   let fit;
   function dismiss() {
+    retireIntent();
     fit?.terminate();
     fit=null;
     message.textContent='';
@@ -208,6 +217,7 @@
   let motionJob,deadline;
   const traces=el('traces'), probe=el('motion');
   function stopMotion() {
+    retireIntent();
     clearTimeout(deadline);
     motionJob?.terminate();
     motionJob=null;
@@ -237,6 +247,7 @@
     stopMotion();
     const r=overview?.result;
     if (view.hidden || !r || el('result').hidden) return;
+    const version=intentVersion;
     const job=motionJob=new Worker('/reference_worker.js');
     // Keep keyboard focus during work without taking it back if the user moves.
     probe.setAttribute('aria-disabled','true');
@@ -246,6 +257,7 @@
     job.onerror=fail;
     job.onmessage=({data})=>{
       if (job!==motionJob) return;
+      const current=version===intentVersion;
       stopMotion();
       if (data.error) { traces.textContent=data.error; return; }
       const m=data.motion;
@@ -259,6 +271,8 @@
       if (m.pitch) trace('Pitch sway',m.pitch,['rises','falls'],'cents from first window');
       else traces.append(node('p','Pitch withheld · possible noise, layers or unclear fundamental. Pitch changes can also shift the tone line.'));
       traces.append(node('p','Looks for at least three cycles at 0.4–8 per second. Slow attacks, releases or beating can affect these estimates. No LFO, engine or tempo sync inferred.'));
+      if (current && !view.hidden && el('panel').open && typeof designerFit!=='undefined')
+        designerFit?.offer('ref',{level:m.level.kind,tone:m.tone.kind,pitch:m.pitch?.kind});
     };
     job.postMessage({file:file.files[0],range:[r.a/overview.rate,r.b/overview.rate],movement:true});
   };
@@ -353,6 +367,7 @@
     job.postMessage({file:selected,range});
   }
   clear();
+  el('panel').addEventListener('toggle',()=>{ if (!el('panel').open) retireIntent(); });
   el('panel').hidden=false;
   file.onchange=()=>{ reset(); if (file.files.length) run(null); };
   for (const field of [start,end]) field.oninput=()=>{

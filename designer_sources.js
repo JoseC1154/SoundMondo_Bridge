@@ -142,15 +142,128 @@ const designerFit = (() => {
     W:['W','hall','pad','B'], B:['B','W','hall','pad'],
     hall:['hall','W','pad','B'], pad:['pad','hall','W','B']
   };
+  // The musician chooses a direction. Neither the estimated motion nor a
+  // comparison label selects a recipe, a source, an edit or a review.
+  const priorities = {
+    warm:['Rounder tone',['W','hall','pad'],'Compare the rounded strike with softer tines or a warm layer.'],
+    bright:['More bite',['B','W'],'Try a clearer strike, then compare with the rounder version of the same blend.'],
+    touch:['Gentler attack',['hall','W'],'Compare softer tines with less edge on firm notes. Neither sets an attack time.'],
+    space:['More depth',['hall','pad'],'Compare a longer sense of space with a layer that swells underneath.'],
+    layer:['A pad underneath',['pad','hall'],'Only Dusk Glass adds a pad. Velvet Relay offers space with a single EP instead.']
+  };
+  const movementNames = {level:'Volume',pitch:'Pitch',tone:'Brightness'};
+  const shapes = {steady:'fairly steady',periodic:'repeating',up:'rising',down:'falling',
+    arch:'rising then falling',dip:'falling then rising',variable:'varying'};
+  let focus = null;
+  function offer(origin,observed) {
+    if (!['ref','demo'].includes(origin)) return;
+    const holder = $(origin+'-intent');
+    holder.replaceChildren();
+    const entries = Object.keys(movementNames).filter(k=>Object.hasOwn(shapes,observed[k]));
+    if (!entries.length || $('view-sound-match').hidden) return;
+    const summary = (origin==='demo' ? 'Demo' : 'Reference')+' estimate · '+
+      entries.map(k=>movementNames[k]+' '+shapes[observed[k]]).join(' · ')+'.';
+    const moving = entries.filter(k=>observed[k]!=='steady');
+    const select = document.createElement('select');
+    select.add(new Option('Choose a direction…',''));
+    for (const k of moving) select.add(new Option('Follow '+movementNames[k].toLowerCase()+' movement',k));
+    if (moving.length>1) select.add(new Option(moving.length===2 ? 'Follow both changes' : 'Follow all three changes','together'));
+    for (const [id,[title]] of Object.entries(priorities)) select.add(new Option(title,id));
+    select.add(new Option('Other · describe it','other'));
+    const note = document.createElement('input');
+    note.type='text';
+    note.maxLength=80;
+    note.placeholder='For example, softer attack';
+    note.spellcheck=false;
+    note.autocomplete='off';
+    function add(tag,text) {
+      const item=document.createElement(tag);
+      item.textContent=text;
+      holder.append(item);
+      return item;
+    }
+    add('strong','What would you like to explore?');
+    add('p',summary+' Choose your own goal. Movement alone cannot identify the instrument, effect or warmth. This is separate from any candidate comparison.');
+    add('label','Listening priority').append(select);
+    const extra=add('label','Other direction · up to 80 characters, stays here');
+    extra.append(note);
+    const hint=add('p','');
+    hint.setAttribute('role','status');
+    const go=add('button','');
+    go.type='button';
+    const aliases=new Map([['warmer','warm'],['rounder','warm'],['brighter','bright'],
+      ['more bite','bright'],['soft attack','touch'],['softer attack','touch'],
+      ['more space','space'],['more depth','space'],['add a pad','layer'],['pad layer','layer']]);
+    function read() {
+      if (select.value!=='other') return select.value;
+      const text=note.value.trim().toLowerCase();
+      return text && note.value.length<=80 ? aliases.get(text) || 'other' : '';
+    }
+    let displayed;
+    function update() {
+      extra.hidden=select.value!=='other';
+      const key=read(), options=Object.hasOwn(priorities,key) && priorities[key];
+      displayed=key;
+      go.disabled=!key;
+      go.textContent=options ? 'Explore EP ideas in Designer' : 'Open listening plan in Designer';
+      hint.textContent=!key ? 'Choose one priority. Only the categories and goal carry over. This replaces your Designer description and review.' :
+        (options ? options[0]+' · Curated alternatives, without copying movement.' :
+          'Listening plan only. No verified preset recipe for '+(key==='other'?'that wording.':'this movement.'))+
+        ' Replaces the Designer description and review. No audio, files or typed notes carry over.';
+    }
+    select.onchange=update;
+    note.oninput=update;
+    update();
+    go.onclick=event=>{
+      if (!event.isTrusted || !go.isConnected || go.disabled || $('view-sound-match').hidden ||
+          !$(origin+'-panel').open || !holder.contains(go)) return;
+      if (busy) { hint.textContent='Wait for source checks to finish, then try again.'; return; }
+      const key=read();
+      if (!key || key!==displayed || !(Object.hasOwn(priorities,key) || moving.includes(key) ||
+          (key==='together' && moving.length>1) || (key==='other' && select.value==='other'))) return;
+      const follow = key==='together' ? moving : [key];
+      const plan = Object.hasOwn(priorities,key) ? '' : key==='other' ? 'Keep your other direction as a listening goal. The wording has no verified recipe.' :
+        follow.map(k=>({level:'Listen for the way the sound swells and fades.',
+          pitch:'Follow the pitch contour on a held note. Check that the resting pitch stays stable.',
+          tone:'Listen for the edge opening and closing. Compare at the same pitch and touch.'})[k]).join(' ');
+      // Copy only fixed phrases and identifiers. Do not retain this callback,
+      // its controls, a measurement object, a filename or arbitrary user text.
+      invalidate();
+      resetIdea();
+      brief.value='';
+      focus={summary,key,plan};
+      browse(event);
+      suggest();
+    };
+  }
+  ui('unfocus').onclick=event=>{
+    if (!event.isTrusted || view.hidden) return;
+    focus=null;
+    suggest();
+    menu.querySelector('summary').focus();
+  };
   function tasting(idea) {
     cards.replaceChildren();
+    const priority = focus && priorities[focus.key];
+    const planOnly = !!focus && !priority;
+    ui('title').textContent=planOnly ? 'Listening plan only' :
+      focus ? 'Tasting Menu · '+priority[0] : 'Tasting Menu · Explore four electric pianos';
+    ui('priority').hidden=!focus;
+    ui('focus').textContent=!focus ? '' : focus.summary+' '+(priority ?
+      'Your choice · '+priority[0]+'. '+priority[2]+' Ordered by your preference only. No movement copied or comparison score.' :
+      focus.plan+' No verified draft for this request. No preset, tempo sync or effect inferred.');
+    ui('menu-intro').hidden=ui('menu-next').hidden=planOnly;
+    if (planOnly) {
+      ui('menu-note').textContent='No sound created. Clear this focus to browse unrelated options.';
+      return;
+    }
     ui('menu-note').textContent = busy ? 'Checking the selected files…' :
       idea?.key ? 'Current direction · '+directions[idea.key][0]+'. Try another as a separate draft.' :
       brief.value.trim() ? 'Browse independently of your wording. No complete direction selected.' :
       'Choose a contrast to try. Select the exact files above to unlock review.';
     if (busy) return;
     const id = generation, wording = brief.value;
-    const order = idea?.key ? contrasts[idea.key] : Object.keys(directions);
+    const order = priority ? priority[1] : idea?.key ? contrasts[idea.key] : Object.keys(directions);
     for (const key of order) {
       const [title,detail] = directions[key];
       const {matches,missing} = requirements(key);
@@ -165,6 +278,7 @@ const designerFit = (() => {
         return item;
       }
       line('h4',title+(idea?.key===key ? ' · Current direction' : ''));
+      if (priority) line('p',key===order[0] ? 'Start here' : 'Listen for contrast').className='panel-note';
       line('p',detail);
       line('p',key==='hall' ? 'Manual ESP or guided comparison' :
         key==='pad' ? 'Manual ESP · Sweep the Super Knob' : 'Manual ESP · Turn the Super Knob fully clockwise').className='panel-note';
@@ -305,6 +419,7 @@ const designerFit = (() => {
     }
   }
   function forget() {
+    focus=null;
     generation++;
     files.dispatchEvent(new Event("collectionreset"));
     busy = false;
@@ -360,6 +475,7 @@ const designerFit = (() => {
     const idea = interpret(brief.value);
     if (busy || !idea.key) return;
     invalidate();
+    focus=null;
     context = {key:idea.key};
     ui('context').textContent = 'Previous idea · ' + ideas[idea.key][2] +
       '. Try “more bite”, “make it warmer”, “add an airy pad” or “more space”.';
@@ -368,6 +484,7 @@ const designerFit = (() => {
     brief.focus();
   };
   ui('restart').onclick = () => {
+    focus=null;
     invalidate();
     resetIdea();
     brief.value = '';
@@ -375,7 +492,7 @@ const designerFit = (() => {
     brief.focus();
   };
   files.onchange = collect;
-  brief.oninput = () => { invalidate(); suggest(); };
+  brief.oninput = () => { focus=null; invalidate(); suggest(); };
   host.onchange = () => { invalidate(); suggest(false); };
   ui('clear').onclick = forget;
   for (const field of [scope,model]) field.addEventListener('change', () => {
@@ -386,7 +503,7 @@ const designerFit = (() => {
       if (event.isTrusted && !setting) { resetIdea(); suggest(); }
     });
   }
-  new MutationObserver(() => { if (view.hidden) { active = null; resetIdea(); suggest(); } }).observe(view,{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(() => { if (view.hidden) { focus=null; active = null; resetIdea(); suggest(); } }).observe(view,{attributes:true,attributeFilter:['hidden']});
   window.addEventListener('pagehide',forget);
   forget();
   ui('panel').hidden = false;
@@ -398,8 +515,9 @@ const designerFit = (() => {
     const {matches,missing} = requirements(key);
     return !missing.length && matches.length===1;
   }
-  return Object.freeze({eligible,open(key,event) {
+  return Object.freeze({eligible,offer,open(key,event) {
     if (!event.isTrusted || !eligible(key)) return;
+    focus=null;
     invalidate();
     resetIdea();
     document.querySelector('.nav-btn[data-view="designer"]').click();

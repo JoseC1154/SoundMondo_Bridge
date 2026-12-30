@@ -6,8 +6,27 @@ select a permitted isolated sustain, Analyze selection → Analyze movement.
 Try 4–12 seconds. A 0.4 Hz pulse needs more than eight seconds including
 margins. Use the observations as listening prompts, for example “Does the
 sound swell as it brightens?” A level pulse, a change of tone and pitch sway
-can coexist. The steady comparison and Designer suggestions do not use these
-traces. No sound is generated or changed.
+can coexist. Steady-note comparisons and their strict ranking gates remain
+independent. A movement result cannot rescue a refused comparison.
+
+## Choose a listening priority
+
+After a successful analysis, use **Listening priority** under the result.
+For a demonstration, first check the aspects to inspect. Only measured,
+checked categories are offered. Choose a musical contrast to open a short
+EP Tasting Menu in Designer. The order follows your choice alone. It does
+not estimate similarity or identify a sound from a voice. For example,
+more depth starts with Velvet Relay, while a pad underneath starts with
+Dusk Glass. Each draft still needs its own exact sources and fresh review.
+
+Following a change (or several together) opens a listening plan only.
+No recipe copies the movement. Other recognizes a few complete phrases
+such as “softer attack” and keeps unknown wording plan-only. The action
+replaces the Designer description and review. Only fixed movement labels
+and a goal category pass between views. No audio, traces, notes, rates,
+filenames, scores or candidate declarations pass through this handoff.
+Changing the analysis or comparison retires the offer. Leaving Designer
+or clearing focus ends the shortlist. No sound is created by this step.
 
 The button runs a separate browser worker with the existing bounded WAV
 decoder and selection checks. No playback, upload, storage or BPM input.
