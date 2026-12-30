@@ -1395,6 +1395,10 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
+#velvet-panel[hidden],#velvet-ready[hidden]{display:none}
+#velvet-panel{overflow-wrap:anywhere}
+#velvet-panel label{display:block;margin:12px 0}
+#velvet-panel :is(input,button){max-width:100%;min-width:0}
 #sources-panel[hidden],#sources-choice[hidden]{display:none}
 #sources-panel{overflow-wrap:anywhere}
 #sources-panel label{display:block;margin:12px 0}
@@ -1795,19 +1799,19 @@ iframe{display:none}
         <section class="panel" id="sources-panel" hidden aria-labelledby="sources-heading">
           <div class="panel-head"><h3 id="sources-heading">Find a sound in my sources</h3><span class="badge badge-exp">ESP · This tab only</span></div>
           <p>Choose up to eight authorized files together. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends the selected sources to your local Bridge.</p>
-          <label>CFX + FM EP, its Warmer preset or Dark Atmo Pad
+          <label>Classic 80s DX7 EP, CFX + FM EP, its Warmer preset or Dark Atmo Pad
             <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
           </label>
           <ul id="sources-list"></ul>
           <label>What would you like to hear?
             <textarea id="sources-brief" rows="2" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false" aria-describedby="sources-help"></textarea>
           </label>
-          <p id="sources-help">Try “Warmer EP”, “Brighter electric piano” or “Warm EP with an atmospheric pad”. Only these recipes and their exact source revisions qualify.</p>
+          <p id="sources-help">Try “Mellow EP with softer tine attack and a spacious hall”, “Warmer EP”, “Brighter electric piano” or “Warm EP with an atmospheric pad”. Only these recipes and their exact source revisions qualify.</p>
           <label id="sources-choice" hidden>Choose the EP source <select id="sources-host"></select></label>
           <p id="sources-status" role="status"></p>
           <button type="button" id="sources-use" class="btn-primary" disabled>Use these sources</button>
           <button type="button" id="sources-clear">Forget sources</button>
-          <p class="panel-note">Using a match opens the existing MONTAGE M review controls with fresh inputs. It clears any prior approval. You can also choose files manually below.</p>
+          <p class="panel-note">Using a match opens the existing MONTAGE M review controls with fresh inputs. It clears any prior approval. For manual Velvet Relay selection, choose Single playable Part and MONTAGE M under Plan a sound.</p>
         </section>
 
         <section class="panel" id="dusk-panel" hidden aria-labelledby="dusk-title">
@@ -1851,6 +1855,30 @@ iframe{display:none}
           <p class="panel-note">Reviewing a request only checks the plan. For a separate draft, use the single-Part controls or choose “Change an existing Performance” and inspect a compatible ESP .Y2L below. MODX M is planned separately.</p>
           <p role="status" id="plan-status"></p>
           <div id="plan-result"></div>
+        </section>
+
+        <section class="panel" id="velvet-panel" hidden aria-labelledby="velvet-title">
+          <div class="panel-head"><h3 id="velvet-title">Velvet Relay EP</h3><span class="badge badge-exp">ESP VST3 · Single Part</span></div>
+          <p>A gentler tine edge on firm notes, with more space from the existing HD Hall. This one recipe runs in your browser, separately from the planner.</p>
+          <label>Describe your sound
+            <textarea id="velvet-brief" rows="2" autocomplete="off" spellcheck="false" style="width:100%;box-sizing:border-box" placeholder="Create a mellow electric piano with softer tine attack and a spacious hall"></textarea>
+          </label>
+          <label>Classic 80s DX7 EP · exact original <input type="file" id="velvet-source" accept=".vstpreset"></label>
+          <label><input id="velvet-auth" type="checkbox" autocomplete="off"> I have auditioned this original and am authorized to use it.</label>
+          <button type="button" id="velvet-review" disabled>Review Velvet Relay EP</button>
+          <button type="button" id="velvet-reset">Start over</button>
+          <p id="velvet-status" role="status"></p>
+          <div id="velvet-ready" hidden>
+            <p id="velvet-receipt"></p>
+            <p>Prior ESP tests found less high-frequency energy on firm attacks. Compare soft and firm notes and listen for hall buildup on overlapping chords. Audition required.</p>
+            <p>Load the separate preset in ESP VST3 in a new song. Its internal name stays Classic 80s DX7 EP. Mixer level and controllers stay unchanged. No hardware transfer.</p>
+            <details><summary>Two changes and SHA-256</summary>
+              <p>Only on this 14,048-byte FM-X source, algorithm 13. Operator 7 level 80 → 72 at byte 13,586. HD Hall send 12 → 21 at byte 6,963. Offsets start at zero. Reversing the edits restores the exact original.</p>
+              <p id="velvet-hashes"></p>
+            </details>
+            <label><input type="checkbox" id="velvet-ack" autocomplete="off"> I approve this exact draft for a separate audition.</label>
+            <button type="button" class="btn-primary" id="velvet-download" disabled>Download Velvet Relay EP.vstpreset</button>
+          </div>
         </section>
 
         <section class="panel" id="op1-panel" hidden aria-labelledby="op1-heading">
@@ -2431,6 +2459,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="layer_balance.js"></script>
 <script src="designer_dusk.js"></script>
 <script src="designer_op1.js"></script>
+<script src="designer_velvet.js"></script>
 <script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>

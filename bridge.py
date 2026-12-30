@@ -727,6 +727,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
             elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
+            elif p.path == "/designer_velvet.js":
+                self.reply(200,(ROOT/"designer_velvet.js").read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/designer_sources.js":
                 self.reply(200,(ROOT/"designer_sources.js").read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/designer_dusk.js":

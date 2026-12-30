@@ -8,6 +8,8 @@
     ['warm',25448,'vstpreset','53153a4e7f3364ca8e37e2fa9892bd51e00defc95260c1388158b5d65d30ef05','Warm EP · layer only'],
     ['pad',15408,'vstpreset','f31fe7f75bfe57de1c0362a160c4eb07a128125314039feb243d3bd35da65249','Dark Atmo Pad · layer only']
   ];
+  const velvet = typeof velvetRecipe === 'undefined' ? null : velvetRecipe;
+  if (velvet) roles.push(['classic',velvet.size,'vstpreset',velvet.source,'Classic 80s DX7 EP · Velvet Relay']);
   const ui = id => $('sources-' + id);
   const files = ui('files'), brief = ui('brief'), list = ui('list'), status = ui('status');
   const use = ui('use'), host = ui('host'), choice = ui('choice');
@@ -15,6 +17,7 @@
   let generation = 0, busy = false, available = new Map(), active = null, setting = false;
   function route(value) {
     if (!/^[ -~]{1,96}$/.test(value)) return null;
+    if (velvet?.matches(value)) return 'velvet';
     const text = value.toLowerCase().trim().replace(/ +/g,' ');
     if (/^(?:(?:create|make|give me|i want) )?(?:a )?warm (?:electric piano|ep) (?:with|and) (?:an )?atmospheric pad\.?$/.test(text)) return 'dusk';
     if (/^(?:(?:a )?(?:warm|warmer|rounder|less bright|bright|brighter) (?:ep|electric piano)|make the (?:ep|electric piano) (?:warmer|brighter|rounder|less bright)|give the (?:ep|electric piano) more bite)\.?$/.test(text)) return 'op1';
@@ -33,6 +36,14 @@
     if (!kind) {
       status.textContent = brief.value.trim() ? 'No exact recipe. Try one description above without additional changes.' : '';
       return;
+    }
+    if (kind === 'velvet') {
+      const entry = available.get('classic');
+      status.textContent = entry ? 'Velvet Relay EP · ' + entry.label :
+        'Select the exact original Classic 80s DX7 EP preset.';
+      if (!entry) return;
+      use.disabled = false;
+      return {kind,ep:entry.file};
     }
     const layer = kind === 'dusk';
     const matches = (layer ? ['original','warm'] : ['original','song']).filter(key => available.has(key));
@@ -139,9 +150,11 @@
     setting = true;
     try {
       if (model.value !== 'MONTAGE M') change(model,'MONTAGE M');
-      change(scope,pad ? 'performance' : 'modify');
+      change(scope,kind === 'velvet' ? 'part' : pad ? 'performance' : 'modify');
       active = kind;
-      if (pad) {
+      if (kind === 'velvet') {
+        assign($('velvet-source'),ep);
+      } else if (pad) {
         assign($('dusk-host'),ep);
         assign($('dusk-pad'),pad);
       } else {
