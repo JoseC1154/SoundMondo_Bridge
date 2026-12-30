@@ -69,8 +69,30 @@ const designerFit = (() => {
   function explain(idea) {
     if (typeof soundGuide !== 'undefined') soundGuide?.reset(idea?.key,busy);
     ui('options').replaceChildren();
+    ui('other').replaceChildren();
     ui('refine').disabled = !idea?.key;
     ui('intent').textContent = idea?.question || (idea ? ideas[idea.key][2] + '. Check the sources below before review.' : '');
+    if (idea?.choices?.length && typeof soundGuide !== 'undefined' && soundGuide) {
+      const meaning = idea.choices.length===1 ? ideas[idea.choices[0]][1] :
+        idea.choices.length===2 ? 'Contrasting EP tones' :
+        idea.choices.length===3 ? 'A gentle electric piano' : 'An electric piano';
+      ui('intent').textContent = 'Possible direction · '+meaning+'. '+idea.question;
+      // A clarification may point to an offered alternative. Only a separate,
+      // trusted click on the existing choice can replace the description.
+      soundGuide.other(ui('other'),'recipe','sources-intent',(reply,hint)=>{
+        const text=reply.toLowerCase().trim().replace(/ +/g,' ').replace(/[.!]$/,'')
+          .replace(/^(?:i mean |i want |give me )/,'').replace(/^(?:an? |the )/,'');
+        const meanings = {
+          W:/^(?:rounder|warmer|warm|more mellow|rounder attack|less bright|softer edge)(?: ep)?$/,
+          B:/^(?:glassy|bright|brighter|more bite|more sparkle|more edge)(?: ep)?$/,
+          pad:/^(?:(?:soft|atmospheric|dreamy|airy) )?pad(?: underneath)?$|^ep with a pad$/,
+          hall:/^(?:more space|(?:big |spacious )?hall|roomier|more room)$/
+        };
+        const key = idea.choices.find(k=>meanings[k].test(text));
+        hint.textContent = key ? 'Closest offered recipe · '+ideas[key][2]+'. Choose it above to replace your wording.' :
+          'No offered recipe covers that answer. Your description is unchanged. Revise it or choose an option above.';
+      });
+    }
     for (const key of idea?.choices || []) {
       const button = document.createElement('button');
       button.type = 'button';

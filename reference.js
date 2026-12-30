@@ -132,7 +132,7 @@
   el('forget').onclick=empty;
   document.getElementById('sources-files').addEventListener('collectionreset',revise);
   const view=document.getElementById('view-sound-match');
-  new MutationObserver(()=>{ if (view.hidden) { dismiss(); attest.checked=false; } })
+  new MutationObserver(()=>{ if (view.hidden) { stopMotion(); dismiss(); attest.checked=false; } })
     .observe(view,{attributes:true,attributeFilter:['hidden']});
 
   function report(results) {
@@ -205,7 +205,66 @@
     job.postMessage({takes,note,range:[overview.result.a,overview.result.b]});
   };
 
+  let motionJob,deadline;
+  const traces=el('traces'), probe=el('motion');
+  function stopMotion() {
+    clearTimeout(deadline);
+    motionJob?.terminate();
+    motionJob=null;
+    probe.removeAttribute('aria-disabled');
+    traces.replaceChildren();
+  }
+  function trace(label,t,words,unit) {
+    const [up,down]=words;
+    const phrase={steady:'little sustained change',up,down,arch:up+' then '+down,dip:down+' then '+up,
+      variable:'varies',periodic:'about '+t.rate+' per second · '+t.confidence+' repetition evidence'};
+    const range=t.low.toFixed(2)+' to '+t.high.toFixed(2)+' '+unit;
+    traces.append(node('p',label+' · '+phrase[t.kind]+
+      (['steady','periodic'].includes(t.kind)?'':' · no reliable repeat rate')+' · '+range));
+    const plot=document.createElement('canvas');
+    plot.width=800; plot.height=64;
+    plot.style.cssText='display:block;width:100%;height:48px;background:#101725;border-radius:6px';
+    plot.setAttribute('aria-hidden','true');
+    const c=plot.getContext('2d');
+    c.strokeStyle='#87c0ff'; c.lineWidth=2;
+    const min=Math.min(...t.values), span=Math.max(...t.values)-min;
+    t.values.forEach((v,i)=>c.lineTo(799*i/(t.values.length-1),t.kind==='steady'?32:60-56*(v-min)/span));
+    c.stroke();
+    traces.append(plot);
+  }
+  probe.onclick=()=>{
+    if (motionJob) return;
+    stopMotion();
+    const r=overview?.result;
+    if (view.hidden || !r || el('result').hidden) return;
+    const job=motionJob=new Worker('/reference_worker.js');
+    // Keep keyboard focus during work without taking it back if the user moves.
+    probe.setAttribute('aria-disabled','true');
+    traces.textContent='Following the sustain…';
+    const fail=()=>{ if (job===motionJob) { stopMotion(); traces.textContent='Movement analysis unavailable.'; } };
+    deadline=setTimeout(fail,10000);
+    job.onerror=fail;
+    job.onmessage=({data})=>{
+      if (job!==motionJob) return;
+      stopMotion();
+      if (data.error) { traces.textContent=data.error; return; }
+      const m=data.motion;
+      traces.append(node('p','Sustain '+m.start.toFixed(2)+'–'+m.end.toFixed(2)+' s · 300 ms trimmed at each active edge. Lines scale separately and flatten below threshold. Ranges show the middle 90%.'));
+      if (m.edgeRise || m.edgeFall) {
+        const edge=m.edgeRise && m.edgeFall?'rise and fall':m.edgeRise?'rise':'fall';
+        traces.append(node('p','Edge '+edge+' · possible attack or release. Only the interior counts toward repetition.'));
+      }
+      trace('Level pulse',m.level,['swells','fades'],'relative to peak window');
+      trace('Tone',m.tone,['gets brighter','gets darker'],m.pitch?'× pitch (relative centroid)':'Hz centroid');
+      if (m.pitch) trace('Pitch sway',m.pitch,['rises','falls'],'cents from first window');
+      else traces.append(node('p','Pitch withheld · possible noise, layers or unclear fundamental. Pitch changes can also shift the tone line.'));
+      traces.append(node('p','Looks for at least three cycles at 0.4–8 per second. Slow attacks, releases or beating can affect these estimates. No LFO, engine or tempo sync inferred.'));
+    };
+    job.postMessage({file:file.files[0],range:[r.a/overview.rate,r.b/overview.rate],movement:true});
+  };
+
   function cancel() {
+    stopMotion();
     empty();
     drop();
     worker?.terminate();

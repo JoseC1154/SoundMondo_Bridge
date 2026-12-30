@@ -647,6 +647,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/sound-sketch":
             from synth_intelligence.guided_sound import guide
             plan = guide(request)
+            plan["request_sha256"] = sha256(body).hexdigest()
         elif self.path == "/api/ep-plan":
             from synth_intelligence.timbre_plan import plan as listening_plan
             if set(request) != {"brief"}:

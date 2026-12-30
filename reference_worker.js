@@ -255,9 +255,115 @@ self.onmessage=async ({data})=>{
     const {file,range}=data;
     check(file instanceof File && file.size<=32*1024*1024,'Choose a WAV up to 32 MiB.');
     const audio=decode(await file.arrayBuffer());
+    if (data.movement===true) return self.postMessage({motion:movement(audio,range)});
     const {rate,channels,bits,length,peaks}=audio;
     self.postMessage({rate,channels,bits,length,peaks,result:range?analyze(audio,...range):null});
   } catch (error) {
     self.postMessage({error:error instanceof DOMException?'Select the file again.':error.message});
   }
 };
+
+// Separate sustained-texture probe. One 4096-sample Hann spectrum every 20 ms.
+function motionFrame(tracks,rate,i) {
+  const p=new Float64Array(N/2+1),hz=rate/N;
+  for (const t of tracks) addPower(t.subarray(i,i+N),p);
+  let power=0,moment=0,k=1;
+  for (let j=1;j<p.length;j++) {
+    power+=p[j]; moment+=p[j]*j*hz;
+    if (p[j]>p[k]) k=j;
+  }
+  // The positive and negative lobes overlap near DC and Nyquist. A steady
+  // carrier there can look like an envelope oscillating at twice its offset.
+  const edgePower=p[1]+p[2]+p[3]+p[N/2]+p[N/2-1]+p[N/2-2]+p[N/2-3];
+  const frame={extreme:edgePower>.25*power,level:Math.sqrt(power),center:power?moment/power:0,pitch:null};
+  if (!power || k<9 || k>114) return frame;
+  const l=Math.log(p[k-1]), m=Math.log(p[k]), r=Math.log(p[k+1]);
+  const f=hz*(k+.5*(l-r)/(l-2*m+r));
+  if (!(f>=110 && f<=1200)) return frame;
+  let fundamental=0,harmonic=0;
+  for (let j=1;j<p.length;j++) {
+    const h=Math.round(j*hz/f);
+    if (h<1 || h>20 || Math.abs(j*hz-h*f)>2*hz) continue;
+    harmonic+=p[j];
+    if (h===1) fundamental+=p[j];
+  }
+  if (fundamental>=.65*power && harmonic>=.99*power) frame.pitch=f;
+  return frame;
+}
+
+function motionTrace(values,threshold) {
+  const sorted=values.slice().sort((a,b)=>a-b), n=values.length;
+  const low=sorted[Math.floor(.05*n)], high=sorted[Math.floor(.95*n)];
+  const out={values,low,high,kind:'steady'};
+  if (high-low<threshold) return out;
+  // Fit offset + sine + cosine, including incomplete cycles. A raw Fourier
+  // projection biases peaks near three cycles and depends on starting phase.
+  function score(f,start,end) {
+    const size=end-start, w=2*Math.PI*f/50;
+    let c=0,s=0,y=0,cc=0,ss=0,cs=0,yc=0,ys=0,yy=0;
+    for (let j=start;j<end;j++) {
+      const a=Math.cos(w*j), b=Math.sin(w*j), v=values[j];
+      c+=a; s+=b; y+=v; cc+=a*a; ss+=b*b; cs+=a*b;
+      yc+=v*a; ys+=v*b; yy+=v*v;
+    }
+    cc-=c*c/size; ss-=s*s/size; cs-=c*s/size;
+    yc-=y*c/size; ys-=y*s/size; yy-=y*y/size;
+    const det=cc*ss-cs*cs;
+    return det>0 && yy>0 ? Math.min(1,(ss*yc*yc+cc*ys*ys-2*cs*yc*ys)/(det*yy)):0;
+  }
+  let best=0,peak=0;
+  function tryRate(f) {
+    if (f<=0 || f>=25) return;
+    const fit=score(f,0,n);
+    if (fit>best) { best=fit; peak=f; }
+  }
+  // Search the entire 50 Hz trace band before deciding eligibility.
+  for (let k=1;k<1250;k++) tryRate(k/50);
+  for (const step of [.002,.0002,.00002,.000002]) {
+    const center=peak;
+    for (let k=-10;k<=10;k++) tryRate(center+k*step);
+  }
+  const mid=Math.floor(n/2), span=(n-1)/50;
+  const boundary=peak<.42 || peak>7.98 || peak*span<3.1;
+  // Never use the two-decimal display value to count cycles.
+  if (peak>=.4 && peak<=8 && peak*span>=3 &&
+      best>=(boundary ? .95 : .72) && Math.min(score(peak,0,mid),score(peak,mid,n))>=.55) {
+    return {...out,kind:'periodic',rate:Number(peak.toFixed(2)),
+      confidence:boundary?'tentative':best>=.9?'strong':'moderate'};
+  }
+  const early=values.slice(0,mid),late=values.slice(mid);
+  const avg=x=>x.reduce((a,b)=>a+b)/x.length;
+  const delta=(avg(late)-avg(early))/(high-low);
+  const middle=avg(values.slice(Math.floor(n/3),Math.ceil(2*n/3)));
+  const ends=[avg(values.slice(0,Math.floor(n/5))),avg(values.slice(-Math.floor(n/5)))];
+  out.kind=middle>Math.max(...ends)+.4*(high-low)?'arch':
+    middle<Math.min(...ends)-.4*(high-low)?'dip':delta>.3?'up':delta<-.3?'down':'variable';
+  return out;
+}
+
+function movement(audio,range) {
+  check(Array.isArray(range) && range.length===2);
+  const {rate,tracks}=audio, r=analyze(audio,...range);
+  check(!r.quiet && r.peak<.999,'Too quiet or near clipping. Choose a clean sustained passage.');
+  const frames=[], hop=rate/50;
+  for (let i=r.a;i+N<=r.b;i+=hop) frames.push(motionFrame(tracks,rate,i));
+  const max=Math.max(...frames.map(x=>x.level));
+  check(max>0,'No changing audio signal.');
+  const active=x=>x.level>=.1*max;
+  const first=frames.findIndex(active)+15,end=frames.length-frames.slice().reverse().findIndex(active)-15;
+  check(end-first>=75,'Too short after excluding attack and release. Try a 4–12 second sustain.');
+  const body=frames.slice(first,end);
+  check(body.every(x=>x.level>=.02*max),'Gaps or deep dropouts. Choose one continuous sustain.');
+  check(!body.some(x=>x.extreme),'Unsupported spectral extremes near zero or the sampling limit. Choose another sound.');
+  const f=body.map(x=>x.pitch);
+  const reliable=f.every(Boolean) && Math.max(...f)/Math.min(...f)<1.15 &&
+    f.every((v,i)=>!i || Math.abs(v/f[i-1]-1)<.025);
+  // Divide out pitch only for a continuous, dominant harmonic track.
+  const tone=body.map(x=>x.center/(reliable?x.pitch:1));
+  const edgeRise=frames[first-15].level<.6*body[0].level;
+  const edgeFall=frames[end+14].level<.6*body[body.length-1].level;
+  return {edgeRise,edgeFall,start:(r.a+N/2+first*hop)/rate,end:(r.a+N/2+(end-1)*hop)/rate,
+    level:motionTrace(body.map(x=>x.level/max),.08),
+    tone:motionTrace(tone,.08*tone.reduce((a,b)=>a+b)/tone.length),
+    pitch:reliable?motionTrace(f.map(v=>1200*Math.log2(v/f[0])),12):null};
+}

@@ -124,3 +124,25 @@ request. A response contains one question, an unsupported result or a listening
 plan. No response carries a review ticket. For a simple EP idea the user can
 explicitly replace the wording with a related fixed recipe. Only the separate
 source checker, exact preset review and fresh approval can lead to a download.
+
+## Clarifying a sketch
+
+Try **EP with gentle movement**. First choose a tone, or open **Other — describe
+what you mean** and type “more sparkle”. The next question keeps that tone.
+For movement, choose pitch sway, a wider shimmer or both. “Chorus and a little
+vibrato” also selects both. Tone, attack, release and controller alternatives
+each take one direction. Use **Revise last answer** to go back. Escape or
+**Cancel** closes the answer field without changing the brief.
+
+The brief limit is 180 characters. An Other reply uses up to 80 characters.
+Only the final item of the answers array may be an object such as
+`{"topic":"motion","other":"stereo spread"}`. The topic must match the active
+question. The local planner checks the whole phrase against that question's
+vocabulary. It returns accepted choice IDs for replay. A reply outside the
+supported meanings, including negation, returns `unresolved` without advancing
+or producing a plan. The field stays editable. No answer creates sound.
+
+The separate recipe picker checks Other in the browser against its displayed
+alternatives only. It can point out a choice, never select a file, approve
+an export or combine recipes. Replacing the original description still takes
+an explicit choice. No text or answer history is saved by the planner.
