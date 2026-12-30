@@ -235,7 +235,10 @@ async function exercise({takes,range,note}) {
         role+'Duplicate or rescaled take. Choose independent performances.');
     }
     const hz=440*2**((note-69)/12);
-    check(r.pitch && Math.abs(r.pitch/hz-1)<=.005,role+'Unclear pitch or wrong note. Use one steady isolated note.');
+    if (!(r.pitch && Math.abs(r.pitch/hz-1)<=.005)) {
+      // Diagnostic only after rejection. Never substitute a frequency into r.
+      throw Error(role+'Unclear pitch or wrong note. '+pitchAdvice(pcm,rate,r));
+    }
     check(r.activeBlocks && r.activeBlocks[1]-r.activeBlocks[0]>=30 &&
       r.rise>0 && r.fade>0,role+'Need one continuous note with measurable rise and fade and quiet margins.');
     if (i) for (const x of summaries) {
@@ -366,4 +369,111 @@ function movement(audio,range) {
     level:motionTrace(body.map(x=>x.level/max),.08),
     tone:motionTrace(tone,.08*tone.reduce((a,b)=>a+b)/tone.length),
     pitch:reliable?motionTrace(f.map(v=>1200*Math.log2(v/f[0])),12):null};
+}
+
+// Rejection-only evidence. No requested note, patch metadata or candidate labels.
+// YIN cumulative mean normalized difference, independent of the spectral peak.
+function periodHz(x,rate) {
+  const width=3072, d=new Float64Array(602);
+  let total=0;
+  for (let lag=1;lag<=601;lag++) {
+    let sum=0;
+    for (let j=0;j<width;j++) sum+=(x[j]-x[j+lag])**2;
+    total+=sum;
+    d[lag]=total?sum*lag/total:1;
+    const i=lag-1;
+    if (i>=30 && d[i]<.1 && d[i]<d[i-1] && d[i]<=d[i+1]) {
+      const offset=.5*(d[i-1]-d[i+1])/(d[i-1]+d[i+1]-2*d[i]);
+      return rate/(i+offset);
+    }
+  }
+  return null;
+}
+
+function pitchEvidence(x,rate) {
+  const p=new Float64Array(N/2+1), bin=rate/N;
+  addPower(x,p);
+  let power=0,k=1;
+  for (let j=1;j<p.length;j++) {
+    power+=p[j];
+    if (p[j]>p[k]) k=j;
+  }
+  const period=periodHz(x,rate);
+  const missing={power,period,peak:null};
+  if (!period || period<80 || period>1400 || k<6 || k>=N/2) return missing;
+  const l=Math.log(p[k-1]), m=Math.log(p[k]), r=Math.log(p[k+1]);
+  const peak=bin*(k+.5*(l-r)/(l-2*m+r));
+  if (!Number.isFinite(peak)) return missing;
+  let harmonic=0,fundamental=0,below=0;
+  for (let j=1;j<p.length;j++) {
+    const f=j*bin, h=Math.round(f/period);
+    if (f<period-2*bin) below+=p[j];
+    if (h>=1 && h<=20 && Math.abs(f-h*period)<=2*bin) {
+      harmonic+=p[j];
+      if (h===1) fundamental+=p[j];
+    }
+  }
+  return {power,period,peak,harmonic:harmonic/power,fundamental:fundamental/power,below:below/power};
+}
+
+function pitchAdvice(pcm,rate,r) {
+  const retry='No ranking. Re-record one dry, isolated note with a steady hold, quiet margins and no doubling or modulation. Check tuning and octave.';
+  const cause=r.pitch?'Strict pitch differs from the entered note. ':'The full note failed the strict spectral stability check. ';
+  const refuse=why=>cause+why+' Estimate withheld. '+retry;
+  if (!r.activeBlocks) return refuse('No continuous hold was isolated.');
+  const [first,last]=r.activeBlocks;
+  const start=first*rate/100, length=(last+1-first)*rate/100;
+  if (length<rate*.5) return refuse('The sustained sound is too short. Hold for at least one second.');
+  const stereo=pcm.length===2, periods=[], peaks=[], edges=[];
+  let upper=false, uncertain=false, conflict=false;
+  // Precommit to a continuous interior. Never search for a favorable subclip.
+  // Cap edge exclusions so a long hold cannot hide seconds of disagreement.
+  const left=Math.min(.2*length,.2*rate), right=Math.min(.3*length,.3*rate);
+  const count=Math.min(192,1+Math.ceil(length/(N/2)));
+  for (let i=0;i<count;i++) {
+    const offset=Math.round((i+.5)/count*(length-1));
+    const interior=offset>=left && offset<=length-right;
+    const a=Math.min(pcm[0].length-N,Math.max(0,start+offset-N/2));
+    const frames=pcm.map(x=>x.subarray(a,a+N));
+    if (stereo) frames.push(frames[0].map((v,j)=>(v+frames[1][j])/2));
+    const channels=frames.map(x=>pitchEvidence(x,rate));
+    const max=Math.max(...channels.map(c=>c.power));
+    if (!max || max<.01*(r.rms*N)**2) return refuse('Weak or interrupted sustain.');
+    if (stereo && channels.some(c=>c.power<.01*max))
+      return refuse('Weak channel or cancellation in mono. Check stereo phase.');
+    const valid=channels.filter(c=>c.peak);
+    if (valid.length && (valid.length!==channels.length ||
+        valid.some(c=>Math.abs(c.period/valid[0].period-1)>.005)))
+      return refuse('Left, right and mono disagree. Check stereo layers and phase.');
+    if (!valid.length) {
+      if (interior) return refuse('No stable period throughout the sustain. Check for noise or layers.');
+      conflict=true;
+      continue;
+    }
+    for (const c of channels) {
+      const h=Math.round(c.peak/c.period);
+      if (!interior) {
+        edges.push(c.period);
+        if (h<1 || h>20 || Math.abs(c.peak/(h*c.period)-1)>.01 || c.harmonic<.95 || c.below>.02)
+          conflict=true;
+        continue;
+      }
+      if (h>1) upper=true;
+      if (c.fundamental<.6 || c.below>.005 || c.harmonic<.98 || Math.abs(c.peak/c.period-1)>.005)
+        uncertain=true;
+      periods.push(c.period);
+      peaks.push(c.peak);
+    }
+  }
+  if (upper) return refuse('A higher peak dominates part of the sustain. The fundamental or octave is ambiguous.');
+  if (uncertain) return refuse('Weak fundamental, layered sound or unclear sustain spectrum.');
+  periods.sort((a,b)=>a-b);
+  const hz=(periods[Math.floor((periods.length-1)/2)]+periods[Math.floor(periods.length/2)])/2;
+  if (!hz || periods.concat(peaks).some(x=>Math.abs(x/hz-1)>.005))
+    return refuse('Sustain estimates disagree across windows.');
+  if (edges.some(x=>Math.abs(x/hz-1)>.01)) conflict=true;
+  return cause+'During the stable sustain, observed periodicity ≈ '+hz.toFixed(1)+' Hz. '+
+    (stereo?'Left, right and mono':'Mono spectrum and period')+' agree in that interval. '+
+    (conflict?'Other parts of the note conflict with this observation. ':'')+
+    'Weak octave layers can resemble harmonics. Note identity and ranking remain unresolved. '+retry;
 }
