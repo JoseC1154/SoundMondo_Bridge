@@ -757,26 +757,37 @@ The embedded name, 82,025-byte size and 1,191-packet count are unchanged.
 Only SHA-256 `c4113ae89ef609a7d6a1bb2357d7a59eb95b64f316f27e86353fa9dab6704974`
 identifies this revision. Hardware recall and listening remain untested.
 
-**Velvet Relay EP (native draft, qualification pending).** A supervised
+**Velvet Relay EP (native M6 draft).** A supervised
 ESP-to-M6 transfer yielded two identical readbacks per state. Each had
 241 unique packets, 15,942 bytes and the internal name `Classic 80's DX7 EP`.
 Algorithm 13 stayed fixed. Only OP7 level (80 → 72) and Reverb Send
 (12 → 21) changed, plus their checksums. Only the draft SHA-256
 `c3b4a81dc1d275df2e27409762a496b6fc9ee1f3e977519abcae5dc9ecebff12`
-is eligible here. File size alone only exposes the check.
+is eligible for temporary Sync in this recipe. The subsequent supervised
+Bridge transfer from a contrasting factory baseline also returned the exact
+draft. The player liked it and manually stored a separate User Performance.
+That renamed copy is outside this recipe.
 
-Before publication, privately on the Mac with MIDI disconnected, verify
-both draft repeats stage as **Velvet Relay EP (Classic 80's DX7 EP draft)**
-in fresh local sessions. Confirm both factory repeats (SHA-256
-`4fed25b9643a690a49b51a1e22e57a2f6a35a6a8d22c209f8cb60f23089d6a9a`)
-and a changed copy fail before confirmation. Stop there. The supervised
-transfer does not establish Bridge replay or listening results.
+**Create without ESP.** In local Designer → Velvet Relay EP · Native draft,
+choose an authorized factory M6 readback with SHA-256
+`4fed25b9643a690a49b51a1e22e57a2f6a35a6a8d22c209f8cb60f23089d6a9a`.
+Confirm the source, review the two changes and approve a separate download.
+Keep the factory file. The browser rebuilds and verifies the draft at download.
+Only the low bytes of the two [verified words](experiments/native_part/READBACKS.md)
+and their packet checksums can differ. The entire ordered output must have
+the approved draft digest. This fixed option does not execute general plans.
 
-For a separately authorized first temporary trial, do not write over the
-already loaded draft. Start with a fresh confirmed factory 80/12 readback
-and no unsaved edits. Check the draft label and unique Port 1 destination,
-confirm explicitly, and compare the new readback with all 241 draft packets.
-No Store. Observed Port 4 frames were identical between samples. Never
-replay them.
+**Private offline qualification before publication.** With MIDI disconnected,
+use both original factory repeats separately in the production UI without
+test substitutions. Compare each download byte for byte with both prior
+draft readbacks. Verify the hashes above, unchanged originals, 241 packets
+and exactly four changed bytes. Reject the draft as input, an altered copy
+and reordered packets. Stop before any transfer.
+
+Audition is a separate Library → Check & Sync action. Use a contrasting
+baseline with no unsaved edits, check the draft label and unique Port 1
+destination, confirm explicitly and verify fresh readback. No automatic
+restore or Store. Observed Port 4 frames were identical between samples.
+Never replay them.
 
 See the [unified Sync workflow](docs/PROJECT_HANDOFF.md#unified-sync) for the safety checks.

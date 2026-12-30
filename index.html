@@ -1396,9 +1396,9 @@ iframe{display:none}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
 #velvet-panel[hidden],#velvet-ready[hidden]{display:none}
-#velvet-panel{overflow-wrap:anywhere}
-#velvet-panel label{display:block;margin:12px 0}
-#velvet-panel :is(input,button){max-width:100%;min-width:0}
+#native-relay-panel,#velvet-panel{overflow-wrap:anywhere}
+#native-relay-panel label,#velvet-panel label{display:block;margin:12px 0}
+#native-relay-panel :is(input,button),#velvet-panel :is(input,button){max-width:100%;min-width:0}
 #sources-panel[hidden],#sources-choice[hidden]{display:none}
 #sources-panel{overflow-wrap:anywhere}
 #sources-menu{border-block:1px solid var(--accent-blue-edge);margin:14px 0;padding:12px 0}
@@ -2039,6 +2039,23 @@ iframe{display:none}
           <p role="status" id="plan-status"></p>
           <svg class="hone" viewBox="0 0 100 64" aria-hidden="true"><use href="#hone-rod"/><use class="blade" href="#hone-blade"/></svg>
           <div id="plan-result"></div>
+        </section>
+
+        <section class="panel" id="native-relay-panel" hidden aria-labelledby="native-relay-title">
+          <div class="panel-head"><h3 id="native-relay-title">Velvet Relay EP · Native draft</h3><span class="badge badge-exp">M6 · .syx</span></div>
+          <p>Soften the tine edge and add space. This fixed recipe works locally from one factory capture, independently of the planner. No ESP required.</p>
+          <label>Classic 80's DX7 EP · factory M6 readback <input type="file" id="native-relay-file" accept=".syx"></label>
+          <label><input id="native-relay-auth" type="checkbox" autocomplete="off"> I have auditioned this original and am authorized to use it.</label>
+          <button type="button" id="native-relay-review" disabled>Review native draft</button>
+          <button type="button" id="native-relay-clear">Clear native selection</button>
+          <p id="native-relay-status" role="status"></p>
+          <div id="native-relay-ready" hidden>
+            <p>Classic 80's DX7 EP keeps its internal name. Part 1 FM-X algorithm 13 stays fixed. Operator 7 level 80 → 72 and Reverb Send 12 → 21. Only these two values and their checksums change across 241 packets. Controllers and mixer volume stay intact.</p>
+            <details><summary>Verified fingerprints</summary><p id="native-relay-hashes"></p></details>
+            <label><input id="native-relay-ack" type="checkbox" autocomplete="off"> I approve a separate draft. Keep my original unchanged.</label>
+            <button type="button" id="native-relay-save" disabled>Download Velvet Relay EP .syx</button>
+            <p>Audition separately through Library → Check &amp; Sync. Start from different settings with no unsaved edits. Downloading sends no MIDI and never Stores a sound.</p>
+          </div>
         </section>
 
         <section class="panel" id="velvet-panel" hidden aria-labelledby="velvet-title">
@@ -2703,6 +2720,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="designer_dusk.js"></script>
 <script src="designer_op1.js"></script>
 <script src="designer_velvet.js"></script>
+<script src="designer_native.js"></script>
 <script src="designer_guide.js"></script>
 <script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>

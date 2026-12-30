@@ -186,7 +186,7 @@
       replayNativeDraft = draft;
       replayFile.value = '';
       if (!send) {
-        progress('Verified ' + title + '. Choose a different preset with no unsaved edits before auditioning.');
+        progress('Verified ' + title + '. Candidate ready. Nothing sent. Before auditioning, make sure the keyboard has different current settings and no unsaved edits.');
         return true;
       }
       if (!await sendVerifiedSound(pair,frames,draft?8:3)) return false;
