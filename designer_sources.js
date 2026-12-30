@@ -15,35 +15,101 @@
   const use = ui('use'), host = ui('host'), choice = ui('choice');
   const scope = $('plan-scope'), model = $('plan-model'), view = $('view-designer');
   let generation = 0, busy = false, available = new Map(), active = null, setting = false;
-  function route(value) {
-    if (!/^[ -~]{1,96}$/.test(value)) return null;
-    if (velvet?.matches(value)) return 'velvet';
-    const text = value.toLowerCase().trim().replace(/ +/g,' ');
-    if (/^(?:(?:create|make|give me|i want) )?(?:a )?warm (?:electric piano|ep) (?:with|and) (?:an )?atmospheric pad\.?$/.test(text)) return 'dusk';
-    if (/^(?:(?:a )?(?:warm|warmer|rounder|less bright|bright|brighter) (?:ep|electric piano)|make the (?:ep|electric piano) (?:warmer|brighter|rounder|less bright)|give the (?:ep|electric piano) more bite)\.?$/.test(text)) return 'op1';
-    return null;
+  const ideas = {
+    W:['op1','Warmer EP','CFX + FM EP · rounder attack on firm notes'],
+    B:['op1','Brighter EP','CFX + FM EP · more bite on firm notes'],
+    pad:['dusk','Warm EP with an atmospheric pad','Dusk Glass · warm EP with a pad that swells under the Super Knob'],
+    hall:['velvet','Mellow EP with softer tine attack and a spacious hall','Velvet Relay · a single mellow EP with a gentler attack and more hall']
+  };
+  let context = null;
+  function interpret(value) {
+    const ask = (question,choices=[]) => ({question,choices});
+    const choose = (key,wording=ideas[key][1]) => ({key,kind:ideas[key][0],wording});
+    const unsupported = ask('No complete recipe for that request. Keep your wording here or try a different EP tone, pad layer or hall sound. No draft prepared.');
+    const raw = value.replaceAll('’',"'");
+    if (!/^[ -~]{1,96}$/.test(raw)) return unsupported;
+    const tone = epToneIntent(value,false);
+    if (tone) return choose(tone,value);
+    if (velvet?.matches(value)) return choose('hall',value);
+    const t = raw.trim().toLowerCase().replace(/ +/g,' ').replace(/[.?]$/,'')
+      .replace(/^(?:please |can you |could you )/,'').replace(/,? please$/,'')
+      .replace(/^(?:create|make|give me|i want|i'd like|i'd love) /,'')
+      .replace(/^an? (?!little )/,'').replace(/\belectric piano\b/g,'ep');
+    if (/^(?:warm|round|mellow) ep (?:with|and|over) (?:an? )?(?:(?:atmospheric|dreamy|soft|airy|lush) )?pad(?: underneath)?$/.test(t))
+      return choose('pad');
+    if (/^(?:mellow|soft|warm) ep with (?:a )?(?:(?:softer|gentler) (?:tine )?attack and (?:a )?)?(?:(?:big|spacious|wide|lush) hall(?: reverb)?|more space)$/.test(t))
+      return choose('hall');
+    if (/^(?:warm|round|warmer|rounder|less bright|smoother) ep$/.test(t)) return choose('W');
+    if (/^(?:bright|brighter|crisper) ep$|^ep with (?:a little )?more (?:edge|bite)$/.test(t)) return choose('B');
+    if (/^(?:mellow|soft|gentle|spacious) ep$/.test(t))
+      return ask('Do you want a rounder attack, a soft pad underneath or a single EP in a spacious hall?', ['W','pad','hall']);
+    if (/^ep(?: with (?:a )?pad)?$/.test(t))
+      return ask(t==='ep' ? 'Which EP sound do you have in mind?' : 'The pad recipe includes a warm EP. Is that the layer you want?',
+        t==='ep' ? ['W','B','pad','hall'] : ['pad']);
+    if (/\b(?:warm|warmer|rounder|mellow)\b/.test(t) && /\b(?:bright|brighter|bite)\b/.test(t))
+      return ask('Those tones conflict. Which single direction should replace this request?', ['W','B']);
+    const follow = epToneIntent(value,true) ||
+      (/^(?:it )?(?:a little )?(?:rounder|warmer|smoother)$/.test(t) ? 'W' :
+       /^(?:(?:give )?it )?(?:a little )?(?:brighter|more edge|more bite)$/.test(t) ? 'B' :
+       /^(?:add|with|layer it with) (?:an? )?(?:(?:atmospheric|dreamy|soft|airy) )?pad$/.test(t) ? 'pad' :
+       /^(?:(?:give it )?more space|it more spacious|add (?:a )?(?:big |spacious )?hall)$/.test(t) ? 'hall' : null);
+    if (!follow) return unsupported;
+    if (!context) return ask('Which electric piano? Start with an EP description or choose a sound below.', ['W','B','pad','hall']);
+    if (context.key === follow) return ask('That sound is already selected. There is no stronger setting. Reopen the same idea?', [follow]);
+    if (context.key === 'W' || context.key === 'B') {
+      if (follow === 'W' || follow === 'B' || (context.key === 'W' && follow==='pad')) return choose(follow);
+    }
+    return ask('I cannot stack that change on this sound. Switch to a separate recipe and its own sources?', [follow]);
+  }
+  function resetIdea() {
+    if (context) brief.value = '';
+    context = null;
+    ui('context').textContent = '';
+  }
+  function explain(idea) {
+    ui('options').replaceChildren();
+    ui('refine').disabled = !idea?.key;
+    ui('intent').textContent = idea?.question || (idea ? ideas[idea.key][2] + '. Check the sources below before review.' : '');
+    for (const key of idea?.choices || []) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = ideas[key][2];
+      button.onclick = event => {
+        if (!event.isTrusted || !button.isConnected || busy) return;
+        invalidate();
+        resetIdea();
+        brief.value = ideas[key][1];
+        suggest();
+        brief.focus();
+      };
+      ui('options').append(button);
+    }
   }
   function invalidate() {
     const previous = active;
     active = null;
-    if (previous) $(previous+'-reset').click();
+    if (previous) {
+      const focused = document.activeElement;
+      $(previous+'-reset').click();
+      if (ui('panel').contains(focused)) focused.focus({preventScroll:true});
+    }
   }
   function suggest(rebuild=true) {
     use.disabled = true;
     choice.hidden = true;
     if (busy) return;
-    const kind = route(brief.value);
-    if (!kind) {
-      status.textContent = brief.value.trim() ? 'No exact recipe. Try one description above without additional changes.' : '';
-      return;
-    }
+    const idea = brief.value.trim() ? interpret(brief.value) : null;
+    explain(idea);
+    status.textContent = '';
+    if (!idea?.key) return;
+    const {kind,wording} = idea;
     if (kind === 'velvet') {
       const entry = available.get('classic');
       status.textContent = entry ? 'Velvet Relay EP · ' + entry.label :
         'Select the exact original Classic 80s DX7 EP preset.';
       if (!entry) return;
       use.disabled = false;
-      return {kind,ep:entry.file};
+      return {kind,wording,ep:entry.file};
     }
     const layer = kind === 'dusk';
     const matches = (layer ? ['original','warm'] : ['original','song']).filter(key => available.has(key));
@@ -62,7 +128,7 @@
       status.textContent = (layer ? 'Dusk Glass EP · ' : 'CFX + FM EP tone · ') +
         available.get(host.value).label + (layer ? ' + ' + available.get('pad').label : '');
       use.disabled = false;
-      return {kind, ep:available.get(host.value).file, pad:layer && available.get('pad').file};
+      return {kind,wording, ep:available.get(host.value).file, pad:layer && available.get('pad').file};
     }
   }
   async function identify(file) {
@@ -76,6 +142,8 @@
   async function collect() {
     const id = ++generation;
     invalidate();
+    resetIdea();
+    explain(null);
     available.clear();
     list.replaceChildren();
     host.replaceChildren();
@@ -124,6 +192,7 @@
     generation++;
     busy = false;
     invalidate();
+    resetIdea();
     files.value = brief.value = '';
     available.clear();
     list.replaceChildren();
@@ -162,7 +231,7 @@
         assign($('op1-source'),ep);
       }
       const target = $(kind+'-brief');
-      change(target,brief.value);
+      change(target,match.wording);
       target.focus();
       target.scrollIntoView({block:'center'});
     } catch {
@@ -170,14 +239,37 @@
       status.textContent = 'Use the manual controls below to select your sources.';
     } finally { setting = false; }
   };
+  ui('refine').onclick = () => {
+    const idea = interpret(brief.value);
+    if (busy || !idea.key) return;
+    invalidate();
+    context = {key:idea.key};
+    ui('context').textContent = 'Previous idea · ' + ideas[idea.key][2] +
+      '. Try “more bite”, “make it warmer”, “add an airy pad” or “more space”.';
+    brief.value = '';
+    suggest();
+    brief.focus();
+  };
+  ui('restart').onclick = () => {
+    invalidate();
+    resetIdea();
+    brief.value = '';
+    suggest();
+    brief.focus();
+  };
   files.onchange = collect;
   brief.oninput = () => { invalidate(); suggest(); };
   host.onchange = () => { invalidate(); suggest(false); };
   ui('clear').onclick = forget;
   for (const field of [scope,model]) field.addEventListener('change', () => {
-    if (!setting) active = null;
+    if (!setting) { active = null; resetIdea(); suggest(); }
   });
-  new MutationObserver(() => { if (view.hidden) active = null; }).observe(view,{attributes:true,attributeFilter:['hidden']});
+  for (const name of ['op1-source','dusk-host','dusk-pad','velvet-source','op1-reset','dusk-reset','velvet-reset']) {
+    $(name).addEventListener(name.endsWith('reset') ? 'click' : 'change', event => {
+      if (event.isTrusted && !setting) { resetIdea(); suggest(); }
+    });
+  }
+  new MutationObserver(() => { if (view.hidden) { active = null; resetIdea(); suggest(); } }).observe(view,{attributes:true,attributeFilter:['hidden']});
   window.addEventListener('pagehide',forget);
   forget();
   ui('panel').hidden = false;

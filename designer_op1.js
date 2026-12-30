@@ -1,5 +1,29 @@
 // FILE: designer_op1.js
 // Only the AX baseline and three pinned revisions.
+// Shared wording only. Callers independently establish their own context.
+function epToneIntent(value,follow) {
+  if (value.length > 96) return null;
+  const raw = value.replaceAll('’',"'");
+  if (!/^[ -~]+$/.test(raw)) return null;
+  const text = raw.trim().toLowerCase().replace(/ +/g,' ').replace(/[.?]$/,'')
+    .replace(/^(?:please |can you |could you )/,'').replace(/,? please$/,'');
+  if (follow) {
+    if (/^(?:make it )?(?:warmer|rounder|less bright)$/.test(text)) return 'W';
+    if (/^(?:make it )?brighter$|^(?:give it )?more bite$/.test(text)) return 'B';
+  }
+  const starter = /^(?:(?:i'd like|i want|give me) )?(?:a )?(warm|warmer|rounder|less bright|bright|brighter) (?:ep|electric piano)$/.exec(text);
+  if (starter) return ['bright','brighter'].includes(starter[1]) ? 'B' : 'W';
+  for (const instrument of ['ep','electric piano']) {
+    for (const word of ['warmer','rounder','less bright','brighter','more bite']) {
+      const phrases = [word+' '+instrument, instrument+' '+word];
+      if (word === 'more bite') phrases.push('give the '+instrument+' more bite', instrument+' with more bite');
+      else phrases.push('make the '+instrument+' '+word);
+      if (phrases.includes(text)) return word === 'brighter' || word === 'more bite' ? 'B' : 'W';
+    }
+  }
+  return null;
+}
+
 (() => {
   if (!isLocal) return;
   const baseline = 'c634f4aff43915ca71df817a43c9b732fe47333d1537af0c3292f3bee5c04cf2';
@@ -23,25 +47,7 @@
   function recipe() {
     if (mode.value === 'trial') return 'R';
     if (mode.value !== 'tone' || brief.value.length > 96) return null;
-    const raw = brief.value.replaceAll('’',"'");
-    if (!/^[ -~]+$/.test(raw)) return null;
-    const text = raw.trim().toLowerCase().replace(/ +/g,' ').replace(/[.?]$/,'')
-      .replace(/^(?:please |can you |could you )/,'').replace(/,? please$/,'');
-    if (context && context.file === source.files[0]) {
-      if (/^(?:make it )?(?:warmer|rounder|less bright)$/.test(text)) return 'W';
-      if (/^(?:make it )?brighter$|^(?:give it )?more bite$/.test(text)) return 'B';
-    }
-    const starter = /^(?:(?:i'd like|i want|give me) )?(?:a )?(warm|warmer|rounder|less bright|bright|brighter) (?:ep|electric piano)$/.exec(text);
-    if (starter) return ['bright','brighter'].includes(starter[1]) ? 'B' : 'W';
-    for (const instrument of ['ep','electric piano']) {
-      for (const word of ['warmer','rounder','less bright','brighter','more bite']) {
-        const phrases = [word+' '+instrument, instrument+' '+word];
-        if (word === 'more bite') phrases.push('give the '+instrument+' more bite', instrument+' with more bite');
-        else phrases.push('make the '+instrument+' '+word);
-        if (phrases.includes(text)) return word === 'brighter' || word === 'more bite' ? 'B' : 'W';
-      }
-    }
-    return null;
+    return epToneIntent(brief.value,context && context.file === source.files[0]);
   }
   const page = crypto.getRandomValues(new Uint8Array(32));
   const digest = async data => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)),

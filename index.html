@@ -1797,19 +1797,24 @@ iframe{display:none}
         </section>
 
         <section class="panel" id="sources-panel" hidden aria-labelledby="sources-heading">
-          <div class="panel-head"><h3 id="sources-heading">Find a sound in my sources</h3><span class="badge badge-exp">ESP · This tab only</span></div>
+          <div class="panel-head"><h3 id="sources-heading">Describe your electric piano</h3><span class="badge badge-exp">ESP · This tab only</span></div>
           <p>Choose up to eight authorized files together. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends the selected sources to your local Bridge.</p>
           <label>Classic 80s DX7 EP, CFX + FM EP, its Warmer preset or Dark Atmo Pad
             <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
           </label>
           <ul id="sources-list"></ul>
+          <p id="sources-context" class="panel-note"></p>
           <label>What would you like to hear?
             <textarea id="sources-brief" rows="2" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false" aria-describedby="sources-help"></textarea>
           </label>
-          <p id="sources-help">Try “Mellow EP with softer tine attack and a spacious hall”, “Warmer EP”, “Brighter electric piano” or “Warm EP with an atmospheric pad”. Only these recipes and their exact source revisions qualify.</p>
+          <p id="sources-help">Try “I’d like a rounder electric piano”, “Warm EP with a dreamy pad” or “Mellow EP with a big hall”. Refine an idea before review. Each suggestion starts from the selected sources and replaces the previous idea.</p>
+          <p id="sources-intent" role="status"></p>
+          <div id="sources-options" role="group" aria-label="Clarify your sound"></div>
           <label id="sources-choice" hidden>Choose the EP source <select id="sources-host"></select></label>
           <p id="sources-status" role="status"></p>
-          <button type="button" id="sources-use" class="btn-primary" disabled>Use these sources</button>
+          <button type="button" id="sources-use" class="btn-primary" disabled>Open for review</button>
+          <button type="button" id="sources-refine" disabled>Refine this idea</button>
+          <button type="button" id="sources-restart">Start over with these files</button>
           <button type="button" id="sources-clear">Forget sources</button>
           <p class="panel-note">Using a match opens the existing MONTAGE M review controls with fresh inputs. It clears any prior approval. For manual Velvet Relay selection, choose Single playable Part and MONTAGE M under Plan a sound.</p>
         </section>
