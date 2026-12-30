@@ -1401,6 +1401,16 @@ iframe{display:none}
 #velvet-panel :is(input,button){max-width:100%;min-width:0}
 #sources-panel[hidden],#sources-choice[hidden]{display:none}
 #sources-panel{overflow-wrap:anywhere}
+#sources-menu{border-block:1px solid var(--accent-blue-edge);margin:14px 0;padding:12px 0}
+#sources-menu>p{margin:10px 0;line-height:1.45}
+#sources-menu summary{scroll-margin-top:16px;cursor:pointer;font-weight:700;color:var(--accent-blue-text)}
+#sources-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:10px}
+#sources-cards article{display:flex;flex-direction:column;min-width:0;padding:14px;background:var(--bg-recess);
+  border:1px solid #49434d;border-radius:10px;gap:8px}
+#sources-cards article[data-current]{border-color:#ff83b2}
+#sources-cards h4,#sources-cards p{margin:0;line-height:1.45}
+#sources-cards button{margin-top:auto;white-space:normal}
+#sources-menu :focus-visible{outline:2px solid #ff99bf;outline-offset:2px}
 #sources-panel label{display:block;margin:12px 0}
 #sources-panel :is(input,button,select){max-width:100%;min-width:0}
 #sources-brief{display:block;background:var(--bg-recess);color:var(--text-primary);font:inherit;
@@ -1958,6 +1968,13 @@ iframe{display:none}
             <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
           </label>
           <ul id="sources-list"></ul>
+          <details id="sources-menu">
+            <summary>Tasting Menu · Explore four electric pianos</summary>
+            <p>Curated alternatives, independent of recordings and scores. Choosing one replaces your description and clears the previous recipe review. Your source selection stays in this tab.</p>
+            <p id="sources-menu-note" role="status"></p>
+            <div id="sources-cards"></div>
+            <p class="panel-note">Choose a direction, then Open for review. Approve each separate ESP draft before download. Audition pending · Listen in Studio One before deciding.</p>
+          </details>
           <p id="sources-intent" role="status"></p>
           <div id="sources-options" role="group" aria-label="Clarify your sound"></div>
           <div id="sources-other"></div>
@@ -1982,6 +1999,7 @@ iframe{display:none}
           <label><input id="dusk-auth" type="checkbox" autocomplete="off"> I am authorized to use both presets and have auditioned both sources.</label>
           <button type="button" id="dusk-review" disabled>Review two-Part draft</button>
           <button type="button" id="dusk-reset">Start over</button>
+          <button type="button" data-taste-back hidden>Back to Tasting Menu</button>
           <p id="dusk-status" role="status"></p>
           <div id="dusk-ready" hidden>
             <p id="dusk-result"></p>
@@ -2024,6 +2042,7 @@ iframe{display:none}
           <label><input id="velvet-auth" type="checkbox" autocomplete="off"> I have auditioned this original and am authorized to use it.</label>
           <button type="button" id="velvet-review" disabled>Review Velvet Relay EP</button>
           <button type="button" id="velvet-reset">Start over</button>
+          <button type="button" data-taste-back hidden>Back to Tasting Menu</button>
           <p id="velvet-status" role="status"></p>
           <div id="velvet-ready" hidden>
             <p id="velvet-receipt"></p>
@@ -2064,6 +2083,7 @@ iframe{display:none}
           <button type="button" id="op1-review">Review tone</button>
           <button type="button" id="op1-refine" hidden>Refine from original</button>
           <button type="button" id="op1-reset">Start over</button>
+          <button type="button" data-taste-back hidden>Back to Tasting Menu</button>
           <p id="op1-history" style="overflow-wrap:anywhere"></p>
           <p id="op1-status" role="status"></p>
           <div id="op1-ready" hidden>
@@ -2206,6 +2226,10 @@ iframe{display:none}
           <span class="badge">Supervised audition</span></div>
           <p>Explore movement in one sound or compare steady notes. You operate ESP. No MIDI is sent and no patch or gain is changed.</p>
         </div></div>
+        <div id="taste-browse" hidden>
+          <button type="button">Browse the EP Tasting Menu in Designer</button>
+          <span class="panel-note">Independent suggestions. No recording or comparison result is used.</span>
+        </div>
         <details id="demo-panel" class="panel" hidden>
           <summary>Demonstrate a sound · Microphone</summary>
           <p id="demo-help">Hum or whistle one steady note, pulse gently or shape a “wah” for 4–12 seconds. Use only your own permitted demonstration. Record requests your microphone. Stop analyzes in this tab. No listening back, upload, saving or transcription. Cancel discards the take. Leaving the view clears it.</p>

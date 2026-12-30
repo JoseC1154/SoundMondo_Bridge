@@ -67,6 +67,7 @@ const designerFit = (() => {
     ui('context').textContent = '';
   }
   function explain(idea) {
+    tasting(idea);
     if (typeof soundGuide !== 'undefined') soundGuide?.reset(idea?.key,busy);
     ui('options').replaceChildren();
     ui('other').replaceChildren();
@@ -117,6 +118,98 @@ const designerFit = (() => {
       if (ui('panel').contains(focused)) focused.focus({preventScroll:true});
     }
   }
+  // One source resolution for the menu, ordinary description and measured
+  // handoff. Only the ordinary review controls may resolve two possible hosts.
+  function requirements(key) {
+    const layer = key === 'pad', single = key === 'hall';
+    const has = role => available.has(role) && Array.from(files.files).includes(available.get(role).file);
+    const matches = (single ? ['classic'] : layer ? ['original','warm'] : ['original','song']).filter(has);
+    const missing = [];
+    if (!matches.length) missing.push(single ? 'original Classic 80s DX7 EP preset' :
+      layer ? 'original or warm EP preset' : 'original EP preset or AX baseline song');
+    if (layer && !has('pad')) missing.push('untouched Dark Atmo Pad preset');
+    return {matches,missing};
+  }
+  const menu = ui('menu'), cards = ui('cards');
+  const directions = {
+    W:['Round attack','Ease the edge on firm notes while keeping the acoustic piano layer.'],
+    B:['Bright attack','Bring out the EP’s bite on firm strikes over the acoustic piano.'],
+    hall:['Velvet Relay','A single EP with softer tines and a lingering hall. Try overlapping chords.'],
+    pad:['Dusk Glass','Replace the acoustic layer with an atmospheric pad. Swell it under the warm EP.']
+  };
+  // Musical contrasts, never ordered by similarity to a recording.
+  const contrasts = {
+    W:['W','hall','pad','B'], B:['B','W','hall','pad'],
+    hall:['hall','W','pad','B'], pad:['pad','hall','W','B']
+  };
+  function tasting(idea) {
+    cards.replaceChildren();
+    ui('menu-note').textContent = busy ? 'Checking the selected files…' :
+      idea?.key ? 'Current direction · '+directions[idea.key][0]+'. Try another as a separate draft.' :
+      brief.value.trim() ? 'Browse independently of your wording. No complete direction selected.' :
+      'Choose a contrast to try. Select the exact files above to unlock review.';
+    if (busy) return;
+    const id = generation, wording = brief.value;
+    const order = idea?.key ? contrasts[idea.key] : Object.keys(directions);
+    for (const key of order) {
+      const [title,detail] = directions[key];
+      const {matches,missing} = requirements(key);
+      const card = document.createElement('article');
+      cards.append(card);
+      card.dataset.candidate = key;
+      card.toggleAttribute('data-current',idea?.key===key);
+      function line(tag,text) {
+        const item = document.createElement(tag);
+        item.textContent = text;
+        card.append(item);
+        return item;
+      }
+      line('h4',title+(idea?.key===key ? ' · Current direction' : ''));
+      line('p',detail);
+      line('p',key==='hall' ? 'Manual ESP or guided comparison' :
+        key==='pad' ? 'Manual ESP · Sweep the Super Knob' : 'Manual ESP · Turn the Super Knob fully clockwise').className='panel-note';
+      const sourceName = role => available.get(role).file.name+' ('+available.get(role).fingerprint.slice(0,10)+'…)';
+      const source = missing.length ? 'Unavailable · Needs '+missing.join(' and ') :
+        (matches.length===1 ? 'Source ready · ' : 'Choose the host next · ')+
+        matches.map(sourceName).join(' or ')+
+        (key==='pad' ? ' + '+sourceName('pad') : '');
+      const info = line('p',source);
+      info.id = 'taste-source-'+key;
+      const pick = line('button','Choose '+title);
+      pick.type='button';
+      pick.setAttribute('aria-describedby',info.id);
+      pick.disabled=!!missing.length;
+      pick.onclick = event => {
+        if (!event.isTrusted || busy || view.hidden || !menu.open || !pick.isConnected ||
+            generation!==id || brief.value!==wording || requirements(key).missing.length) return;
+        // Also clear an independently opened manual review, even when the
+        // collector did not open it. Do not carry its authorization forward.
+        for (const kind of ['op1','dusk','velvet']) {
+          if (!$(kind+'-panel').hidden) $(kind+'-reset').click();
+        }
+        active=null;
+        resetIdea();
+        brief.value=ideas[key][1];
+        suggest();
+        const next = choice.hidden ? use : host;
+        next.focus();
+        next.scrollIntoView({block:'center'});
+      };
+    }
+  }
+  function browse(event) {
+    if (!event.isTrusted) return;
+    if (view.hidden) document.querySelector('.nav-btn[data-view="designer"]').click();
+    menu.open=true;
+    menu.querySelector('summary').focus();
+    menu.querySelector('summary').scrollIntoView({block:'start'});
+  }
+  for (const back of document.querySelectorAll('[data-taste-back],#taste-browse button')) {
+    back.hidden=false;
+    back.onclick=browse;
+  }
+  $('taste-browse').hidden=false;
+
   function suggest(rebuild=true) {
     use.disabled = true;
     choice.hidden = true;
@@ -126,8 +219,9 @@ const designerFit = (() => {
     status.textContent = '';
     if (!idea?.key) return;
     const {kind,wording} = idea;
+    const {matches,missing} = requirements(idea.key);
     if (kind === 'velvet') {
-      const entry = available.get('classic');
+      const entry = available.get(matches[0]);
       status.textContent = entry ? 'Velvet Relay EP · ' + entry.label :
         'Select the exact original Classic 80s DX7 EP preset.';
       if (!entry) return;
@@ -135,16 +229,12 @@ const designerFit = (() => {
       return {kind,wording,ep:entry.file};
     }
     const layer = kind === 'dusk';
-    const matches = (layer ? ['original','warm'] : ['original','song']).filter(key => available.has(key));
     if (rebuild) {
       host.replaceChildren(new Option('Select one…',''));
       for (const key of matches) host.add(new Option(available.get(key).label,key));
       if (matches.length === 1) host.value = matches[0];
     }
     choice.hidden = matches.length < 2;
-    const missing = [];
-    if (!matches.length) missing.push(layer ? 'original or warm EP preset' : 'original EP preset or AX baseline song');
-    if (layer && !available.has('pad')) missing.push('untouched Dark Atmo Pad preset');
     if (missing.length) status.textContent = 'Still needed: ' + missing.join(' and ') + '. Choose all files together.';
     else if (!matches.includes(host.value)) status.textContent = 'Two EP sources match. Choose which one to review.';
     else {
@@ -167,13 +257,13 @@ const designerFit = (() => {
     files.dispatchEvent(new Event("collectionreset"));
     invalidate();
     resetIdea();
-    explain(null);
     available.clear();
     list.replaceChildren();
     host.replaceChildren();
     choice.hidden = true;
     use.disabled = true;
     busy = false;
+    explain(null);
     if (files.files.length > 8) {
       files.value = '';
       status.textContent = 'Choose up to eight files together.';
@@ -194,7 +284,7 @@ const designerFit = (() => {
         else if (duplicate) item.append('Duplicate revision. Choose a single copy.');
         else {
           const label = file.name + ' · ' + row[4];
-          available.set(row[0],{file,label});
+          available.set(row[0],{file,label,fingerprint:row[3]});
           const details = document.createElement('details');
           const summary = document.createElement('summary');
           summary.textContent = 'SHA-256';
@@ -305,10 +395,8 @@ const designerFit = (() => {
   // can populate a brief only with a unique, still-selected qualified source.
   function eligible(key) {
     if (busy || !Object.hasOwn(ideas,key)) return false;
-    const has = role => available.has(role) && Array.from(files.files).includes(available.get(role).file);
-    if (key === 'hall') return has('classic');
-    if (key === 'pad') return has('pad') && has('original') !== has('warm');
-    return has('original') !== has('song');
+    const {matches,missing} = requirements(key);
+    return !missing.length && matches.length===1;
   }
   return Object.freeze({eligible,open(key,event) {
     if (!event.isTrusted || !eligible(key)) return;
