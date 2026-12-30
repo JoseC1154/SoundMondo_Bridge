@@ -18,29 +18,29 @@
   --bg-recess:#0d0f12;
   --bg-chassis:#121519;
   --bg-sidebar-top:#1b1f26;
-  --bg-workspace:#16191e;
-  --bg-panel:#1d2128;
-  --bg-panel-elev:#232831;
-  --bg-control:#272d37;
-  --bg-control-hover:#313946;
+  --bg-workspace:#0c0c10;
+  --bg-panel:#18181f;
+  --bg-panel-elev:#202028;
+  --bg-control:#28282f;
+  --bg-control-hover:#37363f;
 
-  --border-subtle:#2b313c;
-  --border-default:#353c49;
-  --border-strong:#434c5c;
+  --border-subtle:#2e2c35;
+  --border-default:#3c3944;
+  --border-strong:#534957;
   --highlight-top:rgba(255,255,255,0.055);
 
   --text-primary:#edf1f7;
   --text-secondary:#b3bccb;
-  --text-muted:#7d8798;
+  --text-muted:#a9a6b4;
   --text-on-accent:#f5f9ff;
 
-  --accent-blue:#256fc4;
-  --accent-blue-top:#2d81dc;
-  --accent-blue-bottom:#1b569c;
-  --accent-blue-edge:#59a2f5;
-  --accent-blue-text:#87c0ff;
-  --accent-blue-soft:rgba(37,111,196,0.16);
-  --focus-ring:rgba(89,162,245,0.58);
+  --accent-blue:#c02b65;
+  --accent-blue-top:#b82b62;
+  --accent-blue-bottom:#8b1449;
+  --accent-blue-edge:#ff78ab;
+  --accent-blue-text:#ff9fc2;
+  --accent-blue-soft:rgba(215,45,110,0.16);
+  --focus-ring:rgba(255,113,165,0.58);
 
   --status-ok:#49b37d;
   --status-warn:#d6a34a;
@@ -135,8 +135,8 @@ button.btn-primary,
 button.btn-primary:hover:not(:disabled),
 #find:hover:not(:disabled),
 #export-library:hover:not(:disabled){
-  background:linear-gradient(180deg,#388be4 0%,#2263b0 100%);
-  border-color:#72b2f8;
+  background:linear-gradient(180deg,#c12a62 0%,#a91b51 100%);
+  border-color:#ff9cc4;
 }
 
 button.btn-sm{
@@ -331,7 +331,7 @@ select:disabled{
 }
 
 .nav-btn:hover:not(:disabled)::before{
-  background:rgba(89,162,245,0.45);
+  background:rgba(255,113,165,0.45);
 }
 
 button.nav-btn[aria-current="page"]:enabled{
@@ -451,7 +451,7 @@ button.nav-btn[aria-current="page"]:enabled{
 }
 
 .settings-btn:hover:not(:disabled){
-  background:linear-gradient(180deg,#272d37 0%,#20252d 100%);
+  background:linear-gradient(180deg,#28282f 0%,#20252d 100%);
   color:var(--text-primary);
 }
 
@@ -620,7 +620,7 @@ button.settings-btn[aria-current="page"]:enabled{
 }
 
 .badge-supported{
-  border-color:rgba(89,162,245,0.42);
+  border-color:rgba(255,113,165,0.42);
   background:var(--accent-blue-soft);
   color:var(--accent-blue-text);
 }
@@ -1162,7 +1162,7 @@ nav[aria-label="Sound pages"]{
 }
 
 .part-slot.is-kbd{
-  border-color:rgba(89,162,245,0.3);
+  border-color:rgba(255,113,165,0.3);
 }
 
 .part-slot-num{
@@ -1470,9 +1470,84 @@ iframe{display:none}
 #ay-names div{user-select:text;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:6px}
 #ay-names code{min-width:0;user-select:all}
 #ay-feedback:empty{display:none}
+
+/* Black glass. Keep navigation geometry and the semantic status colors. */
+.workspace{background:radial-gradient(ellipse at 75% 0%,#24141f,transparent 440px),#0c0c10}
+.sidebar-brand,.action-tile{background:linear-gradient(155deg,#24242c,#16161c 68%)}
+.nav-btn,.settings-btn{background:linear-gradient(165deg,#19191f,#111115)}
+.sidebar button:hover:enabled,.action-tile:hover:enabled{background:linear-gradient(150deg,#32232e,#211a22)}
+.sidebar button[aria-current=page]:enabled{
+  background:linear-gradient(108deg,#572039,#271621 83%);
+  box-shadow:inset 0 1px #ffacc632,inset 0 -1px #ef64942b;
+}
+.sidebar button[aria-current=page]::before{background:#ff619c;box-shadow:0 0 14px #f53288}
+.nav-btn[aria-current=page] .nav-icon,.nav-btn[aria-current=page] .nav-sub{color:#ffb2cd}
+.nav-btn[aria-current=page] .nav-led{background:#ff83b2;box-shadow:0 0 8px #fc387d}
+.sidebar button:focus-visible,.workspace :focus-visible{outline:2px solid #ff99bf;outline-offset:-2px}
+#view-home .view-head{
+  position:relative;isolation:isolate;overflow:hidden;display:grid;gap:12px;
+  padding:24px 48% 24px 24px;min-height:196px;align-content:center;justify-items:start;
+  border-radius:12px;border:1px solid #41313d;box-shadow:inset 0 1px #fff1;
+  background:linear-gradient(117deg,#222129 0%,#101015 38%,#08080c 60%,#1c111b);
+}
+#home-heading{font-size:clamp(22px,2.3vw,34px);font-weight:550;letter-spacing:-.04em}
+#view-home .view-title-group{gap:10px}
+#view-home .view-title-row{display:grid;justify-items:start;gap:6px}
+#view-home .view-title-row .badge{background:none;border:0;padding:0;letter-spacing:.24em;color:#ff82ae;font-size:11px}
+#view-home .view-head p{max-width:46ch}
+#view-home .action-tile{border-radius:9px;padding:16px;gap:12px}
+#view-home .action-tile strong{font-size:15px}
+#view-home .action-tile>span:last-child{font-size:12px;color:var(--text-secondary)}
+.induction{position:absolute;right:0;width:49%;height:100%;top:0;pointer-events:none;z-index:-1;
+  mask-image:linear-gradient(90deg,transparent,#000 10% 90%,transparent)}
+@media(max-width:860px){
+  #view-home .view-head{padding:16px 42% 16px 16px}
+  .induction{width:43%}
+}
+@media(max-width:640px){
+  #view-home .view-head{padding:14px 12px 0;gap:8px;grid-template-columns:minmax(0,1fr)}
+  .induction{position:static;width:100%;height:auto;max-height:138px}
+}
+
+/* Only the listed controls are disabled exclusively for active jobs.
+   Existing live regions announce the actual task and any errors. */
+.hone{display:none;pointer-events:none}
+#plan-form:has(button:disabled) ~ .hone,
+#library-builder:has(#local-syx:disabled) > .hone,
+#ay-run:disabled ~ .hone{
+  display:block;width:90px;max-width:100%;height:0;opacity:0;
+  /* Delay a single static reveal even under the global reduced-motion reset. */
+  animation:hone-show 0s .4s forwards!important;
+}
+@keyframes hone-show{to{height:56px;opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  .hone .blade{animation:hone-draw 1.4s .4s ease-in-out 3}
+  @keyframes hone-draw{
+    0%,100%{transform:translate(0,0)}
+    56%{transform:translate(18px,6px)}
+    76%{transform:translate(10px,-3px)}
+  }
+}
 </style>
 </head>
 <body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <linearGradient id="steel-edge" x2="0" y2="1">
+        <stop stop-color="#fbfbff"/><stop offset=".58" stop-color="#88919f"/><stop offset="1" stop-color="#fff"/>
+      </linearGradient>
+      <g id="hone-rod" transform="rotate(-36 50 32)">
+        <rect x="12" y="29.8" width="77" height="4.4" rx="2" fill="url(#steel-edge)"/>
+        <rect x="4" y="27" width="26" height="10" rx="4" fill="#464552" stroke="#abb0be"/>
+        <path d="M30 23v18" stroke="#ff77ab" stroke-width="3"/>
+      </g>
+      <g id="hone-blade" transform="rotate(31 48 29)">
+        <path d="M3 21h53v15Q17 37 3 21" fill="url(#steel-edge)" stroke="#e5e8ed"/>
+        <rect x="56" y="20" width="29" height="8" rx="3" fill="#383743" stroke="#dddfe7"/>
+        <path d="M57 20v10M64 24h2m10 0h2" stroke="#ff78aa" stroke-width="2"/>
+      </g>
+    </defs>
+  </svg>
 <div class="app-shell">
   <!-- Permanent full-viewport-height left sidebar (no horizontal header above it) -->
   <aside class="sidebar" aria-label="SynthKitchen Studio navigation">
@@ -1630,6 +1705,44 @@ iframe{display:none}
             <p>Create. Blend. Refine. Play. — Independent local workstation shell for MONTAGE M sound workflows.</p>
           </div>
           <span class="badge badge-planned">Desktop Shell Preview</span>
+          <svg class="induction" viewBox="0 0 520 210" fill="none" aria-hidden="true">
+            <defs>
+              <radialGradient id="rose-heat">
+                <stop stop-color="#fe337b" stop-opacity=".36"/><stop offset=".65" stop-color="#ed196d" stop-opacity=".13"/>
+                <stop offset="1" stop-color="#d11164" stop-opacity="0"/>
+              </radialGradient>
+              <linearGradient id="rose-line">
+                <stop stop-color="#f92879" stop-opacity="0"/><stop offset=".22" stop-color="#f62974"/>
+                <stop offset=".54" stop-color="#ffd1dd"/><stop offset=".8" stop-color="#ff357b"/>
+                <stop offset="1" stop-color="#ff257a" stop-opacity="0"/>
+              </linearGradient>
+              <path id="rose-wave" d="M-255 0 Q-186 0 -173 -5 T-141 1 C-110 22 -104 -34 -88 -18 S-64 37 -50 10 S-28 -70 -13 -26 S12 59 27 18 S46 -39 64 -7 S87 15 101 0 S128 -8 141 -3 Q164 0 255 0"/>
+            </defs>
+            <g transform="translate(260 110)">
+              <ellipse rx="259" ry="104" fill="url(#rose-heat)"/>
+              <g stroke="#ff609e" transform="scale(1 .37)">
+                <circle r="232" stroke="#ffcbe1" opacity=".24" stroke-width="1.5"/>
+                <circle r="221" stroke-width="5" stroke-dasharray="1.5 6.21" opacity=".64"/>
+                <circle r="198" stroke-width="3" opacity=".65"/>
+                <circle r="191" stroke-width="1.8" opacity=".48"/>
+                <circle r="155" stroke-width="10" opacity=".14"/>
+                <circle r="155" stroke-width="2.6"/>
+                <circle r="122" stroke-width="1.7" opacity=".52"/>
+                <circle r="80" opacity=".58"/>
+                <path d="M-240 0h24M216 0h24M0 -244v52M0 192v52" stroke="#ffd4e6" stroke-width="2"/>
+              </g>
+              <g stroke="url(#rose-line)" stroke-width="1.2">
+                <use href="#rose-wave" transform="scale(1 1.5)" stroke-width="8" opacity=".1"/>
+                <use href="#rose-wave" transform="scale(1 1.5)" stroke-width="2"/>
+                <use href="#rose-wave" transform="scale(1.04 1.26)" opacity=".82"/>
+                <use href="#rose-wave" transform="scale(1.09 1.02)" opacity=".69"/>
+                <use href="#rose-wave" transform="scale(1.14 .75)" opacity=".55"/>
+                <use href="#rose-wave" transform="scale(-1 .92)" opacity=".8"/>
+                <use href="#rose-wave" transform="scale(-1.2 .68)" opacity=".64"/>
+                <use href="#rose-wave" transform="scale(-1.4 .45)" opacity=".5"/>
+              </g>
+            </g>
+          </svg>
         </div>
 
         <div class="notice-banner" id="home-nonlocal-banner" hidden>
@@ -1863,6 +1976,7 @@ iframe{display:none}
           </form>
           <p class="panel-note">Reviewing a request only checks the plan. For a separate draft, use the single-Part controls or choose “Change an existing Performance” and inspect a compatible ESP .Y2L below. MODX M is planned separately.</p>
           <p role="status" id="plan-status"></p>
+          <svg class="hone" viewBox="0 0 100 64" aria-hidden="true"><use href="#hone-rod"/><use class="blade" href="#hone-blade"/></svg>
           <div id="plan-result"></div>
         </section>
 
@@ -2143,6 +2257,7 @@ iframe{display:none}
             <label><input id="ay-attest" type="checkbox"> I confirm the sources, settings and three fresh independent prints. Analyze the WAVs in memory on my local Bridge.</label>
             <button class="btn-primary" id="ay-run">Compare exports</button>
             <p id="ay-feedback" role="status"></p>
+            <svg class="hone" viewBox="0 0 100 64" aria-hidden="true"><use href="#hone-rod"/><use class="blade" href="#hone-blade"/></svg>
           </div>
           <div class="panel" id="ay-results" tabindex="-1" hidden>
             <div class="panel-head"><h3>Measured differences</h3><button id="ay-save">Download receipt</button></div>
@@ -2216,6 +2331,7 @@ iframe{display:none}
           </div>
 
           <p id="library-status" role="status" aria-atomic="true"></p>
+          <svg class="hone" viewBox="0 0 100 64" aria-hidden="true"><use href="#hone-rod"/><use class="blade" href="#hone-blade"/></svg>
           <ol id="collection"></ol>
         </section>
 
