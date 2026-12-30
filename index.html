@@ -1395,6 +1395,11 @@ iframe{display:none}
 #plan-result{overflow-wrap:anywhere}
 #plan-form label:has(#plan-brief){flex:3 1 240px}
 #plan-form input,#plan-form select{width:100%;min-width:0}
+#sources-panel[hidden],#sources-choice[hidden]{display:none}
+#sources-panel{overflow-wrap:anywhere}
+#sources-panel label{display:block;margin:12px 0}
+#sources-panel :is(input,button,select){max-width:100%;min-width:0}
+#sources-list{padding-left:1.2em}
 #dusk-panel[hidden],#dusk-ready[hidden]{display:none}
 #dusk-panel{overflow-wrap:anywhere}
 #dusk-panel label{display:block;margin:12px 0}
@@ -1785,6 +1790,24 @@ iframe{display:none}
           <p><small>Preview for compatible local MODX AWM2 sounds. Edit a separate draft, not the original file. Sliders never send MIDI.</small></p>
           <div id="designer-content"></div>
           <p id="designer-status" role="status" aria-live="polite"></p>
+        </section>
+
+        <section class="panel" id="sources-panel" hidden aria-labelledby="sources-heading">
+          <div class="panel-head"><h3 id="sources-heading">Find a sound in my sources</h3><span class="badge badge-exp">ESP · This tab only</span></div>
+          <p>Choose up to eight authorized files together. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends the selected sources to your local Bridge.</p>
+          <label>CFX + FM EP, its Warmer preset or Dark Atmo Pad
+            <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
+          </label>
+          <ul id="sources-list"></ul>
+          <label>What would you like to hear?
+            <textarea id="sources-brief" rows="2" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false" aria-describedby="sources-help"></textarea>
+          </label>
+          <p id="sources-help">Try “Warmer EP”, “Brighter electric piano” or “Warm EP with an atmospheric pad”. Only these recipes and their exact source revisions qualify.</p>
+          <label id="sources-choice" hidden>Choose the EP source <select id="sources-host"></select></label>
+          <p id="sources-status" role="status"></p>
+          <button type="button" id="sources-use" class="btn-primary" disabled>Use these sources</button>
+          <button type="button" id="sources-clear">Forget sources</button>
+          <p class="panel-note">Using a match opens the existing MONTAGE M review controls with fresh inputs. It clears any prior approval. You can also choose files manually below.</p>
         </section>
 
         <section class="panel" id="dusk-panel" hidden aria-labelledby="dusk-title">
@@ -2408,6 +2431,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="layer_balance.js"></script>
 <script src="designer_dusk.js"></script>
 <script src="designer_op1.js"></script>
+<script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>
 <script src="reference.js"></script>
