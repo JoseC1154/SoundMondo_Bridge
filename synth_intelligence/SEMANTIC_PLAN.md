@@ -91,3 +91,36 @@ links, controller curves and actual paired readbacks separately.
 Run `python3 -B -m unittest discover -s synth_intelligence -t .` and
 `python3 -B -m unittest experiments.native_part.test_readbacks test_bridge.PlanningEndpointTests`.
 The existing private fixture environment variables remain optional.
+
+## Trying it in Designer
+
+On the local Bridge, open **Designer → Describe your sound**. Try “A glassy EP
+with a soft attack, longer release and gentle movement” and choose
+**Sketch this sound**. Choose a pitch sway or a wider shimmer. Expand **What
+to check at the keyboard** for the engine and routing checks. You can also
+try “Warm EP with a dreamy pad” to see the two suggested roles.
+
+The sketch uses short English phrases. An unfamiliar clause stops the sketch.
+Conflicting tone or envelope directions require a choice. Editing the brief,
+replacing files or leaving Designer clears the result. The sketch uses the
+existing recipe description when Designer already recognizes a recipe or
+follow-up. Otherwise the local Bridge receives the text as entered.
+Only an explicit sketch or clarification sends a request. No audio, filenames,
+presets, source fingerprints or playback evidence are part of that request.
+
+The proposed layout uses FM-X for an EP and AWM2 for a piano or pad.
+The reference layouts put a single hall EP in Part 1 or a lead EP in Part 2.
+For layers, a warm backing pad in Part 1 is a suggestion. Additional gestures
+and envelope requests apply to the lead. These choices never establish the
+engine, availability or routing of an actual file. The underlying Part planner
+requires both envelope directions. The adapter discards unspecified steps
+and their dependent listening examples. Shared effects and controller links
+remain unverified. AN-X and arbitrary Part targeting are outside this interface.
+
+The same-origin POST `/api/sound-sketch` accepts a brief of up to 180 characters
+and an ordered list of answers, initially empty, within the existing 1,024-byte
+JSON limit. The server checks each answer against the next question on every
+request. A response contains one question, an unsupported result or a listening
+plan. No response carries a review ticket. For a simple EP idea the user can
+explicitly replace the wording with a related fixed recipe. Only the separate
+source checker, exact preset review and fresh approval can lead to a download.

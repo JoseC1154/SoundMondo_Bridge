@@ -437,7 +437,7 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/editor-inspect":
                 self.editor_request()
                 return
-            if self.path in {"/api/designer-plan", "/api/ep-plan"}:
+            if self.path in {"/api/designer-plan", "/api/ep-plan", "/api/sound-sketch"}:
                 self.plan_request()
                 return
             if self.path in {"/api/designer-inspect","/api/designer-draft","/api/designer-verify"}:
@@ -476,7 +476,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             self.reply(400,json.dumps({"error":str(exc)}).encode(),"application/json")
         except Exception:
-            if self.path in {"/api/designer-plan", "/api/ep-plan"}:
+            if self.path in {"/api/designer-plan", "/api/ep-plan", "/api/sound-sketch"}:
                 self.reply(500,b'{"error":"Could not build a local plan."}',"application/json")
                 return
             self.reply(500,b'{"error":"Experimental conversion failed; no MIDI data sent."}',"application/json")
@@ -644,7 +644,10 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Expected valid UTF-8 JSON.") from None
         if type(request) is not dict:
             raise ValueError("Expected a Designer request.")
-        if self.path == "/api/ep-plan":
+        if self.path == "/api/sound-sketch":
+            from synth_intelligence.guided_sound import guide
+            plan = guide(request)
+        elif self.path == "/api/ep-plan":
             from synth_intelligence.timbre_plan import plan as listening_plan
             if set(request) != {"brief"}:
                 raise ValueError("Expected a listening brief only.")
@@ -725,7 +728,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(build).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js", "/designer_guide.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/designer_velvet.js":
                 self.reply(200,(ROOT/"designer_velvet.js").read_bytes(),"text/javascript; charset=utf-8")

@@ -67,6 +67,7 @@ const designerFit = (() => {
     ui('context').textContent = '';
   }
   function explain(idea) {
+    if (typeof soundGuide !== 'undefined') soundGuide?.reset(idea?.key,busy);
     ui('options').replaceChildren();
     ui('refine').disabled = !idea?.key;
     ui('intent').textContent = idea?.question || (idea ? ideas[idea.key][2] + '. Check the sources below before review.' : '');
@@ -158,6 +159,7 @@ const designerFit = (() => {
     }
     const batch = Array.from(files.files);
     busy = true;
+    explain(null);
     status.textContent = 'Checking exact revisions in this tab…';
     try {
       const rows = await Promise.all(batch.map(identify));
@@ -186,6 +188,7 @@ const designerFit = (() => {
       busy = false;
       available.clear();
       list.replaceChildren();
+      explain(null);
       status.textContent = 'Could not check the files. Select them again.';
     }
   }

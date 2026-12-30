@@ -1403,6 +1403,16 @@ iframe{display:none}
 #sources-panel{overflow-wrap:anywhere}
 #sources-panel label{display:block;margin:12px 0}
 #sources-panel :is(input,button,select){max-width:100%;min-width:0}
+#sources-brief{display:block;background:var(--bg-recess);color:var(--text-primary);font:inherit;
+  padding:12px;margin-top:6px;border:1px solid var(--border-strong);border-radius:6px;resize:vertical}
+#sketch{padding:12px 0;margin:12px 0;border-block:1px solid var(--border-default)}
+#sketch-start{margin:0 6px 4px 0}
+#sketch-message:not(:empty){color:var(--accent-blue-text);margin:10px 0 4px;font-weight:600}
+#sketch-output button{margin:4px 6px 0 0}
+#sketch-output ul{padding-left:20px;margin:6px 0 12px}
+#sketch-output summary{cursor:pointer;color:var(--accent-blue-text);margin-top:10px}
+#sketch-output p{margin-top:6px}
+#sketch:has(#sketch-output button) ~ :is(#sources-intent,#sources-options){display:none}
 #sources-list{padding-left:1.2em}
 #dusk-panel[hidden],#dusk-ready[hidden]{display:none}
 #dusk-panel{overflow-wrap:anywhere}
@@ -1914,17 +1924,25 @@ iframe{display:none}
         </section>
 
         <section class="panel" id="sources-panel" hidden aria-labelledby="sources-heading">
-          <div class="panel-head"><h3 id="sources-heading">Describe your electric piano</h3><span class="badge badge-exp">ESP · This tab only</span></div>
-          <p>Choose up to eight authorized files together. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends the selected sources to your local Bridge.</p>
-          <label>Classic 80s DX7 EP, CFX + FM EP, its Warmer preset or Dark Atmo Pad
-            <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
-          </label>
-          <ul id="sources-list"></ul>
+          <div class="panel-head"><h3 id="sources-heading">Describe your sound</h3><span class="badge badge-exp">ESP · This tab only</span></div>
+          <p>Start with a sound in mind. You can sketch a piano, electric piano or pad without choosing any files. For layers, describe the lead EP first.</p>
           <p id="sources-context" class="panel-note"></p>
           <label>What would you like to hear?
             <textarea id="sources-brief" rows="2" style="width:100%;box-sizing:border-box" autocomplete="off" spellcheck="false" aria-describedby="sources-help"></textarea>
           </label>
           <p id="sources-help">Try “I’d like a rounder electric piano”, “Warm EP with a dreamy pad” or “Mellow EP with a big hall”. Refine an idea before review. Each suggestion starts from the selected sources and replaces the previous idea.</p>
+          <div id="sketch">
+            <button id="sketch-start" class="btn-primary" type="button" hidden disabled>Sketch this sound</button>
+            <span class="panel-note">Text to your local Bridge only · Try “A glassy EP with a soft attack, longer release and gentle movement”.</span>
+            <p id="sketch-message" tabindex="-1" role="status"></p>
+            <div id="sketch-output"></div>
+          </div>
+          <strong>Separate ESP draft review</strong>
+          <p class="panel-note">Choose up to eight authorized files together for a supported recipe. Each selection replaces the list. Matching stays in this browser. Only an explicit review sends selected files to your local Bridge.</p>
+          <label>Classic 80s DX7 EP, CFX + FM EP, its Warmer preset or Dark Atmo Pad
+            <input id="sources-files" type="file" multiple accept=".vstpreset,.song" autocomplete="off">
+          </label>
+          <ul id="sources-list"></ul>
           <p id="sources-intent" role="status"></p>
           <div id="sources-options" role="group" aria-label="Clarify your sound"></div>
           <label id="sources-choice" hidden>Choose the EP source <select id="sources-host"></select></label>
@@ -2608,6 +2626,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="designer_dusk.js"></script>
 <script src="designer_op1.js"></script>
 <script src="designer_velvet.js"></script>
+<script src="designer_guide.js"></script>
 <script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>
