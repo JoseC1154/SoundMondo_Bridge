@@ -1,5 +1,5 @@
 // FILE: designer_lab.js
-// Fixed teaching examples. No device state, file access or writer.
+// Local WAV inspection, trim, session map and fixed planning examples.
 (() => {
   'use strict';
   const el = name => document.getElementById('lab-' + name);
@@ -30,6 +30,7 @@
     keys.push(key);
   }
   const tiles = [];
+  let chooseCell;
   for (const [strike, soft, loud] of bands) {
     const label = document.createElement('span');
     label.textContent = soft + '–' + loud;
@@ -37,13 +38,16 @@
     for (const [root, low, high] of zones) {
       const tile = document.createElement('button');
       tile.type = 'button';
-      tile.textContent = root + ' · ' + strike;
+      const separator = document.createElement('i');
+      separator.textContent = ' · ';
+      tile.append(String(root),separator,String(strike));
       const description = 'Root ' + root + ' · strike ' + strike + ' • notes ' + low + '–' + high + ' · velocity ' + soft + '–' + loud;
       tile.setAttribute('aria-label', description);
       tile.onclick = () => {
         for (const b of tiles) b.setAttribute('aria-pressed', String(tile === b));
         for (const k of keys) k.classList.toggle('lit', +k.dataset.note === root);
         el('cell').textContent = description;
+        chooseCell?.(tile,root,strike);
       };
       tiles.push(tile);
       el('grid').append(tile);
@@ -175,6 +179,7 @@
       'Frames 0 to '+length+' · keep at least 0.2 s. Enter new boundaries below.' :
       'Analysis only. Trimming requires plain mono or stereo PCM16 WAV with a 44-byte header. Extra metadata and extended headers cannot be preserved.';
     fullRange();
+    refreshMap();
   }
   start.oninput=end.oninput=paint;
   el('full').onclick=fullRange;
@@ -205,6 +210,8 @@
   file.addEventListener('cancel',discard);
   function reset(message) {
     forgetTrim();
+    deselect();
+    refreshMap();
     clearTimeout(timer);
     if (job) job.terminate();
     job=null;
@@ -264,9 +271,109 @@
       worker.postMessage({sampleNote:true,file:selected});
     } catch { reset('Local worker unavailable.'); }
   };
-  const observer=new MutationObserver(()=>{ if (el('map').hidden || lab.closest('[hidden]')) discard(); });
+  // Nine fixed keys, each retaining at most 44 + 2*48000*2*2 bytes.
+  // Retain the analyzed snapshot, never a mutable path or a trimmed derivative.
+  const slots=new Map();
+  const attest=el('attest'), assign=el('assign');
+  let target=null;
+  const bytes=n=>n.toLocaleString('en-US')+' bytes';
+  function summary({name,sample:s}) {
+    const level=x=>(20*Math.log10(x)).toFixed(2);
+    return name+' · PCM16 · '+s.rate+' Hz · '+(s.channels===1?'mono':'stereo')+
+      ' · '+(s.length/s.rate).toFixed(3)+' s · estimated '+s.hz.toFixed(2)+' Hz · peak '+
+      level(s.peak)+' dBFS · RMS '+level(s.rms)+' dBFS · no full-scale samples';
+  }
+  function blockReason() {
+    if (!target) return 'Select a tile to inspect or assign it.';
+    if (!edit || job || !rights.checked || edit.selected!==file.files[0] ||
+        edit.expected!==root.value || lab.closest('[hidden]') || el('map').hidden)
+      return 'Analyze an authorized WAV above, then select its tile.';
+    const {original,sample:s,expected}=edit;
+    if (!original || s.bits!==16) return 'Use a plain PCM16 WAV without extra chunks.';
+    if (s.length>2*s.rate) return 'Use a note up to 2 seconds. Analyze a shorter copy.';
+    if (s.rails || s.rms<.001 || !Number.isFinite(s.hz) || s.hz<=0)
+      return 'No reliable pitch or level. Check for silence, clipping or layers.';
+    if (expected!=='' && Number(expected)!==target.root)
+      return 'Expected MIDI root differs from this tile. Check the root above.';
+    if (Math.abs(1200*Math.log2(s.hz/440)-100*(target.root-69))>35)
+      return 'Estimated pitch is outside ±35 cents of this root. Check the note.';
+    const source=new Uint8Array(original);
+    for (const [tile,entry] of slots) {
+      if (tile!==target.tile && (entry.sample.rate!==s.rate || entry.sample.channels!==s.channels))
+        return 'Match the sample rate and channel count of the other notes.';
+      const prior=new Uint8Array(entry.original);
+      if (source.length===prior.length && source.every((v,i)=>v===prior[i]))
+        return 'Identical WAV already assigned. Choose a distinct recording.';
+    }
+    return '';
+  }
+  function deselect() {
+    target=null;
+    for (const tile of tiles) tile.setAttribute('aria-pressed','false');
+    for (const key of keys) key.classList.remove('lit');
+    el('cell').textContent='Choose a root and strike below the recording check.';
+  }
+  function refreshMap() {
+    attest.checked=false;
+    assign.disabled=true;
+    let total=0;
+    for (const tile of tiles) {
+      const entry=slots.get(tile);
+      tile.classList.toggle('filled',!!entry);
+      if (entry) total+=entry.original.byteLength;
+      tile.setAttribute('aria-description',entry?'Assigned':'Missing');
+    }
+    el('total').textContent=slots.size+'/9 filled · '+(9-slots.size)+' missing · '+
+      bytes(total)+' WAV · '+bytes(total-44*slots.size)+' raw PCM. '+
+      (slots.size===9?'Ready for mapping review only. Verify each take by ear.':'Map incomplete.');
+    const current=target && slots.get(target.tile);
+    el('stored').textContent=current?'Assigned · '+summary(current):target?'Empty slot.':'';
+    el('remove').hidden=!current;
+    el('empty').disabled=!slots.size;
+    const assigned=current && current.original===edit?.original;
+    const reason=assigned ? 'Saved in this session. Analyze another recording above to continue.' : blockReason();
+    attest.parentElement.hidden=!!reason;
+    assign.hidden=!!reason;
+    attest.disabled=!!reason;
+    assign.textContent=current?'Replace with original':'Assign original';
+    el('candidate').textContent=reason || 'Incoming · '+summary({name:edit.selected.name,sample:edit.sample});
+    el('declaration').textContent=reason?'Select an eligible recording to confirm.':
+      'I authorize '+(current?'replacing this slot with':'assigning')+' this original at MIDI '+
+      target.root+', strike '+target.strike+'.';
+  }
+  chooseCell=(tile,root,strike)=>{
+    target={tile,root,strike};
+    refreshMap();
+  };
+  attest.onchange=()=>{ assign.disabled=!attest.checked || !!blockReason(); };
+  assign.onclick=event=>{
+    if (!event.isTrusted || !attest.checked || assign.disabled || blockReason()) return;
+    slots.set(target.tile,{name:edit.selected.name.slice(0,255),sample:edit.sample,original:edit.original});
+    refreshMap();
+    target.tile.focus();
+  };
+  el('remove').onclick=event=>{
+    if (!event.isTrusted || !target || !slots.has(target.tile)) return;
+    slots.delete(target.tile);
+    refreshMap();
+    target.tile.focus();
+  };
+  el('empty').onclick=event=>{
+    if (event.isTrusted && slots.size && confirm('Remove every note from the session map? Your files stay unchanged.')) {
+      slots.clear();
+      deselect();
+      refreshMap();
+      tiles[4].focus();
+    }
+  };
+  function closeSession() {
+    slots.clear();
+    discard();
+  }
+  el('session').hidden=false;
+  const observer=new MutationObserver(()=>{ if (el('map').hidden || lab.closest('[hidden]')) closeSession(); });
   for (const panel of [el('map'),lab.closest('.view')]) observer.observe(panel,{attributeFilter:['hidden']});
-  window.addEventListener('pagehide',discard);
+  window.addEventListener('pagehide',closeSession);
   discard();
   el('note').hidden=false;
 })();
