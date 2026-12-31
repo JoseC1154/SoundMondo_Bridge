@@ -1600,6 +1600,10 @@ iframe{display:none}
 #lab-keys .lit{background:#ff9fc2}
 #lab-trace{display:flex;align-items:end;gap:4px;height:64px;margin:10px 0}
 #lab-trace span{flex:1;text-align:center;font:12px/20px var(--font-mono);border-top:2px solid #ff90b8;background:linear-gradient(#8c2852,#401c32)}
+#lab-wave{display:block;width:100%;height:96px;border-radius:6px;background:#211820}
+#lab-trim input[type=text]{display:block;margin-top:6px;box-sizing:border-box;width:100%;min-height:40px;background:#27252e;border:1px solid #735064;border-radius:6px;color:white;font:14px var(--font-mono);padding:6px}
+#lab-trim summary{cursor:pointer;color:#ffc6de;padding:8px 0}
+#lab-trim button:disabled{opacity:.55}
 #lab-note{grid-column:1/-1;overflow-wrap:anywhere;background:#111117;border:1px solid #51404e;border-radius:8px;padding:14px;min-width:0}
 #lab-note input[type=file]{width:100%;min-width:0;color:inherit;font:inherit}
 #lab-note input::file-selector-button{background:#442038;color:#ffe1ed;border:1px solid #995072;border-radius:5px;min-height:40px;cursor:pointer}
@@ -2027,7 +2031,26 @@ iframe{display:none}
                 <button type="button" id="lab-clear">Clear</button>
               </div>
               <div id="lab-report" role="status" aria-atomic="true"></div>
-              <p>Browser only. No upload, playback, normalization or edits. Results never populate the example map. Closing this panel clears the check.</p>
+              <p>Browser only. No upload, playback or normalization. Your original stays unchanged. Closing this panel clears the check. The example map stays separate.</p>
+              <section id="lab-trim" aria-labelledby="lab-trim-title" hidden>
+                <h3 id="lab-trim-title">Trim a copy</h3>
+                <p>Peak across channels · 600 intervals. Graph height is capped at 0 dBFS. Rose marks the selected range. The report above always describes the original.</p>
+                <canvas id="lab-wave" width="1200" height="160" aria-hidden="true"></canvas>
+                <details><summary>Peak levels by time</summary><div id="lab-bands"></div></details>
+                <p id="lab-limit"></p>
+                <div id="lab-range" hidden>
+                  <div class="lab-form">
+                    <label>Start frame · included<input type="text" id="lab-start" inputmode="numeric" autocomplete="off" aria-describedby="lab-limit"></label>
+                    <label>End frame · excluded<input type="text" id="lab-end" inputmode="numeric" autocomplete="off" aria-describedby="lab-limit"></label>
+                  </div>
+                  <div id="lab-span" role="status" aria-atomic="true"></div>
+                  <p>Exact PCM16 copy without fades. Hard cuts may click. Save under a new name. This is an audio file only.</p>
+                  <div class="lab-bar">
+                    <button type="button" id="lab-save" disabled>Download trimmed WAV</button>
+                    <button type="button" id="lab-full">Reset range</button>
+                  </div>
+                </div>
+              </section>
             </section>
             <div>
               <h3>Explore nine planned samples</h3>

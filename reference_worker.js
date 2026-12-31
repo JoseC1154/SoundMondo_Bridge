@@ -353,8 +353,17 @@ self.onmessage=async ({data})=>{
     if (data.takes) return self.postMessage({exercise:await exercise(data)});
     const {file,range}=data;
     check(file instanceof File && file.size<=32*1024*1024,'Choose a WAV up to 32 MiB.');
+    if (data.sampleNote===true) {
+      const buffer=await file.arrayBuffer();
+      const audio=decode(buffer);
+      const sample=sampleNote(audio);
+      // A validated RIFF needs at least 12 + 24 (fmt) + 8 (data) bytes.
+      // Exact minimum excludes ancillary chunks and extended headers.
+      const plain=audio.bits===16 && buffer.byteLength===44+2*audio.channels*audio.length;
+      const original=plain ? buffer : null;
+      return self.postMessage({sample,peaks:audio.peaks,original},plain ? [buffer] : []);
+    }
     const audio=decode(await file.arrayBuffer());
-    if (data.sampleNote===true) return self.postMessage({sample:sampleNote(audio)});
     if (data.movement===true) return self.postMessage({motion:movement(audio,range,data.demo===true)});
     const {rate,channels,bits,length,peaks}=audio;
     self.postMessage({rate,channels,bits,length,peaks,result:range?analyze(audio,...range):null});

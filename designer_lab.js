@@ -109,8 +109,102 @@
     const note=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][n%12];
     root.add(new Option(n+' · '+note+(Math.floor(n/12)-1),String(n)));
   }
-  let job, timer;
+  let job, timer, edit;
+  const trim=el('trim'), start=el('start'), end=el('end'), save=el('save');
+  const wave=el('wave'), ctx=wave.getContext('2d');
+  function forgetTrim() {
+    edit=null;
+    trim.hidden=el('range').hidden=save.disabled=true;
+    start.value=end.value='';
+    el('bands').replaceChildren();
+    trim.querySelector('details').open=false;
+    el('span').textContent=el('limit').textContent='';
+    ctx.clearRect(0,0,wave.width,wave.height);
+  }
+  function selection() {
+    if (!edit || !edit.original || !rights.checked || job || run.disabled ||
+        file.files[0]!==edit.selected || root.value!==edit.expected ||
+        trim.closest('[hidden]') || ![start,end].every(i=>/^[0-9]{1,7}$/.test(i.value))) return null;
+    const {length,rate}=edit.sample;
+    const a=Number(start.value), b=Number(end.value);
+    if (b>length || b-a<rate/5) return null;
+    return {a,b};
+  }
+  function paint() {
+    if (!edit) return;
+    const {length,rate}=edit.sample, range=selection();
+    save.disabled=!range || range.b-range.a===length;
+    const seconds=n=>(n/rate).toFixed(5)+' s';
+    el('span').textContent=range ?
+      seconds(range.a)+' → '+seconds(range.b)+' · '+(range.b-range.a)+' frames · '+
+      seconds(range.b-range.a)+(save.disabled?' · Shorten the range to download.':'') :
+      'Use whole frame numbers within the file and keep at least '+rate/5+' frames.';
+    ctx.clearRect(0,0,wave.width,wave.height);
+    edit.peaks.forEach((v,i)=>{
+      ctx.fillStyle=range && i*length<range.b*600 && (i+1)*length>range.a*600 ? '#ff98c0' : '#a297ac';
+      const h=Math.min(80,v*80);
+      ctx.fillRect(i*2,80-h,2,2*h);
+    });
+    if (range) {
+      ctx.fillStyle='#fff';
+      for (const n of [range.a,range.b]) ctx.fillRect(Math.min(1198,Math.floor(n*1200/length)),0,2,160);
+    }
+  }
+  function fullRange() {
+    if (!edit) return;
+    start.value='0';
+    end.value=String(edit.sample.length);
+    paint();
+  }
+  function showTrim(data,selected,expected) {
+    const {sample,peaks,original}=data;
+    if (!sample || !peaks) return;
+    edit={sample,peaks,original,selected,expected};
+    trim.hidden=false;
+    const {length,rate}=sample;
+    for (let i=0;i<10;i++) {
+      const peak=Math.max(...peaks.subarray(i*60,i*60+60));
+      const line=document.createElement('div');
+      const boundary=j=>(Math.ceil(length*j/10)/rate).toFixed(3);
+      line.textContent=boundary(i)+'–'+boundary(i+1)+' s · '+
+        (peak ? (20*Math.log10(peak)).toFixed(2)+' dBFS' : 'silence');
+      el('bands').append(line);
+    }
+    el('range').hidden=!original;
+    el('limit').textContent=original ?
+      'Frames 0 to '+length+' · keep at least 0.2 s. Enter new boundaries below.' :
+      'Analysis only. Trimming requires plain mono or stereo PCM16 WAV with a 44-byte header. Extra metadata and extended headers cannot be preserved.';
+    fullRange();
+  }
+  start.oninput=end.oninput=paint;
+  el('full').onclick=fullRange;
+  // Copy complete interleaved frames from the same validated snapshot as the graph.
+  function trimPCM16(original,channels,a,b) {
+    const stride=2*channels, size=(b-a)*stride;
+    const out=new Uint8Array(44+size);
+    out.set(new Uint8Array(original,0,44));
+    out.set(new Uint8Array(original,44+a*stride,size),44);
+    const header=new DataView(out.buffer);
+    header.setUint32(4,size+36,true);
+    header.setUint32(40,size,true);
+    return out;
+  }
+  save.onclick=event=>{
+    const range=selection();
+    if (!event.isTrusted || !range || range.b-range.a===edit.sample.length) return;
+    const {a,b}=range;
+    const bytes=trimPCM16(edit.original,edit.sample.channels,a,b);
+    const link=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+    try {
+      link.href=url;
+      link.download='Sample-Trim-'+a+'-'+b+'-'+crypto.randomUUID()+'.wav';
+      link.click();
+    } finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
+  };
+  file.addEventListener('cancel',discard);
   function reset(message) {
+    forgetTrim();
     clearTimeout(timer);
     if (job) job.terminate();
     job=null;
@@ -158,13 +252,14 @@
     run.disabled=true;
     try {
       const worker=job=new Worker('/reference_worker.js');
-      const finish=message=>{
+      const finish=(message,data)=>{
         if (worker!==job) return;
         if (!rights.checked || selected!==file.files[0] || root.value!==expected) return discard();
         reset(message);
+        if (data) showTrim(data,selected,expected);
       };
       timer=setTimeout(()=>finish('Analysis timed out. Try a shorter note.'),15000);
-      worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected) : data.error || 'Analysis unavailable.');
+      worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected) : data.error || 'Analysis unavailable.',data);
       worker.onerror=worker.onmessageerror=()=>finish('Analysis unavailable. Select the WAV again.');
       worker.postMessage({sampleNote:true,file:selected});
     } catch { reset('Local worker unavailable.'); }
