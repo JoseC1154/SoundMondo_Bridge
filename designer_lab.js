@@ -4,7 +4,7 @@
   'use strict';
   const el = name => document.getElementById('lab-' + name);
   const lab = document.getElementById('lab');
-  const buttons = lab.querySelectorAll('.lab-bar button');
+  const buttons = lab.querySelectorAll('.lab-bar button[aria-controls]');
   for (const button of buttons) button.onclick = () => {
     const open = button.getAttribute('aria-expanded') === 'false';
     for (const b of buttons) {
@@ -101,4 +101,77 @@
     el('trace').append(bar);
   }
   lab.hidden = false;
+
+  if (!isLocal || !window.Worker) return;
+  const rights=el('rights'), file=el('file'), root=el('root'), run=el('run'), report=el('report');
+  root.add(new Option('No comparison',''));
+  for (let n=0;n<=127;n++) {
+    const note=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][n%12];
+    root.add(new Option(n+' · '+note+(Math.floor(n/12)-1),String(n)));
+  }
+  let job, timer;
+  function reset(message) {
+    clearTimeout(timer);
+    if (job) job.terminate();
+    job=null;
+    report.textContent=message;
+    file.disabled=!rights.checked;
+    run.disabled=file.disabled || !file.files.length;
+  }
+  function discard() {
+    rights.checked=false;
+    file.value='';
+    root.value='';
+    reset('Confirm your rights to choose a WAV.');
+  }
+  function describe(s,expected) {
+    const db=x=>x ? (20*Math.log10(x)).toFixed(2) : '−∞';
+    const lines=[
+      (s.bits===32?'Float32':'PCM'+s.bits)+' · '+s.rate+' Hz · '+(s.channels===1?'Mono':'Stereo')+
+        ' · '+(s.length/s.rate).toFixed(3)+' s · '+s.length+' frames',
+      'Whole file · peak '+db(s.peak)+' dBFS · RMS '+db(s.rms)+' dBFS',
+      s.rails ? 'Possible clipping · '+s.rails+' samples at or beyond full scale.' :
+        !s.peak ? 'Digital silence.' : s.rms<.001 ? 'Very quiet · below −60 dBFS RMS.' : 'No full-scale samples detected.'
+    ];
+    if (s.tooLong) lines.push('Pitch withheld. The active span exceeds the continuous pitch check. Try a shorter WAV with 1–2 seconds of one isolated, steady note.');
+    else if (!s.hz) lines.push('Pitch withheld. Try a clean, steady note for at least one second, without layers or clipping.');
+    else {
+      const midi=69+12*Math.log2(s.hz/440);
+      lines.push('Stable estimate · '+s.hz.toFixed(2)+' Hz · nearest MIDI '+Math.round(midi)+' (A4 = 440 Hz). Harmonics can mislead by an octave.');
+      if (expected!=='') {
+        const cents=(midi-Number(expected))*100;
+        lines.push((Math.round(midi)!==Number(expected)?'Check root · ':'')+
+          (cents>0?'+':'')+cents.toFixed(1)+' cents from MIDI '+expected+'.');
+      }
+    }
+    return lines.join('\n');
+  }
+  rights.onchange=()=>rights.checked ? reset('Choose a WAV and optionally select its expected root.') : discard();
+  file.onchange=root.onchange=()=>reset(file.files.length?'Ready to analyze.':'Choose a WAV.');
+  el('clear').onclick=()=>{ discard(); rights.focus(); };
+  run.onclick=()=>{
+    const selected=file.files[0], expected=root.value;
+    if (!rights.checked || !selected || job) return;
+    if (!/\.wav$/i.test(selected.name) || selected.size<44 || selected.size>32*1024*1024)
+      return reset('Choose a valid .wav file up to 32 MiB.');
+    reset('Checking samples…');
+    run.disabled=true;
+    try {
+      const worker=job=new Worker('/reference_worker.js');
+      const finish=message=>{
+        if (worker!==job) return;
+        if (!rights.checked || selected!==file.files[0] || root.value!==expected) return discard();
+        reset(message);
+      };
+      timer=setTimeout(()=>finish('Analysis timed out. Try a shorter note.'),15000);
+      worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected) : data.error || 'Analysis unavailable.');
+      worker.onerror=worker.onmessageerror=()=>finish('Analysis unavailable. Select the WAV again.');
+      worker.postMessage({sampleNote:true,file:selected});
+    } catch { reset('Local worker unavailable.'); }
+  };
+  const observer=new MutationObserver(()=>{ if (el('map').hidden || lab.closest('[hidden]')) discard(); });
+  for (const panel of [el('map'),lab.closest('.view')]) observer.observe(panel,{attributeFilter:['hidden']});
+  window.addEventListener('pagehide',discard);
+  discard();
+  el('note').hidden=false;
 })();

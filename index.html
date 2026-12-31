@@ -1600,6 +1600,13 @@ iframe{display:none}
 #lab-keys .lit{background:#ff9fc2}
 #lab-trace{display:flex;align-items:end;gap:4px;height:64px;margin:10px 0}
 #lab-trace span{flex:1;text-align:center;font:12px/20px var(--font-mono);border-top:2px solid #ff90b8;background:linear-gradient(#8c2852,#401c32)}
+#lab-note{grid-column:1/-1;overflow-wrap:anywhere;background:#111117;border:1px solid #51404e;border-radius:8px;padding:14px;min-width:0}
+#lab-note input[type=file]{width:100%;min-width:0;color:inherit;font:inherit}
+#lab-note input::file-selector-button{background:#442038;color:#ffe1ed;border:1px solid #995072;border-radius:5px;min-height:40px;cursor:pointer}
+#lab-note input:focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
+#lab-note .lab-form{margin:12px 0;align-items:end;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
+#lab-note [role=status]{white-space:pre-line;font-variant-numeric:tabular-nums;margin-bottom:0}
+@media(max-width:680px){#lab-note .lab-form{grid-template-columns:100%}}
 #lab .lab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #lab label{display:block;color:var(--text-secondary);min-width:0}
 #lab select{width:100%;height:40px;display:block;margin-top:4px;background:#27252e;color:white}
@@ -2007,13 +2014,28 @@ iframe{display:none}
             <button type="button" aria-controls="lab-route" aria-expanded="false">Expression Designer</button>
           </div>
           <div id="lab-map" class="lab-body" hidden>
+            <section id="lab-note" aria-labelledby="lab-note-heading" hidden>
+              <h3 id="lab-note-heading">Check a single note</h3>
+              <p id="lab-format">Choose one dry, held note. WAV only · PCM16, PCM24 or float32 · mono or stereo · 44.1 or 48 kHz · 0.2–60 s · up to 32 MiB.</p>
+              <label><input type="checkbox" id="lab-rights" autocomplete="off"> This is my original recording and I’m authorized to analyze it.</label>
+              <div class="lab-form">
+                <label>Local WAV<input id="lab-file" type="file" accept=".wav" aria-describedby="lab-format" disabled></label>
+                <label>Expected MIDI root<select id="lab-root"></select></label>
+              </div>
+              <div class="lab-bar">
+                <button type="button" id="lab-run" disabled>Analyze note</button>
+                <button type="button" id="lab-clear">Clear</button>
+              </div>
+              <div id="lab-report" role="status" aria-atomic="true"></div>
+              <p>Browser only. No upload, playback, normalization or edits. Results never populate the example map. Closing this panel clears the check.</p>
+            </section>
             <div>
               <h3>Explore nine planned samples</h3>
               <p>Select a tile to highlight its root. Each tile shows the root note and strike velocity planned for that range.</p>
               <div id="lab-grid" role="group" aria-label="Sample slots by velocity and note"></div>
               <div id="lab-keys" aria-hidden="true"></div>
               <p id="lab-cell" role="status"></p>
-              <p>Offline coverage checked for notes 48–72 and velocities 1–127. No overlaps or gaps. No recordings loaded.</p>
+              <p>Offline coverage checked for notes 48–72 and velocities 1–127. No overlaps or gaps. Example map only. No samples assigned.</p>
             </div>
             <div>
               <label>Compare capture sizes · independent of map

@@ -354,6 +354,7 @@ self.onmessage=async ({data})=>{
     const {file,range}=data;
     check(file instanceof File && file.size<=32*1024*1024,'Choose a WAV up to 32 MiB.');
     const audio=decode(await file.arrayBuffer());
+    if (data.sampleNote===true) return self.postMessage({sample:sampleNote(audio)});
     if (data.movement===true) return self.postMessage({motion:movement(audio,range,data.demo===true)});
     const {rate,channels,bits,length,peaks}=audio;
     self.postMessage({rate,channels,bits,length,peaks,result:range?analyze(audio,...range):null});
@@ -634,4 +635,47 @@ function pitchAdvice(pcm,rate,r) {
     (stereo?'Left, right and mono':'Mono spectrum and period')+' agree in that interval. '+
     (conflict?'Other parts of the note conflict with this observation. ':'')+
     'Weak octave layers can resemble harmonics. Note identity and ranking remain unresolved. '+retry;
+}
+
+// Sample Kitchen • whole-file levels and a conservative, independent pitch hint.
+function sampleNote({rate,channels,bits,length,tracks}) {
+  let peak=0, energy=0, rails=0, first=length, last=-1;
+  const high=bits===32 ? 1 : 1-2**(1-bits);
+  for (const track of tracks) {
+    for (let i=0;i<length;i++) {
+      const v=track[i];
+      peak=Math.max(peak,Math.abs(v));
+      energy+=v*v;
+      if (v<=-1 || v>=high) rails++;
+      if (Math.abs(v)>.001) {
+        first=Math.min(first,i);
+        last=Math.max(last,i);
+      }
+    }
+  }
+  const rms=Math.sqrt(energy/(length*channels));
+  const result={rate,channels,bits,length,peak,rms,rails,hz:null};
+  // Cover both edges and overlap every frame by at least half a window.
+  // Never stretch the hop to fit a long active span into the CPU budget.
+  const count=1+Math.ceil((last-first+1-N)/(N/2));
+  if (count>48) return {...result,tooLong:true};
+  if (rails || rms<.001 || last-first<.6*rate) return result;
+
+  const periods=[];
+  for (let j=0;j<count;j++) {
+    const start=first+Math.round(j*(last-first+1-N)/(count-1));
+    const frames=tracks.map(t=>t.subarray(start,start+N));
+    if (channels===2) frames.push(frames[0].map((x,i)=>(x+frames[1][i])/2));
+    const rows=frames.map(x=>pitchEvidence(x,rate));
+    const max=Math.max(...rows.map(r=>r.power));
+    for (const r of rows) {
+      if (!r.peak || r.power<Math.max(.01*max,.001*(rms*N)**2) ||
+          r.harmonic<.98 || r.fundamental<.7 || r.below>.01 ||
+          Math.abs(r.peak/r.period-1)>.008) return result;
+      periods.push(r.period);
+    }
+  }
+  if (Math.max(...periods)/Math.min(...periods)<1.005)
+    result.hz=periods.sort((a,b)=>a-b)[Math.floor(periods.length/2)];
+  return result;
 }
