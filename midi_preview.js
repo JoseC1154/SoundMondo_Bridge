@@ -643,6 +643,7 @@
   function invalidateCapture() {
     const old = captureOrigin;
     captureOrigin = null;
+    if (old) window.bridgeForgetHomeCapture?.();
     download.disabled = true;
     old?.row?.expire?.(old.id);
   }
@@ -659,7 +660,7 @@
     retryInventory = null;
     const row = operation?.row, id = ++captureNumber;
     const label = '#' + id + ' · ' + title + ' · ' + port.name;
-    captureOrigin = {id, pair, port, row, blob:new Blob(frames)};
+    captureOrigin = {id, pair, port, row, blob:new Blob(frames), label, at:Date.now()};
     captureStatus.textContent = label + ' · ' + result;
     needsRead = false;
     // The callback keeps only the receipt number. A detached or previously
@@ -671,12 +672,32 @@
     if (!midiBusy() && !needsRead && captureOrigin && captureOrigin.id===id)
       exportFile(captureOrigin.blob, 'MONTAGE-M-capture-'+id, '.syx');
   }
+  // Home can inspect an already downloadable paired snapshot on explicit
+  // request. No port opening, capture initiation or transfer authority.
+  const homeCapture = $('home-capture');
+  function eligible(origin) {
+    return !!origin?.pair && origin===captureOrigin && !midiBusy() && !needsRead && samePair(origin.pair);
+  }
+  if (homeCapture) homeCapture.onclick = event => {
+    if (!event.isTrusted) return;
+    const origin = captureOrigin;
+    if (eligible(origin)) window.bridgeInspectHome?.(origin.blob, origin.label, origin.at, ()=>eligible(origin));
+  };
   function paintCapture(message) {
     paintReplay();
     readCurrent.disabled = midiBusy() || !uniquePair();
     capture.disabled = !!operation || (!active && !input.value);
     capture.textContent = active ? 'Stop capture' : 'Start capture';
     download.disabled = midiBusy() || needsRead || !captureOrigin;
+    if (homeCapture && window.bridgeInspectHome) {
+      const pair = uniquePair();
+      homeCapture.disabled = !eligible(captureOrigin);
+      if (homeCapture.disabled) window.bridgeForgetHomeCapture();
+      $('home-pair').textContent = (pair ? 'Selected Port 1 pair · '+pair.label+' · Device identity unverified' :
+        access ? 'No unique selected MONTAGE M Port 1 pair' : 'Bridge MIDI disconnected') +
+        (midiBusy() ? ' · Busy' : homeCapture.disabled ? ' · No paired snapshot available' :
+          ' · Capture #'+captureOrigin.id+' available');
+    }
     if (message || active || !captureStatus.textContent)
       captureStatus.textContent = message || (active ?
         'Listening for MONTAGE M bulk data… ' + active.frames.length + ' messages received.' :

@@ -156,7 +156,91 @@
     $('inspect-controls').hidden = false;
     const layouts = new Map([[17522,1],[29171,2],[79975,8],[82025,8]]);
     let selected, pending;
+    const origin=$('home-origin'), mix=$('home-mix'), slots=$('home-slots');
+    const age=$('home-age'), clear=$('home-clear');
+    $('home-snapshot').hidden=false;
+    let home, clock;
+    function forget(message='Snapshot view cleared.') {
+      home?.job?.abort();
+      home=null;
+      clearInterval(clock);
+      clear.disabled=true;
+      mix.hidden=true;
+      slots.replaceChildren();
+      $('home-common').textContent=age.textContent='';
+      origin.textContent=message;
+    }
+    clear.onclick=()=>forget();
+    window.bridgeForgetHomeCapture=()=>{
+      if (home?.paired) forget('Capture no longer available. Inspect a fresh snapshot.');
+    };
+    function display(report, label, hash, at, paired) {
+      const common=report.common;
+      origin.textContent=label+' · SHA-256 prefix '+hash.slice(0,12);
+      const tick=()=>{
+        const seconds=Math.floor((Date.now()-at)/1000);
+        age.textContent=(paired?'Captured ':'Inspected ')+new Date(at).toLocaleString()+
+          (seconds<0?' · Age unknown':' · '+(seconds<60?seconds+'s':Math.floor(seconds/60)+' min')+' ago')+
+          (paired?' · Settings may have changed. Check the capture receipt in Settings.':
+            ' · File capture time unknown. Unlinked to MIDI ports.');
+      };
+      tick();
+      clock=setInterval(tick,5000);
+      $('home-common').textContent=common.name+' · Common volume '+common.volume+
+        ' · Raw pan '+common.pan_raw+' · '+report.parts.length+' of 16 slots decoded';
+      for (let i=0;i<16;i++) {
+        const part=report.parts[i], box=document.createElement('article');
+        function line(text,tag='p') {
+          const el=document.createElement(tag);
+          el.textContent=text;
+          box.append(el);
+        }
+        line('Part '+(i+1)+' · '+(part?part.name:'Unknown'),'h3');
+        if (part) {
+          box.dataset.present='';
+          line(part.engine_family+' · '+(part.mute?'Muted':'Unmuted')+
+            ' · Keyboard '+(part.keyboard_control?'on':'off'));
+          line('Volume '+part.volume+' · Raw pan '+part.pan_raw);
+          line('Reverb '+part.reverb_send+' · Variation '+part.variation_send+' · Dry '+part.dry_level);
+        }
+        slots.append(box);
+      }
+      mix.hidden=false;
+    }
+    async function inspect(bytes, hash, signal) {
+      const response=await fetch(location.origin+'/api/editor-inspect',{
+        method:'POST',body:bytes.slice(0),headers:{'Content-Type':'application/octet-stream'},
+        signal,redirect:'error',mode:'same-origin',cache:'no-store',credentials:'omit'
+      });
+      if (response.status===400) return null;
+      if (!response.ok) throw Error();
+      const data=await response.json();
+      if (signal.aborted || data.sha256!==hash) throw Error();
+      return {report:data.report, fragment:cards(data.report,layouts.get(bytes.byteLength))};
+    }
+    const unsupported='Unsupported or malformed snapshot. No settings shown.';
+    const failed='Inspection unavailable or response mismatch. No settings shown.';
+    window.bridgeInspectHome=async(blob,label,at,current)=>{
+      forget('Inspecting paired capture…');
+      if (!layouts.has(blob.size)) {origin.textContent=unsupported;return;}
+      const job=new AbortController(), token=home={paired:true,job};
+      clear.disabled=false;
+      const timer=setTimeout(()=>job.abort(),8000);
+      try {
+        const bytes=await blob.arrayBuffer(), hash=await digestHex(bytes);
+        if (home!==token) return;
+        if (!current()) throw Error();
+        const data=await inspect(bytes,hash,job.signal);
+        if (home!==token) return;
+        if (!current() || job.signal.aborted) throw Error();
+        if (!data) return forget(unsupported);
+        display(data.report,label,hash,at,true);
+      } catch {
+        if (home===token) forget(failed);
+      } finally {clearTimeout(timer);}
+    };
     function reset() {
+      if (home && !home.paired) forget('Editor source changed. Inspect a snapshot to show its settings.');
       pending?.abort();
       pending = null;
       result.replaceChildren();
@@ -168,7 +252,7 @@
     }
     select.onchange = reset;
 
-    function show(report, count) {
+    function cards(report, count) {
       const level = n=>Number.isInteger(n) && n>=0 && n<=127;
       function card(parent, row, part) {
         const ids = row.enabled_controller_rows;
@@ -203,7 +287,7 @@
       const limits=document.createElement('p');
       limits.textContent='Bulk version 1.2.0 · Device firmware, controller intent, effective routing, audibility and all other payload values remain unverified.';
       fragment.append(grid,limits);
-      result.replaceChildren(fragment);
+      return fragment;
     }
 
     run.onclick = async ()=>{
@@ -213,24 +297,25 @@
       run.disabled=true;
       result.replaceChildren();
       status.textContent='Inspecting local snapshot…';
+      forget('Inspecting Editor selection…');
+      const token=home={paired:false};
+      clear.disabled=false;
       try {
-        const response=await fetch(location.origin+'/api/editor-inspect',{
-          method:'POST',body:entry.bytes.slice(0),headers:{'Content-Type':'application/octet-stream'},
-          signal:job.signal,redirect:'error',mode:'same-origin',cache:'no-store',credentials:'omit'
-        });
-        if (response.status===400) {
-          if (pending===job) status.textContent='Unsupported or malformed snapshot. No settings shown.';
+        const hash=entry.key.slice(6);
+        const data=await inspect(entry.bytes,hash,job.signal);
+        if (pending!==job || selected!==entry || select.value!==entry.key) return;
+        if (!data) {
+          status.textContent=unsupported;
+          if (home===token) forget(unsupported);
           return;
         }
-        if (!response.ok) throw Error();
-        const data=await response.json();
-        if (pending!==job || selected!==entry || select.value!==entry.key) return;
-        if (job.signal.aborted || 'local:'+data.sha256!==entry.key) throw Error();
-        show(data.report,layouts.get(entry.bytes.byteLength));
+        result.replaceChildren(data.fragment);
+        if (home===token) display(data.report,'Library file · '+entry.name,hash,Date.now(),false);
         status.textContent='Stored settings · MONTAGE M · '+data.report.parts.length+
           (data.report.parts.length===1?' Part':' Parts')+' · No Sync approval';
       } catch {
-        if (pending===job) status.textContent='Inspection unavailable or response mismatch. No settings shown.';
+        if (pending===job) status.textContent=failed;
+        if (home===token) forget(failed);
       } finally {
         clearTimeout(timer);
         if (pending===job) {pending=null; run.disabled=false;}

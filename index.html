@@ -1471,6 +1471,15 @@ iframe{display:none}
 #inspect-source{width:100%;min-width:0}
 #inspect-status{margin:12px 0;line-height:1.5}
 #inspect-result{overflow-wrap:anywhere}
+#home-snapshot{overflow-wrap:anywhere;min-width:0}
+#home-snapshot p{line-height:1.5;font-size:13px;margin-top:6px}
+#home-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:8px;margin-top:12px}
+#home-slots article{background:var(--bg-recess);border:1px solid var(--border-subtle);padding:12px;border-radius:8px;font-variant-numeric:tabular-nums}
+#home-slots h3{margin:0;font-size:14px;color:var(--text-primary)}
+#home-slots article[data-present]{border-top:2px solid #fb659e}
+#home-slots article:not([data-present]){padding:8px 12px;background:transparent}
+#home-slots article:not([data-present]) h3{font-size:12px;color:var(--text-secondary);font-weight:500}
+#home-snapshot .snapshot-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #inspect-result .part-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin:14px 0}
 #inspect-result article{background:var(--bg-recess);border:1px solid var(--border-subtle);border-radius:var(--radius-sm);padding:14px}
 #inspect-result h3{color:var(--accent-blue-text);font-size:14px;margin:0 0 8px}
@@ -1793,6 +1802,27 @@ iframe{display:none}
           <button type="button" class="btn-sm" data-view-jump="bridge">Open Setup Guide</button>
         </div>
 
+        <section id="home-snapshot" class="panel" aria-labelledby="snapshot-title" hidden>
+          <div class="panel-head">
+            <h2 id="snapshot-title">Performance snapshot · 16 slots</h2>
+            <span class="badge badge-exp">Read only · No live updates</span>
+          </div>
+          <p id="home-pair">No Bridge port information.</p>
+          <p>Inspect a Library import in Editor or use a completed paired capture below. Inspection sends the snapshot only to the local Bridge. No new keyboard read.</p>
+          <div class="snapshot-actions">
+            <button type="button" class="btn-sm" data-view-jump="editor">Open Editor</button>
+            <button type="button" class="btn-sm" id="home-capture" disabled>Inspect paired capture</button>
+            <button type="button" class="btn-sm" id="home-clear" disabled>Clear view</button>
+          </div>
+          <p id="home-origin" role="status">No snapshot inspected.</p>
+          <p id="home-age"></p>
+          <div id="home-mix" hidden>
+            <p id="home-common"></p>
+            <div id="home-slots"></div>
+            <p>Unknown slots are outside this report and may be occupied. Key and velocity ranges, actual activity and audibility are unverified. Stored fields only · Bulk 1.2.0 · No Sync approval.</p>
+          </div>
+        </section>
+
         <div class="grid-4" aria-label="Workstation shortcuts">
           <button type="button" class="action-tile" data-view-jump="bridge">
             <span class="action-tile-top">
@@ -1846,11 +1876,13 @@ iframe{display:none}
             <div class="panel-head">
               <h2>Module Readiness</h2>
             </div>
+            <p class="panel-note" id="home-runtime"><!-- bridge-runtime --></p>
             <ul class="spec-list">
-              <li class="spec-row"><span class="spec-key">SoundMondo Bridge &amp; Export</span><span class="spec-val" data-local-capability>Supported</span></li>
-              <li class="spec-row"><span class="spec-key">Library Builder &amp; Local .syx</span><span class="spec-val" data-local-capability>Supported</span></li>
-              <li class="spec-row"><span class="spec-key">Sound Designer (AWM2 Volume)</span><span class="spec-val is-warn" data-local-capability>Preview / Draft only</span></li>
+              <li class="spec-row"><span class="spec-key">SoundMondo catalog</span><span class="spec-val" data-local-capability>Requires network mode</span></li>
+              <li class="spec-row"><span class="spec-key">Library · local .syx</span><span class="spec-val" data-local-capability>Import · Merge needs Merger</span></li>
+              <li class="spec-row"><span class="spec-key">Designer · source-bound recipes</span><span class="spec-val is-warn" data-local-capability>Preview / Draft only</span></li>
               <li class="spec-row"><span class="spec-key">Sound Match</span><span class="spec-val is-muted">Local audition</span></li>
+              <li class="spec-row"><span class="spec-key">Native snapshot · Editor &amp; Home</span><span class="spec-val" data-local-capability>Read only · 1, 2 or 8 Parts</span></li>
               <li class="spec-row"><span class="spec-key">Full Patch Editor (FM-X / AN-X)</span><span class="spec-val is-muted">Planned / Unavailable</span></li>
               <li class="spec-row"><span class="spec-key">ESP Host / Audio Engine</span><span class="spec-val is-muted">Unavailable</span></li>
             </ul>
@@ -2408,7 +2440,7 @@ iframe{display:none}
               <h2 id="editor-heading">Editor</h2>
               <span class="badge badge-exp">Read only</span>
             </div>
-            <p>Inspect stored settings from an imported MONTAGE M file. No live connection, editing or Sync.</p>
+            <p>Inspect a MONTAGE M file here to also see its stored mixer on Home. No live connection, editing or Sync.</p>
           </div>
           <button type="button" class="btn-sm" data-view-jump="library">Open Library</button>
         </div>
