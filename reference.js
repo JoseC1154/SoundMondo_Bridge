@@ -209,6 +209,11 @@
       if (data.error) return fail(data.error);
       if (!attest.checked || view.hidden) return;
       message.textContent='Note '+note+' · velocity '+v+' · one take each. Compare by ear before choosing.';
+      if (data.exercise[0].stereo) {
+        message.textContent+=' Left, right and mono agree. Observed frequency ranges (Hz) · '+
+          data.exercise.map(({stereo:s},i)=>['Reference','A','B'][i]+' '+s.low.toFixed(1)+'–'+s.high.toFixed(1)).join(', ')+
+          '. These are estimate spreads. Octave layers can resemble harmonics. Note identity remains unverified.';
+      }
       report(data.exercise);
     };
     job.postMessage({takes,note,range:[overview.result.a,overview.result.b]});

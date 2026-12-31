@@ -76,7 +76,7 @@ function addPower(x,power) {
   for (let k=1;k<=N/2;k++) power[k]+=(re[k]**2+im[k]**2)*(k===N/2?1:2);
 }
 
-function spectrum(tracks,rate,strict=false) {
+function spectrum(tracks,rate,strict=false,starts) {
   const length=tracks[0].length, hz=rate/N;
   const count=Math.min(strict?192:32,1+Math.floor((length-N)/(N/2)));
   const windows=[];
@@ -91,10 +91,11 @@ function spectrum(tracks,rate,strict=false) {
       if (p[j]>p[k]) k=j;
     }
     max=Math.max(max,power); total+=power;
-    windows.push({power,p,k});
+    windows.push({power,p,k,begin});
   }
   if (!total) return {centroid:null,pitch:null};
   const active=windows.filter(w=>w.power>=max*(strict ? .01:.1));
+  if (starts) for (const w of active) starts.push(w.begin);
   const estimates=[];
   for (const {p,k,power} of active) {
     if (k<6 || k>155) continue;
@@ -122,7 +123,7 @@ function edge(env) {
   return (end-start)*10;
 }
 
-function analyze({tracks,rate,bits,length},from,to,strict=false) {
+function analyze({tracks,rate,bits,length},from,to,strict=false,starts) {
   check(Number.isFinite(from) && Number.isFinite(to) && from>=0 && to<=length/rate+.0000005,
     'Enter times within the recording.');
   const a=Math.round(from*rate), b=Math.round(to*rate);
@@ -144,7 +145,7 @@ function analyze({tracks,rate,bits,length},from,to,strict=false) {
   const rms=Math.sqrt(sum/((b-a)*tracks.length)), high=Math.max(...env);
   const result={a,b,rms,peak,rails,quiet:rms<1e-4,rise:null,fade:null,centroid:null,pitch:null};
   if (result.quiet || !high) return result;
-  Object.assign(result,spectrum(selected,rate,strict));
+  Object.assign(result,spectrum(selected,rate,strict,starts));
   if (rails) { result.pitch=null; return result; }
   const norm=env.map(v=>v/high);
   const first=norm.findIndex(v=>v>=.1);
@@ -161,16 +162,20 @@ function analyze({tracks,rate,bits,length},from,to,strict=false) {
 // A stricter one-note exercise only. Never retain PCM after returning the three summaries.
 const edgeBlocks=2, copyThreshold=.99999999;
 function scaledCopy(x,y,shift=0) {
-  let xx=0, yy=0, xy=0;
+  let xx=0, yy=0, xy=0, proportional=true;
   for (let c=0;c<x.length;c++) {
-    let dot=0;
+    let dot=0, ax=0, by=0;
     for (let j=Math.max(0,-shift);j<Math.min(x[c].length,y[c].length-shift);j++) {
       const a=x[c][j], b=y[c][j+shift];
-      xx+=a*a; yy+=b*b; dot+=a*b;
+      ax+=a*a; by+=b*b; dot+=a*b;
     }
-    xy+=Math.abs(dot);
+    // Independent signed gains, with every channel required at the same lag.
+    if (!(ax>0 && by>0 && Math.abs(dot)>=copyThreshold*Math.sqrt(ax*by)))
+      proportional=false;
+    xx+=ax; yy+=by; xy+=Math.abs(dot);
   }
-  return xx>0 && yy>0 && xy>=copyThreshold*Math.sqrt(xx*yy);
+  // Retain the pooled veto too, including nearly silent channels.
+  return proportional || (xx>0 && yy>0 && xy>=copyThreshold*Math.sqrt(xx*yy));
 }
 
 // Two rounded edge blocks allow almost three blocks of sample displacement.
@@ -179,7 +184,13 @@ function scaledCopy(x,y,shift=0) {
 // channel) lower-bounds full overlap error. A copy at correlation r has
 // error <= (1-r²) times total y energy. Only prune impossible lags.
 function shiftedCopy(previous,current,rate) {
-  const x=previous.pcm, y=current.pcm, n=x[0].length;
+  const y=current.pcm;
+  return orderedCopy(previous,current,rate,y) ||
+    (y.length===2 && orderedCopy(previous,current,rate,[y[1],y[0]]));
+}
+
+function orderedCopy(previous,current,rate,y) {
+  const x=previous.pcm, n=x[0].length;
   const limit=(edgeBlocks+1)*(rate/100);
   const crossing=current.onset-previous.onset;
   if (scaledCopy(x,y) || (crossing && Math.abs(crossing)<=limit && scaledCopy(x,y,crossing))) return true;
@@ -200,6 +211,7 @@ function shiftedCopy(previous,current,rate) {
         }
       }
       error+=xx ? Math.max(0,yy-xy*xy/xx) : yy;
+      if (error>tolerance) break;
     }
     if (error>tolerance) continue;
     check(remaining-- > 0,'Too many similar alignments. Choose more distinct independent takes.');
@@ -208,10 +220,44 @@ function shiftedCopy(previous,current,rate) {
   return false;
 }
 
+// Same overlapping grid and -20 dB active power boundary as strict spectrum.
+// Never pick a channel, fit the declared key or divide a higher peak by two.
+function stereoConsensus(pcm,rate,r,starts) {
+  const fail=reason=>({reason});
+  const readings=[];
+  if (!starts.length || starts.at(-1)-starts[0]<.45*rate)
+    return fail('Stereo hold too short. Hold for at least one second.');
+  for (const [i,a] of starts.entries()) {
+    if (i && a-starts[i-1]>=N) return fail('Interrupted stereo hold.');
+    const pair=pcm.map(t=>t.subarray(a,a+N));
+    const [l,right]=pair;
+    const channels=[l,right,l.map((v,j)=>(v+right[j])/2)].map(x=>pitchEvidence(x,rate));
+    const strongest=Math.max(...channels.map(c=>c.power));
+    if (channels.some(c=>c.power<.04*strongest))
+      return fail('Weak channel or cancellation in mono.');
+    if (channels.some(c=>!c.peak))
+      return fail('Unstable period in left, right or mono.');
+    if (channels.some(c=>Math.abs(c.period/channels[0].period-1)>.002))
+      return fail('Stereo periods disagree. Check tuning or layers.');
+    for (const c of channels) {
+      if (Math.abs(c.peak/c.period-1)>.003 || c.fundamental<.52 ||
+          (c.fundamental<.60 && c.third<.05) ||
+          c.harmonic<.98 || c.below>.005)
+        return fail('Harmonic, octave or noise evidence is unclear.');
+      readings.push(c.period,c.peak);
+    }
+  }
+  const low=Math.min(...readings), high=Math.max(...readings);
+  if (high>low*1.004) return fail('Stereo estimates drift across the note.');
+  const hz=readings.sort((a,b)=>a-b)[readings.length>>1];
+  if (r.pitch && Math.abs(r.pitch/hz-1)>.003) return fail('Pooled peak and stereo estimates disagree.');
+  return {hz,low,high};
+}
+
 async function exercise({takes,range,note}) {
   check(takes.length===3 && Number.isInteger(note) && note>=60 && note<=84,'Use MIDI note 60–84.');
   const summaries=[], prior=[];
-  let base;
+  let base, refusal;
   for (const [i,file] of takes.entries()) {
     const role=['Reference','A','B'][i]+' · ';
     check(file instanceof File && file.size<=32*1024*1024,role+'Choose a WAV up to 32 MiB.');
@@ -223,7 +269,8 @@ async function exercise({takes,range,note}) {
       (!i || b===length),role+'Match format and trim to the exact reference frame count.');
     check(b-a>=rate*.6 && b-a<=rate*8, 'Select 0.6–8 seconds with quiet margins.');
     const pcm=tracks.map(t=>t.slice(a,b));
-    const r=analyze(audio,a/rate,b/rate,true);
+    const starts=[];
+    const r=analyze(audio,a/rate,b/rate,true,starts);
     check(r.peak<.999 && !r.rails && r.rms>=.001,role+'Too quiet or near clipping.');
     // Also check exact copies with shifted leading silence, using the 1% peak crossing.
     const onset=Math.min(...pcm.map(t=>t.findIndex(x=>Math.abs(x)>=.01*r.peak)).filter(i=>i>=0));
@@ -232,22 +279,45 @@ async function exercise({takes,range,note}) {
     const current={pcm,onset,energy};
     for (const previous of prior) {
       check(!shiftedCopy(previous,current,rate),
-        role+'Duplicate or rescaled take. Choose independent performances.');
+        role+'Unranked. Duplicate or rescaled take. Choose independent performances.');
     }
     const hz=440*2**((note-69)/12);
-    if (!(r.pitch && Math.abs(r.pitch/hz-1)<=.005)) {
-      // Diagnostic only after rejection. Never substitute a frequency into r.
-      throw Error(role+'Unclear pitch or wrong note. '+pitchAdvice(pcm,rate,r));
+    const stereo=channels===2 && !refusal ? stereoConsensus(pcm,rate,r,starts) : null;
+    const pitch=r.pitch ?? stereo?.hz;
+    if (!refusal && (stereo?.reason || !pitch || Math.abs(pitch/hz-1)>.005 ||
+        (stereo && (stereo.low<hz*.995 || stereo.high>hz*1.005)))) {
+      const reason=role+'Unranked. Unclear pitch or wrong note. '+(stereo?.reason ? stereo.reason+' ' : stereo ? 'Frequency range outside the declared tolerance. ' : '')+
+        (r.pitch && Math.abs(r.pitch/hz-1)<=.005 ?
+          'No ranking. Re-record one dry note with both channels clear.' : pitchAdvice(pcm,rate,r));
+      if (!stereo) throw Error(reason);
+      refusal ||= reason;
+    } else if (stereo) {
+      r.stereo=stereo;
+      r.pitch=pitch;
     }
     check(r.activeBlocks && r.activeBlocks[1]-r.activeBlocks[0]>=30 &&
-      r.rise>0 && r.fade>0,role+'Need one continuous note with measurable rise and fade and quiet margins.');
+      r.rise>0 && r.fade>0,refusal || role+'Need one continuous note with measurable rise and fade and quiet margins.');
     if (i) for (const x of summaries) {
-      check(Math.abs(x.pitch/r.pitch-1)<=.005,role+'Pitch differs. Check tuning.');
+      if (!refusal && (!(Math.abs(x.pitch/r.pitch-1)<=.005) ||
+          (stereo && Math.max(x.stereo.high,stereo.high)>1.005*Math.min(x.stereo.low,stereo.low)))) {
+        if (!stereo) throw Error(role+'Pitch differs. Check tuning.');
+        refusal=role+'Unranked. Pitch differs between takes. No ranking. Re-record at the same tuning.';
+      }
       check(x.activeBlocks.every((v,k)=>Math.abs(v-r.activeBlocks[k])<=edgeBlocks),
         role+'Note edges differ by more than 20 ms. Check alignment and hold.');
     }
     prior.push(current);
     summaries.push(r);
+  }
+  if (refusal) {
+    // No exercise payload, closer labels or Designer actions on refusal.
+    const [ref,a,b]=summaries;
+    const signed=n=>(n>0?'+':'')+n.toFixed(1);
+    const describe=x=>'centroid '+signed(100*(x.centroid/ref.centroid-1))+'%, rise '+
+      signed(x.rise-ref.rise)+' ms, fade '+signed(x.fade-ref.fade)+' ms, RMS '+
+      signed(20*Math.log10(x.rms/ref.rms))+' dB';
+    throw Error(refusal+' Descriptive differences only. Pitch can change these measures. '+
+      'A minus reference · '+describe(a)+'. B minus reference · '+describe(b)+'.');
   }
   return summaries;
 }
@@ -432,7 +502,7 @@ function movement(audio,range,demo=false) {
     pitch:reliable?motionTrace(f.map(v=>1200*Math.log2(v/f[0])),12):null};
 }
 
-// Rejection-only evidence. No requested note, patch metadata or candidate labels.
+// Shared evidence for stereo consensus and rejection diagnostics. No requested note, patch metadata or candidate labels.
 // YIN cumulative mean normalized difference, independent of the spectral peak.
 function periodHz(x,rate) {
   const width=3072, d=new Float64Array(602);
@@ -465,16 +535,17 @@ function pitchEvidence(x,rate) {
   const l=Math.log(p[k-1]), m=Math.log(p[k]), r=Math.log(p[k+1]);
   const peak=bin*(k+.5*(l-r)/(l-2*m+r));
   if (!Number.isFinite(peak)) return missing;
-  let harmonic=0,fundamental=0,below=0;
+  let harmonic=0,fundamental=0,below=0,third=0;
   for (let j=1;j<p.length;j++) {
     const f=j*bin, h=Math.round(f/period);
     if (f<period-2*bin) below+=p[j];
     if (h>=1 && h<=20 && Math.abs(f-h*period)<=2*bin) {
       harmonic+=p[j];
       if (h===1) fundamental+=p[j];
+      if (h===3) third+=p[j];
     }
   }
-  return {power,period,peak,harmonic:harmonic/power,fundamental:fundamental/power,below:below/power};
+  return {power,period,peak,third:third/power,harmonic:harmonic/power,fundamental:fundamental/power,below:below/power};
 }
 
 function pitchAdvice(pcm,rate,r) {
