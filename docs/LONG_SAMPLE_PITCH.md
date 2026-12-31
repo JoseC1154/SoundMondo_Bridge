@@ -5,10 +5,42 @@ Select a permitted isolated WAV in Sample Kitchen and run the inspector.
 The existing short-note estimator covers at most 48 overlapping 4,096-frame
 windows (100,352 frames). Stretching the hop to fit longer spans would leave
 untested gaps. For longer active spans in files up to 20 seconds, the worker
-can now return a separate frequency hint. The assignment field remains null.
-The session map still requires a separate eligible PCM16 note up to two seconds.
+can return a separate frequency hint. Choosing expected MIDI root 48, 60 or
+72 before analysis extends the file budget for this hint to 30 seconds.
+The root declaration never steers pitch estimation.
 There is no source, root, velocity, tuning standard or instrument identification
 and no Yamaha format or playback validation.
+
+## Assignment preview
+
+1. Declare the expected root before analysis for PCM24 or takes longer than
+   two seconds. Short PCM16 takes still allow choosing the root on the grid.
+2. Analyze the whole plain integer WAV, choose the matching tile and confirm
+   its strike and root. A withheld estimate, a pitch difference above 35 cents,
+   silence, clipping or a mismatched declaration prevents assignment. The
+   measured frequency is advisory. Acoustic instruments with ambiguous
+   fundamentals can still be refused.
+3. All nine slots share one sample rate (44.1 or 48 kHz) and channel count
+   (mono or stereo). The first take locks the bit depth until the map
+   is empty. Exact interleaved sample copies with changed RIFF padding
+   are refused. Other transformations can evade duplicate checks.
+4. Session entries share the transferred original buffers, with a cumulative
+   64 MiB WAV limit including headers and padding. Replacement subtracts
+   the outgoing slot. Nine 18.172 s stereo PCM24 takes at 44.1 kHz fit,
+   while nine 30 s stereo PCM24 takes exceed the cap. The selected take and temporary
+   analysis memory are separate. One 30 s stereo PCM24 WAV at 48 kHz
+   takes 8,640,044 bytes, decoded float channels 11,520,000 bytes and
+   the mono cross-check up to 5,760,000 bytes. With a full map and one
+   pending replacement these buffers total at most 93,028,908 bytes
+   (64 MiB + 8,640,044 + 11,520,000 + 5,760,000). The 64 MiB cap
+   leaves room for these transient buffers. At 48 kHz, nine 30 s stereo
+   PCM16 takes with 44-byte headers fit. Larger inspection-only WAVs can use up to
+   32 MiB input plus 23,040,000 decoded bytes, without a long hint over
+   30 seconds of activity. Worker scratch, browser
+   overhead and garbage collection add memory. The inspector keeps its
+   32 MiB and 60 s input limits. Only plain PCM16 supports trimming.
+   Clearing the map releases its references. Clear the inspector separately
+   or leave Sample Kitchen to release both.
 
 ## Evidence and bounds
 
@@ -24,7 +56,7 @@ and no Yamaha format or playback validation.
   under 0.5%. The advisory uses an absolute Hann power floor of
   (0.0002 × 4096)² and ≥1% of the strongest view per window. This lets a
   decay approach the activity threshold without scaling the floor to the
-  initial strike. At 48 kHz the cap is 468 windows × three views. The
+  initial strike. At 48 kHz the cap is 468 windows by default or 703 with a map root, each with up to three views. The
   existing 15-second worker timeout can still interrupt slow machines.
 * Short rectangular windows of at least 10 ms or two cycles overlap by at
   least half. Compare the waveform with linearly interpolated delayed copies.
@@ -37,7 +69,7 @@ and no Yamaha format or playback validation.
 
 ## Reproduction
 
-Run `CHROMIUM_PATH=/path/to/chromium python3 -B -m unittest test_long_sample test_sample_note test_session_map test_sample_trim`
+Run `CHROMIUM_PATH=/path/to/chromium python3 -B -m unittest test_map_pcm test_long_sample test_sample_note test_session_map test_sample_trim`
 from the repository root with the existing Python test environment and Node
 with global File support. All fixtures are mathematical isolated tones.
 No recording is bundled.

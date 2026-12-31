@@ -356,10 +356,12 @@ self.onmessage=async ({data})=>{
     if (data.sampleNote===true) {
       const buffer=await file.arrayBuffer();
       const audio=decode(buffer);
-      const sample=sampleNote(audio);
-      // A validated RIFF needs at least 12 + 24 (fmt) + 8 (data) bytes.
-      // Exact minimum excludes ancillary chunks and extended headers.
-      const plain=audio.bits===16 && buffer.byteLength===44+2*audio.channels*audio.length;
+      const sample=sampleNote(audio,data.mapCheck===true ? 30 : 20);
+      // The decoder validated fmt and data. Exact minimal length excludes
+      // metadata and extended fmt. Odd mono PCM24 has a RIFF pad byte.
+      const size=audio.length*audio.channels*(audio.bits/8);
+      const plain=buffer.byteLength===44+size+(size&1) &&
+        (audio.bits===16 || (audio.bits===24 && data.mapCheck===true && audio.length<=30*audio.rate));
       const original=plain ? buffer : null;
       return self.postMessage({sample,peaks:audio.peaks,original},plain ? [buffer] : []);
     }
@@ -647,7 +649,7 @@ function pitchAdvice(pcm,rate,r) {
 }
 
 // Sample Kitchen • whole-file levels and a conservative, independent pitch hint.
-function sampleNote({rate,channels,bits,length,tracks}) {
+function sampleNote({rate,channels,bits,length,tracks},budget=20) {
   let peak=0, energy=0, rails=0, first=length, last=-1;
   const high=bits===32 ? 1 : 1-2**(1-bits);
   for (const track of tracks) {
@@ -669,7 +671,7 @@ function sampleNote({rate,channels,bits,length,tracks}) {
   const count=1+Math.ceil((last-first+1-N)/(N/2));
   const extended=count>48;
   if (extended) result.tooLong=true;
-  if (extended && length>20*rate) return result;
+  if (extended && length>budget*rate) return {...result,overBudget:true};
   if (rails || rms<.001 || last-first<.6*rate) return result;
 
   // Long hints may decay far below the initial strike. Require an absolute

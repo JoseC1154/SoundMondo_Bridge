@@ -126,7 +126,7 @@
     ctx.clearRect(0,0,wave.width,wave.height);
   }
   function selection() {
-    if (!edit || !edit.original || !rights.checked || job || run.disabled ||
+    if (!edit || edit.sample.bits!==16 || !edit.original || !rights.checked || job || run.disabled ||
         file.files[0]!==edit.selected || root.value!==edit.expected ||
         trim.closest('[hidden]') || ![start,end].every(i=>/^[0-9]{1,7}$/.test(i.value))) return null;
     const {length,rate}=edit.sample;
@@ -174,8 +174,9 @@
         (peak ? (20*Math.log10(peak)).toFixed(2)+' dBFS' : 'silence');
       el('bands').append(line);
     }
-    el('range').hidden=!original;
-    el('limit').textContent=original ?
+    el('range').hidden=!original || sample.bits!==16;
+    el('limit').textContent=original && sample.bits===24 ?
+      'PCM24 original available for session review. Trimming requires plain PCM16.' : original ?
       'Frames 0 to '+length+' · keep at least 0.2 s. Enter new boundaries below.' :
       'Analysis only. Trimming requires plain mono or stereo PCM16 WAV with a 44-byte header. Extra metadata and extended headers cannot be preserved.';
     fullRange();
@@ -237,8 +238,9 @@
     if (s.longAdvice) {
       const a=s.longAdvice;
       lines.push('Pitch hint only · '+a.hz.toFixed(2)+' Hz across '+a.count+' overlapping windows ('+
-        (a.first/s.rate).toFixed(4)+'–'+(a.end/s.rate).toFixed(4)+' s). Quiet margins at or below −60 dBFS peak are unverified. Brief changes or octave errors can escape detection. No root or velocity verified. Mapping requires a separate check up to 2 seconds.');
-    } else if (s.tooLong) lines.push('Pitch withheld. The active span was ambiguous or exceeded the 20-second file budget. Try a shorter WAV with 1–2 seconds of one isolated, steady note.');
+        (a.first/s.rate).toFixed(4)+'–'+(a.end/s.rate).toFixed(4)+' s). Quiet margins at or below −60 dBFS peak are unverified. Brief changes or octave errors can escape detection. No root or velocity verified. Mapping requires a separate root check.');
+    } else if (s.overBudget) lines.push('Pitch withheld. Try a shorter WAV or declare a map root before analysis for up to 30 seconds.');
+    else if (s.tooLong) lines.push('Pitch withheld. No continuous, reliable pitch across the active span.');
     else if (!s.hz) lines.push('Pitch withheld. Try a clean, steady note for at least one second, without layers or clipping.');
     else {
       const midi=69+12*Math.log2(s.hz/440);
@@ -272,19 +274,28 @@
       timer=setTimeout(()=>finish('Analysis timed out. Try a shorter note.'),15000);
       worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected) : data.error || 'Analysis unavailable.',data);
       worker.onerror=worker.onmessageerror=()=>finish('Analysis unavailable. Select the WAV again.');
-      worker.postMessage({sampleNote:true,file:selected});
+      worker.postMessage({sampleNote:true,file:selected,mapCheck:['48','60','72'].includes(expected)});
     } catch { reset('Local worker unavailable.'); }
   };
-  // Nine fixed keys, each retaining at most 44 + 2*48000*2*2 bytes.
-  // Retain the analyzed snapshot, never a mutable path or a trimmed derivative.
+  // Each assigned entry references the transferred analysis snapshot directly.
+  const mapLimit=64*1024*1024;
+  const pitch=s=>s.hz ?? s.longAdvice?.hz;
+  // Format already matches. Exclude header and any mono PCM24 RIFF pad.
+  function duplicate(a,b) {
+    if (a.sample.length!==b.sample.length) return false;
+    const size=a.sample.length*a.sample.channels*a.sample.bits/8;
+    const x=new Uint8Array(a.original,44,size), y=new Uint8Array(b.original,44,size);
+    for (let i=0;i<size;i++) if (x[i]!==y[i]) return false;
+    return true;
+  }
   const slots=new Map();
   const attest=el('attest'), assign=el('assign');
   let target=null;
   const bytes=n=>n.toLocaleString('en-US')+' bytes';
   function summary({name,sample:s}) {
     const level=x=>(20*Math.log10(x)).toFixed(2);
-    return name+' · PCM16 · '+s.rate+' Hz · '+(s.channels===1?'mono':'stereo')+
-      ' · '+(s.length/s.rate).toFixed(3)+' s · estimated '+s.hz.toFixed(2)+' Hz · peak '+
+    return name+' · PCM'+s.bits+' · '+s.rate+' Hz · '+(s.channels===1?'mono':'stereo')+
+      ' · '+(s.length/s.rate).toFixed(3)+' s · '+s.length+' frames · pitch hint '+pitch(s).toFixed(2)+' Hz · peak '+
       level(s.peak)+' dBFS · RMS '+level(s.rms)+' dBFS · no full-scale samples';
   }
   function blockReason() {
@@ -293,21 +304,25 @@
         edit.expected!==root.value || lab.closest('[hidden]') || el('map').hidden)
       return 'Analyze an authorized WAV above, then select its tile.';
     const {original,sample:s,expected}=edit;
-    if (!original || s.bits!==16) return 'Use a plain PCM16 WAV without extra chunks.';
-    if (s.length>2*s.rate) return 'Use a note up to 2 seconds. Analyze a shorter copy.';
-    if (s.rails || s.rms<.001 || !Number.isFinite(s.hz) || s.hz<=0)
+    if (s.length>30*s.rate) return 'Use a note up to 30 seconds.';
+    if ((s.bits===24 || s.length>2*s.rate) && !['48','60','72'].includes(expected))
+      return 'For PCM24 or notes over 2 seconds, declare root 48, 60 or 72 above and analyze again. Otherwise use plain PCM16 up to 2 seconds.';
+    if (!original || ![16,24].includes(s.bits)) return 'Use a plain PCM16 or PCM24 WAV without extra chunks.';
+    const hz=pitch(s);
+    if (s.rails || s.rms<.001 || !Number.isFinite(hz) || hz<=0)
       return 'No reliable pitch or level. Check for silence, clipping or layers.';
     if (expected!=='' && Number(expected)!==target.root)
       return 'Expected MIDI root differs from this tile. Check the root above.';
-    if (Math.abs(1200*Math.log2(s.hz/440)-100*(target.root-69))>35)
+    if (Math.abs(1200*Math.log2(hz/440)-100*(target.root-69))>35)
       return 'Estimated pitch is outside ±35 cents of this root. Check the note.';
-    const source=new Uint8Array(original);
+    let total=original.byteLength;
     for (const [tile,entry] of slots) {
-      if (tile!==target.tile && (entry.sample.rate!==s.rate || entry.sample.channels!==s.channels))
-        return 'Match the sample rate and channel count of the other notes.';
-      const prior=new Uint8Array(entry.original);
-      if (source.length===prior.length && source.every((v,i)=>v===prior[i]))
-        return 'Identical WAV already assigned. Choose a distinct recording.';
+      if (entry.sample.rate!==s.rate || entry.sample.channels!==s.channels || entry.sample.bits!==s.bits)
+        return 'Match the sample rate, channel count and bit depth, or clear the map first.';
+      if (tile!==target.tile) total+=entry.original.byteLength;
+      if (total>mapLimit) return '64 MiB session limit. Remove a note or use a shorter take.';
+      if (duplicate(edit,entry))
+        return 'Identical PCM already assigned. Choose a distinct recording.';
     }
     return '';
   }
@@ -320,15 +335,18 @@
   function refreshMap() {
     attest.checked=false;
     assign.disabled=true;
-    let total=0;
+    let total=0, pcm=0;
     for (const tile of tiles) {
       const entry=slots.get(tile);
       tile.classList.toggle('filled',!!entry);
-      if (entry) total+=entry.original.byteLength;
+      if (entry) {
+        total+=entry.original.byteLength;
+        pcm+=entry.sample.length*entry.sample.channels*entry.sample.bits/8;
+      }
       tile.setAttribute('aria-description',entry?'Assigned':'Missing');
     }
     el('total').textContent=slots.size+'/9 filled · '+(9-slots.size)+' missing · '+
-      bytes(total)+' WAV · '+bytes(total-44*slots.size)+' raw PCM. '+
+      bytes(total)+' WAV · '+bytes(pcm)+' raw PCM · '+bytes(mapLimit-total)+' available. '+
       (slots.size===9?'Ready for mapping review only. Verify each take by ear.':'Map incomplete.');
     const current=target && slots.get(target.tile);
     el('stored').textContent=current?'Assigned · '+summary(current):target?'Empty slot.':'';
