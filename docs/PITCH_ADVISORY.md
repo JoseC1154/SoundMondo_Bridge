@@ -3,8 +3,9 @@
 
 Use the local Bridge → Sound Match → Inspect a reference WAV → Analyze selection
 → Which of two takes is closer? → Compare tone and response. On a strict pitch
-failure the existing status identifies the first rejected take. Later takes may
-never have been checked. The worker returns an error only. There is no score,
+failure the status identifies the first pitch refusal. Timing and pitch are
+checked independently after validating all three takes. The worker returns
+an error only on refusal. There is no score,
 suggestion, relabeling, pitch correction or alternate path to comparison.
 
 **Try another take.** Check tuning, octave and transposition. Record one dry note
@@ -43,12 +44,26 @@ confidence interpretation. The thresholds are conservative experimental
 choices. Coincident layers, weak octaves or unresolved close frequencies
 can still mimic one tone. Wide chorus and evolving pads may be refused.
 
-On stereo pitch refusal (Unranked) the remaining takes still undergo format, level,
-copy, envelope and alignment checks before showing descriptive centroid,
-rise, fade and RMS differences. No closer labels or Designer actions are
-available. Later pitch checks can be skipped once ranking is ruled out.
-A separate structural failure may instead stop the exercise. The ordinary
-two-file inspector, microphone path and mono ranking retain their rules.
+### When more than one check fails
+
+The three-take form labels refusals **Unranked**. Format, level, duplicate
+and envelope checks take priority. On failure the exercise stops without
+running spectral analysis or reporting comparisons. The separate reference
+inspection remains available.
+
+For otherwise usable inputs the worker compares the earliest and latest
+audible starts and ends across all three takes. This is the same pairwise
+20 ms limit. Times are 10 ms level blocks relative to each selected start,
+not timestamps of key presses. The first tied take represents a tied edge.
+A timing failure shows which edges are late and any first independent
+pitch refusal, without a pitch estimate or per-axis comparison. Match
+the hold, pedal and release before trying again. Different sound tails
+may still cross the level threshold at different times.
+
+Only an aligned, otherwise valid stereo triplet refused on pitch retains
+descriptive centroid, rise, fade and RMS differences. Later pitch checks
+may be skipped after the first refusal. No closer labels or Designer
+actions are available on refusal. Two-file and microphone rules are unchanged.
 
 ### Duplicate takes
 
@@ -105,8 +120,10 @@ An approximate frequency cannot establish the key played or number of voices.
 
 ## Verification
 
-Run `node test_stereo_worker.cjs`, `node test_pitch_worker.cjs` and, with CHROMIUM_PATH set to the existing
-Chromium binary, `python -m unittest test_stereo_web test_pitch_web test_reference_web
+Run `node test_refusal_worker.cjs` (optionally pass a trusted local copy of
+the fa13b09 worker as the first argument for decision parity),
+`node test_stereo_worker.cjs`, `node test_pitch_worker.cjs` and, with CHROMIUM_PATH set to the existing
+Chromium binary, `python -m unittest test_refusal_web test_stereo_web test_pitch_web test_reference_web
 test_movement_web test_demonstrate`. Tests use synthetic signals only.
 For a supervised local follow-up, verify the candidate worker hash and
 compare the same permitted triplets under identical selections and declarations.

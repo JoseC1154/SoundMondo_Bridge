@@ -194,7 +194,10 @@
     if (view.hidden || !overview?.result || el('result').hidden) return;
     const note=el('note').valueAsNumber, v=el('velocity').valueAsNumber;
     const takes=[file.files[0],...rows.map(r=>r.wav.files[0])];
-    const fail=reason=>{ dismiss(); message.textContent=reason; };
+    const fail=reason=>{
+      dismiss();
+      message.textContent=reason.includes('Unranked.') ? reason : reason+' Unranked.';
+    };
     if (!attest.checked) return fail('Confirm the recording conditions first.');
     if (!Number.isInteger(note) || note<60 || note>84) return fail('Enter the shared MIDI note, 60–84.');
     if (!Number.isInteger(v) || v<1 || v>127 || rows.some(r=>r.velocity.valueAsNumber!==v))

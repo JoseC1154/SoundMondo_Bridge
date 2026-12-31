@@ -123,7 +123,7 @@ function edge(env) {
   return (end-start)*10;
 }
 
-function analyze({tracks,rate,bits,length},from,to,strict=false,starts) {
+function analyze({tracks,rate,bits,length},from,to,strict=false,starts,deferSpectrum=false) {
   check(Number.isFinite(from) && Number.isFinite(to) && from>=0 && to<=length/rate+.0000005,
     'Enter times within the recording.');
   const a=Math.round(from*rate), b=Math.round(to*rate);
@@ -145,7 +145,7 @@ function analyze({tracks,rate,bits,length},from,to,strict=false,starts) {
   const rms=Math.sqrt(sum/((b-a)*tracks.length)), high=Math.max(...env);
   const result={a,b,rms,peak,rails,quiet:rms<1e-4,rise:null,fade:null,centroid:null,pitch:null};
   if (result.quiet || !high) return result;
-  Object.assign(result,spectrum(selected,rate,strict,starts));
+  if (!deferSpectrum) Object.assign(result,spectrum(selected,rate,strict,starts));
   if (rails) { result.pitch=null; return result; }
   const norm=env.map(v=>v/high);
   const first=norm.findIndex(v=>v>=.1);
@@ -257,9 +257,11 @@ function stereoConsensus(pcm,rate,r,starts) {
 async function exercise({takes,range,note}) {
   check(takes.length===3 && Number.isInteger(note) && note>=60 && note<=84,'Use MIDI note 60–84.');
   const summaries=[], prior=[];
-  let base, refusal;
+  const names=['Reference','A','B'];
+  let base, refusal, timing;
+  // Finish input, copy and envelope checks before computing spectra or advice.
   for (const [i,file] of takes.entries()) {
-    const role=['Reference','A','B'][i]+' · ';
+    const role=names[i]+' · ';
     check(file instanceof File && file.size<=32*1024*1024,role+'Choose a WAV up to 32 MiB.');
     const audio=decode(await file.arrayBuffer());
     const {rate,bits,channels,length,tracks}=audio;
@@ -269,8 +271,7 @@ async function exercise({takes,range,note}) {
       (!i || b===length),role+'Match format and trim to the exact reference frame count.');
     check(b-a>=rate*.6 && b-a<=rate*8, 'Select 0.6–8 seconds with quiet margins.');
     const pcm=tracks.map(t=>t.slice(a,b));
-    const starts=[];
-    const r=analyze(audio,a/rate,b/rate,true,starts);
+    const r=analyze(audio,a/rate,b/rate,true,null,true);
     check(r.peak<.999 && !r.rails && r.rms>=.001,role+'Too quiet or near clipping.');
     // Also check exact copies with shifted leading silence, using the 1% peak crossing.
     const onset=Math.min(...pcm.map(t=>t.findIndex(x=>Math.abs(x)>=.01*r.peak)).filter(i=>i>=0));
@@ -281,34 +282,59 @@ async function exercise({takes,range,note}) {
       check(!shiftedCopy(previous,current,rate),
         role+'Unranked. Duplicate or rescaled take. Choose independent performances.');
     }
+    check(r.activeBlocks && r.activeBlocks[1]-r.activeBlocks[0]>=30 &&
+      r.rise>0 && r.fade>0,role+'Unranked. Need one continuous note with measurable rise and fade and quiet margins. Hold a steady pitch.');
+    prior.push(current);
+    summaries.push(r);
+  }
+
+  // Evaluate both audible edges across every pair, independently of pitch.
+  const issues=[];
+  for (const [k,label] of ['start','end'].entries()) {
+    const blocks=summaries.map(r=>r.activeBlocks[k]);
+    const early=Math.min(...blocks), late=Math.max(...blocks);
+    if (late-early>edgeBlocks)
+      issues.push(names[blocks.indexOf(late)]+' sounds '+(late-early)*10+' ms later than '+
+        names[blocks.indexOf(early)]+' at the '+label+'.');
+  }
+  if (issues.length) timing='Unranked. Note edges differ by more than 20 ms. '+issues.join(' ')+
+    ' Match the start, hold length and release. Use the same pedal and leave quiet space at both ends. Sound tails can differ even with identical key timing.';
+
+  const {rate,channels}=base;
+  for (const [i,r] of summaries.entries()) {
+    const role=names[i]+' · ', {pcm}=prior[i], starts=[];
+    Object.assign(r,spectrum(pcm,rate,true,starts));
+    if (refusal) continue; // Only collect the remaining eligible centroids.
     const hz=440*2**((note-69)/12);
-    const stereo=channels===2 && !refusal ? stereoConsensus(pcm,rate,r,starts) : null;
+    const stereo=channels===2 ? stereoConsensus(pcm,rate,r,starts) : null;
     const pitch=r.pitch ?? stereo?.hz;
-    if (!refusal && (stereo?.reason || !pitch || Math.abs(pitch/hz-1)>.005 ||
-        (stereo && (stereo.low<hz*.995 || stereo.high>hz*1.005)))) {
-      const reason=role+'Unranked. Unclear pitch or wrong note. '+(stereo?.reason ? stereo.reason+' ' : stereo ? 'Frequency range outside the declared tolerance. ' : '')+
+    if (stereo?.reason || !pitch || Math.abs(pitch/hz-1)>.005 ||
+        (stereo && (stereo.low<hz*.995 || stereo.high>hz*1.005))) {
+      if (timing) {
+        refusal=role+(pitch && !stereo?.reason ? 'Pitch falls outside the entered note’s range. Check tuning and octave.' :
+          'Pitch could not be confirmed. Re-record a steady single note without doubling or modulation. Check both channels if using stereo.');
+        break;
+      }
+      refusal=role+'Unranked. Unclear pitch or wrong note. '+(stereo?.reason ? stereo.reason+' ' : stereo ? 'Frequency range outside the declared tolerance. ' : '')+
         (r.pitch && Math.abs(r.pitch/hz-1)<=.005 ?
           'No ranking. Re-record one dry note with both channels clear.' : pitchAdvice(pcm,rate,r));
-      if (!stereo) throw Error(reason);
-      refusal ||= reason;
+      if (channels===1) break;
+      continue;
     } else if (stereo) {
       r.stereo=stereo;
       r.pitch=pitch;
     }
-    check(r.activeBlocks && r.activeBlocks[1]-r.activeBlocks[0]>=30 &&
-      r.rise>0 && r.fade>0,refusal || role+'Need one continuous note with measurable rise and fade and quiet margins.');
-    if (i) for (const x of summaries) {
-      if (!refusal && (!(Math.abs(x.pitch/r.pitch-1)<=.005) ||
-          (stereo && Math.max(x.stereo.high,stereo.high)>1.005*Math.min(x.stereo.low,stereo.low)))) {
-        if (!stereo) throw Error(role+'Pitch differs. Check tuning.');
-        refusal=role+'Unranked. Pitch differs between takes. No ranking. Re-record at the same tuning.';
+    if (i) for (const x of summaries.slice(0,i)) {
+      if (!(Math.abs(x.pitch/r.pitch-1)<=.005) ||
+          (stereo && Math.max(x.stereo.high,stereo.high)>1.005*Math.min(x.stereo.low,stereo.low))) {
+        refusal=role+(timing?'':'Unranked. ')+'Pitch differs between takes. No ranking. Re-record at the same tuning.';
+        break;
       }
-      check(x.activeBlocks.every((v,k)=>Math.abs(v-r.activeBlocks[k])<=edgeBlocks),
-        role+'Note edges differ by more than 20 ms. Check alignment and hold.');
     }
-    prior.push(current);
-    summaries.push(r);
+    if (refusal && (timing || channels===1)) break;
   }
+  if (timing) throw Error(timing+(refusal?' '+refusal:''));
+  if (refusal && channels===1) throw Error(refusal);
   if (refusal) {
     // No exercise payload, closer labels or Designer actions on refusal.
     const [ref,a,b]=summaries;
