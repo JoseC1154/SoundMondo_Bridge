@@ -234,7 +234,11 @@
       s.rails ? 'Possible clipping · '+s.rails+' samples at or beyond full scale.' :
         !s.peak ? 'Digital silence.' : s.rms<.001 ? 'Very quiet · below −60 dBFS RMS.' : 'No full-scale samples detected.'
     ];
-    if (s.tooLong) lines.push('Pitch withheld. The active span exceeds the continuous pitch check. Try a shorter WAV with 1–2 seconds of one isolated, steady note.');
+    if (s.longAdvice) {
+      const a=s.longAdvice;
+      lines.push('Pitch hint only · '+a.hz.toFixed(2)+' Hz across '+a.count+' overlapping windows ('+
+        (a.first/s.rate).toFixed(4)+'–'+(a.end/s.rate).toFixed(4)+' s). Quiet margins at or below −60 dBFS peak are unverified. Brief changes or octave errors can escape detection. No root or velocity verified. Mapping requires a separate check up to 2 seconds.');
+    } else if (s.tooLong) lines.push('Pitch withheld. The active span was ambiguous or exceeded the 20-second file budget. Try a shorter WAV with 1–2 seconds of one isolated, steady note.');
     else if (!s.hz) lines.push('Pitch withheld. Try a clean, steady note for at least one second, without layers or clipping.');
     else {
       const midi=69+12*Math.log2(s.hz/440);

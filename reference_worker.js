@@ -667,9 +667,14 @@ function sampleNote({rate,channels,bits,length,tracks}) {
   // Cover both edges and overlap every frame by at least half a window.
   // Never stretch the hop to fit a long active span into the CPU budget.
   const count=1+Math.ceil((last-first+1-N)/(N/2));
-  if (count>48) return {...result,tooLong:true};
+  const extended=count>48;
+  if (extended) result.tooLong=true;
+  if (extended && length>20*rate) return result;
   if (rails || rms<.001 || last-first<.6*rate) return result;
 
+  // Long hints may decay far below the initial strike. Require an absolute
+  // Hann-weighted floor in every frame, retaining per-view balance checks.
+  const floor=extended ? (.0002*N)**2 : .001*(rms*N)**2;
   const periods=[];
   for (let j=0;j<count;j++) {
     const start=first+Math.round(j*(last-first+1-N)/(count-1));
@@ -678,13 +683,45 @@ function sampleNote({rate,channels,bits,length,tracks}) {
     const rows=frames.map(x=>pitchEvidence(x,rate));
     const max=Math.max(...rows.map(r=>r.power));
     for (const r of rows) {
-      if (!r.peak || r.power<Math.max(.01*max,.001*(rms*N)**2) ||
+      if (!r.peak || r.power<Math.max(.01*max,floor) ||
           r.harmonic<.98 || r.fundamental<.7 || r.below>.01 ||
           Math.abs(r.peak/r.period-1)>.008) return result;
       periods.push(r.period);
     }
   }
-  if (Math.max(...periods)/Math.min(...periods)<1.005)
-    result.hz=periods.sort((a,b)=>a-b)[Math.floor(periods.length/2)];
+  if (Math.max(...periods)/Math.min(...periods)<1.005) {
+    const hz=periods.sort((a,b)=>a-b)[Math.floor(periods.length/2)];
+    if (!extended) result.hz=hz;
+    else {
+      // Short rectangular checks catch transitions at Hann edges too.
+      const views=tracks.slice();
+      if (channels===2) views.push(tracks[0].map((x,i)=>(x+tracks[1][i])/2));
+      if (views.every(x=>localCycles(x,rate,hz,first,last)))
+        result.longAdvice={hz,first,end:last+1,count};
+    }
+  }
   return result;
+}
+
+// Check every 10 ms (or two periods), >=50% overlap, anchored at both
+// boundaries. A changed octave is periodic at the old period too, so
+// additionally require substantial disagreement at half a period.
+function localCycles(x,rate,hz,first,last) {
+  const lag=rate/hz, width=Math.ceil(Math.max(rate/100,2*lag));
+  const stop=last+1-width-Math.ceil(lag);
+  const count=Math.ceil((stop-first)/Math.floor(width/2));
+  for (let j=0;j<=count;j++) {
+    const start=first+Math.round(j*(stop-first)/count);
+    for (const delay of [lag,lag/2]) {
+      const d=Math.floor(delay), frac=delay-d;
+      let power=0, diff=0;
+      for (let i=start;i<start+width;i++) {
+        const a=x[i], b=x[i+d]*(1-frac)+(frac ? x[i+d+1]*frac : 0);
+        power+=a*a+b*b;
+        diff+=(a-b)**2;
+      }
+      if (!(power>0) || (delay===lag ? diff>.02*power : diff<power)) return false;
+    }
+  }
+  return true;
 }
