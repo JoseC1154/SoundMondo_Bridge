@@ -12,17 +12,17 @@ import numpy as np
 from . import receipt as ej
 
 
-def tone(gain=.15, pitch=ej.audio.F0, phase=0):
-    t = np.arange(ej.audio.FRAMES)/48000-2
+def tone(gain=.15, pitch=ej.audio.F0, phase=0, rate=48000):
+    t = np.arange(8*rate)/rate-2
     x = gain*np.sin(2*np.pi*pitch*t+phase)*np.clip(np.minimum(t/.01, (1.1-t)/.1), 0, 1)
     return np.column_stack((x, x))
 
 
-def wave(x, bits=16):
+def wave(x, bits=16, rate=48000):
     width = bits//8
     pcm = (x.astype("<f4") if bits == 32 else np.rint(x*32768).astype("<i2")).tobytes()
     return struct.pack("<4sI8sIHHIIHH4sI", b"RIFF", len(pcm)+36, b"WAVEfmt ", 16,
-                       3 if bits == 32 else 1, 2, 48000, 96000*width, 2*width, bits,
+                       3 if bits == 32 else 1, 2, rate, 2*rate*width, 2*width, bits,
                        b"data", len(pcm)) + pcm
 
 
@@ -36,14 +36,16 @@ class Receipt(unittest.TestCase):
         self.a2.write_bytes(wave(tone(phase=.2)))
         self.b.write_bytes(wave(tone(.075)))
 
-    def cli(self, code, *args):
+    def cli(self, code, *args, rate=48000):
+        setup, clock = {"synthetic": ("fixture", "synthetic"), "usb-stereo": ("m6-main-4", "m6"),
+                        "interface-stereo": ("interface-line", "interface")}[args[0]]
         run = subprocess.run([sys.executable, "-B", "-m", ej.__name__, str(self.root),
-                              "--route", *args], capture_output=True, timeout=20)
+                              "--rate", str(rate), "--setup", setup, "--clock", clock, "--route", *args], capture_output=True, timeout=20)
         self.assertEqual(run.returncode, code, run.stderr)
         return json.loads(run.stdout)
 
     def check(self):
-        return ej.inspect(self.root, "synthetic", True)
+        return ej.inspect(self.root, "synthetic", True, rate=48000, setup="fixture", clock="synthetic")
 
     def test_cli(self):
         before = {p:p.read_bytes() for p in self.root.iterdir()}
@@ -65,7 +67,7 @@ class Receipt(unittest.TestCase):
             (self.root/name).write_bytes(b"wrong")
         self.assertIn("SHA-256", self.cli(2, "interface-stereo", "--confirm-matched-protocol")["reason"])
         with self.assertRaises(ValueError):
-            ej.inspect(self.root, "mic", True)
+            ej.inspect(self.root, "mic", True, rate=48000, setup="fixture", clock="synthetic")
 
     def test_format(self):
         raw = self.b.read_bytes()
@@ -114,3 +116,59 @@ class Receipt(unittest.TestCase):
         self.b.symlink_to(self.a)
         with self.assertRaises(ValueError):
             self.check()
+
+    def test_native_44100(self):
+        args = ("synthetic", "--confirm-matched-protocol")
+        self.cli(2, *args, rate=44100)
+        self.a.write_bytes(wave(tone(rate=44100), rate=44100))
+        self.cli(2, *args, rate=44100)  # mixed
+        self.a2.write_bytes(wave(tone(phase=.2, rate=44100), rate=44100))
+        self.b.write_bytes(wave(tone(.075, rate=44100), rate=44100))
+        out = self.cli(0, *args, rate=44100)
+        self.assertEqual(out["frames"], 352800)
+        self.assertEqual(out["declared_capture"]["rate_hz"], 44100)
+        r = out["analysis"]
+        self.assertEqual(r["assumed_protocol"]["rate"], 44100)
+        self.assertEqual(r["passes"]["B"]["channels_lr"][1]["dominant_bin_hz"], 261.25)
+        self.assertAlmostEqual(r["B_minus_A"]["sustain_db"], -6.0206, places=3)
+        self.assertEqual(r["repeat_quality"], "indeterminate")
+        self.cli(2, *args)
+        with self.assertRaises(ValueError):
+            ej.audio.decode(self.a.read_bytes())
+        for bad in (tone(), tone(rate=44100)[:-1], np.roll(tone(rate=44100), 1000, axis=0)):
+            self.b.write_bytes(wave(bad, rate=44100))
+            self.cli(2, *args, rate=44100)
+
+    def test_device_metadata(self):
+        for rate in (44100, 48000):
+            for args in (("usb-stereo", rate, "m6-main-4", "m6"),
+                         ("interface-stereo", rate, "interface-line", "interface")):
+                self.assertEqual(ej.metadata(*args)["rate_hz"], rate)
+        self.assertEqual(ej.metadata("usb-stereo", 44100, "m6-main-16", "m6")["rate_hz"], 44100)
+        for args in ((48000, "m6-main-16", "m6"), (44100, "interface-line", "interface"),
+                     (44100, "m6-main-4", "interface"), (48000, None, "m6"),
+                     (96000, "m6-main-4", "m6"), (44100.0, "m6-main-4", "m6")):
+            with self.assertRaises(ValueError):
+                ej.metadata("usb-stereo", *args)
+
+    def test_missing_or_conflicting_options(self):
+        required = ["--rate=44100", "--setup=fixture", "--clock=synthetic"]
+        for flags in [required[:i]+required[i+1:] for i in range(3)] + [required+["--rate=48000"]]:
+            run = subprocess.run([sys.executable, "-B", "-m", ej.__name__, str(self.root),
+                                  "--route=synthetic", "--confirm-matched-protocol", *flags],
+                                 capture_output=True, timeout=10)
+            self.assertEqual(run.returncode, 2)
+            self.assertIn(b"error:", run.stderr)
+
+    def test_permutations(self):
+        x = tone()
+        x[:, 1] *= .75
+        for y in (x, x[:, ::-1]):
+            for signs in ((1, 1), (-1, 1), (1, -1), (-1, -1)):
+                z = y*signs
+                self.assertTrue(ej.same_take(x, z))
+                z[110000, 0] += .0001
+                self.assertFalse(ej.same_take(x, z))
+        self.a.write_bytes(wave(x))
+        self.b.write_bytes(wave(x[:, ::-1]*[-1, 1]))
+        self.assertIn("duplicate", self.cli(2, "synthetic", "--confirm-matched-protocol")["reason"])

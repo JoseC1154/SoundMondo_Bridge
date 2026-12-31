@@ -15,23 +15,35 @@ or event proof. Do not label synthetic data as hardware.
 ## Smallest later supervised session
 
 1. Obtain Jose's separate authorization first. Protect the current sound
-   and unsaved edits. Use a blank, private session with low monitoring,
+   and unsaved edits. Preserve the independent Part 8 bass, its range
+   and keyboard control. Never repurpose a live layered setup for this
+   single-Part exercise. Stop if it must stay active. Use a separate
+   blank private session only if monitoring is already safe with
    input monitoring off, no loopback, mic, backing, external effects,
    processing or other instruments. Leave global settings alone. Stop
    if any route or recoverability is uncertain.
 2. [Yamaha's MONTAGE M computer setup](https://manual.yamaha.com/mi/synth/montage_m/en/om01basicoperation0310.html)
    documents USB TO HOST audio and OUTPUT jacks. Choose one already
-   supported 48 kHz stereo path. Confirm the actual stereo pair on
-   meters, including both sides and silence at rest. For an interface
-   verify its own line-input documentation and calibration first. Do
-   not assume USB channel numbers or driver availability. The onboard
+   supported stereo path. Inspect the actual Mac input device, stable
+   device clock and current rate before recording. The session, device
+   and all WAVs must match. No rate conversion. Stop on any uncertainty.
+   [Yamaha Utility, Advanced and Audio I/O](https://manual.yamaha.com/mi/synth/montage_m/en/om02screenparameters0320.html#advanced)
+   specifies 16 Stereo fixed at 44.1 kHz and 4 Stereo supporting both
+   44.1 and 48 kHz. Other rates are outside this pilot. Mode changes
+   require reboot. Never change mode, reboot, use Quick Setup or change
+   Part routing, transmit channels, gains, monitoring or global settings.
+   For M6 USB select the named USB Main L&R output on the recorder,
+   distinct from USB 1–30 and analog. Do not infer numbers from the
+   computer-to-synth table. Check both meters and silence at rest.
+   If using existing analog OUTPUT into stereo line inputs, verify the
+   interface documentation and calibration independently. The onboard
    [flash-drive recorder](https://manual.yamaha.com/mi/synth/montage_m/en/om01basicoperation0210.html)
    uses 44.1 kHz and is outside this protocol.
 3. After approval, start on the exact factory sound. Obtain a fresh
    A.syx through Bridge Read current sound and disconnect Bridge.
    Record two separate raw takes A.wav and A2.wav at fixed routing,
    gain, effects and controller positions. One isolated original strike
-   per take, note 60, velocity 80, no pedal, 2.000–3.000 s in an
+   per take, middle C (MIDI 60, Yamaha C3), velocity 80, no pedal, 2.000–3.000 s in an
    8.000 s window. Use a separately approved controlled event source
    or manual strike with independent event verification. If timing or
    velocity is unknown, stop at a meter check. No MIDI is generated here.
@@ -46,10 +58,27 @@ or event proof. Do not label synthetic data as hardware.
    fixed names above. From the repository root on POSIX with NumPy run
 
 ```sh
-python3 -B -m experiments.m6_audio.receipt JOB --route usb-stereo --confirm-matched-protocol
+python3 -B -m experiments.m6_audio.receipt JOB --route usb-stereo --setup m6-main-16 --clock m6 --rate 44100 --confirm-matched-protocol
 ```
 
-Use interface-stereo for the documented external path. Confirmation
+The command illustrates 16 Stereo only. Use exactly one matching row.
+The rate flag declares the actual Mac capture device rate in Hz for all
+three takes. Clock names declare a single device as the stable clock
+source. Aggregate and unknown clocks are excluded.
+
+| --route | --setup | --clock | --rate |
+|---|---|---|---|
+| usb-stereo | m6-main-16 | m6 | 44100 |
+| usb-stereo | m6-main-4 | m6 | 44100 or 48000 |
+| interface-stereo | interface-line | interface | 44100 or 48000 |
+| synthetic | fixture | synthetic | 44100 or 48000 |
+
+Receipt version ej-audio/2 records these declarations. No device query
+occurs. Conversion prior to reading the WAV cannot be detected reliably.
+Exact whole-take duplicates including swapped channels or polarity
+inversions on either channel are rejected. Even independent deterministic
+identical takes will stop. Other transforms such as scaling, added noise
+or timing shifts may escape this check. Confirmation
 attests authorization, the exact order, equal conditions and independent
 takes. The receipt hashes what it reads. It cannot authenticate claims,
 detect a mislabeled take or rule out an unrelated signal at the same
@@ -58,8 +87,9 @@ native checks. Never use it to clear a failed hardware check.
 
 ## Interpretation and synthetic checks
 
-Only standard Sound Match stereo 48 kHz WAV (384000 frames, matched
-PCM16, PCM24 or float32). No short-host exception. Exit 2 means invalid.
+Only eight-second stereo WAV (352800 frames at 44.1 kHz or 384000 at
+48 kHz, matched
+PCM16, PCM24 or float32). No short-host exception. Other Sound Match entry points retain their original rate constraints. Exit 2 means invalid.
 Exit 0 means descriptive measurements only. Inspect repeat_quality,
 warnings and A2 minus A before B minus A. The strict shape warning at
 1e-10 is unchanged. Even a quiet repeat difference can invalidate
@@ -69,7 +99,7 @@ The existing [comparison](../sound_match/compare.py) checks noise,
 headroom, sustain, pitch-band energy and release. EJ additionally
 checks each channel for an onset in the first 20 ms after 2 s at 1%
 peak, held RMS at least −60 dBFS (2.1–2.9 s), sustained activity through
-the last 10 ms before 3 s, dominant Hann FFT bin within 4 Hz of C4,
+the last 10 ms before 3 s, dominant Hann FFT bin within 4 Hz of MIDI 60,
 and 10 ms blocks below 10% of held RMS from 4 s onward. Peak must stay
 below −1 dBFS. Baseline held drift over 0.5 dB overall or per channel
 stops comparison. These are pilot screens. Slow attacks, long tails,

@@ -33,8 +33,10 @@ def decode_studio_one(blob):
     return _decode(blob, True)
 
 
-def _decode(blob, studio):
+def _decode(blob, studio, *, expected_rate=RATE):
     """Parse a bounded RIFF subset. Allow ordinary metadata with word padding."""
+    if type(expected_rate) is not int or expected_rate not in (44100, RATE) or (studio and expected_rate != RATE):
+        raise ValueError("unsupported capture rate")
     if (len(blob) < 12 or len(blob) > LIMIT or blob[:4] != b"RIFF"
             or blob[8:12] != b"WAVE" or int.from_bytes(blob[4:8], "little") != len(blob)-8):
         raise ValueError("invalid RIFF/WAVE or size")
@@ -69,12 +71,13 @@ def _decode(blob, studio):
     tag, channels, rate, byte_rate, align, bits = fmt
     if (tag, bits) not in ((1, 16), (1, 24), (3, 32)):
         raise ValueError("expected PCM16, PCM24 or IEEE float32")
-    frames = STUDIO_FRAMES if studio else FRAMES
+    frames = STUDIO_FRAMES if studio else 8 * expected_rate
     if studio and ((tag, bits) != (3, 32) or fact != frames):
         raise ValueError("expected Studio One float32 and matching fact count")
-    if (channels != 2 or rate != RATE or align != bits // 4 or
-            byte_rate != RATE * align or len(data) != frames * align):
-        raise ValueError(f"expected {frames} frames, stereo 48 kHz and consistent PCM sizes")
+    if (channels != 2 or rate != expected_rate or align != bits // 4 or
+            byte_rate != expected_rate * align or len(data) != frames * align):
+        label = "48 kHz" if expected_rate == RATE else "44.1 kHz"
+        raise ValueError(f"expected {frames} frames, stereo {label} and consistent PCM sizes")
     if bits == 24:
         octets = np.frombuffer(data, 'u1').reshape(-1, 3).astype(np.int32)
         raw = octets @ [1, 256, 65536]
@@ -90,10 +93,10 @@ def db(value):
     return 20 * np.log10(value) if value else None
 
 
-def check_note_window(x, peak, blocks, rms):
+def check_note_window(x, peak, blocks, rms, *, rate=RATE):
     """Signal sanity check only. The actual MIDI events cannot be inferred."""
     onset = int(np.argmax(np.max(abs(x), axis=1) >= .01 * peak))
-    if not 2 * RATE <= onset <= 2 * RATE + RATE // 50 or blocks[299] < .1 * rms:
+    if not 2 * rate <= onset <= 2 * rate + rate // 50 or blocks[299] < .1 * rms:
         raise ValueError("unexpected onset or early release")
     return onset
 
@@ -108,13 +111,13 @@ def measure(x):
     return _measure(x, False)
 
 
-def _measure(x, studio):
-    if x.shape != (STUDIO_FRAMES if studio else FRAMES, 2):
+def _measure(x, studio, *, rate=RATE):
+    if x.shape != (STUDIO_FRAMES if studio else 8 * rate, 2):
         raise ValueError("unexpected recording length")
     peak = np.max(abs(x))
     if not np.isfinite(peak) or peak >= 10 ** (-1 / 20):
         raise ValueError("nonfinite samples or insufficient headroom (peak must be below -1 dBFS)")
-    blocks = block_rms(x, RATE // 100, partial=studio)
+    blocks = block_rms(x, rate // 100, partial=studio)
     sustain = blocks[210:290]
     rms = np.sqrt(np.mean(sustain**2))
     noise = np.sqrt(np.mean(blocks[:200]**2))
@@ -128,22 +131,22 @@ def _measure(x, studio):
         raise ValueError("unfinished release")
     if studio:
         # Also check the exact final 100 ms, including the two earlier frames.
-        if block_rms(x[-RATE//10:], RATE//100).max() > .01 * rms:
+        if block_rms(x[-rate//10:], rate//100).max() > .01 * rms:
             raise ValueError("unfinished final 100 ms")
-        onset = check_note_window(x, peak, blocks, rms)
+        onset = check_note_window(x, peak, blocks, rms, rate=rate)
     # A narrow sanity check for the expected diagnostic fundamental.
-    held = x[21 * RATE // 10:29 * RATE // 10]
+    held = x[21 * rate // 10:29 * rate // 10]
     power = np.sum(abs(np.fft.rfft(held * np.hanning(len(held))[:, None], axis=0))**2, axis=1)
-    band = abs(np.fft.rfftfreq(len(held), 1/RATE) - F0) <= 4
+    band = abs(np.fft.rfftfreq(len(held), 1/rate) - F0) <= 4
     if power[band].sum() < .05 * power.sum():
         raise ValueError("insufficient energy near note 60")
-    f = aligned_features(x[2*RATE:], RATE, 100, F0, partial=studio)
+    f = aligned_features(x[2*rate:], rate, 100, F0, partial=studio)
     summary = {k: v for k, v in f.items() if k not in ("power", "envelope")}
     summary.update(peak_dbfs=db(peak), headroom_db=-db(peak), sustain_dbfs=db(rms),
                    preroll_dbfs=db(noise), onset_ms=int(np.argmax(blocks >= rms * .1)) * 10)
     if studio:
-        summary.update(actual_frames=len(x), fact_frames=len(x), actual_seconds=len(x)/RATE,
-                       final_block_frames=len(x) % (RATE//100), onset_1pct_ms=onset*1000/RATE)
+        summary.update(actual_frames=len(x), fact_frames=len(x), actual_seconds=len(x)/rate,
+                       final_block_frames=len(x) % (rate//100), onset_1pct_ms=onset*1000/rate)
     return summary, f
 
 
@@ -157,8 +160,8 @@ def compare_studio_one(paths, evidence):
     return _compare(paths, evidence, True)
 
 
-def _compare(paths, evidence, studio):
-    report = dict(status="invalid", declared_evidence=evidence, assumed_protocol=PROTOCOL,
+def _compare(paths, evidence, studio, *, rate=RATE):
+    report = dict(status="invalid", declared_evidence=evidence, assumed_protocol=dict(PROTOCOL, rate=rate),
                   repeat_quality="unassessed", warnings=[],
                   engine_verified=False, hardware_verified=False, parameter_change_verified=False,
                   programmatic_control_verified=False, passes={})
@@ -179,10 +182,10 @@ def _compare(paths, evidence, studio):
                 raise ValueError("use separate exports for every pass")
             identities.add(identity)
             with path.open("rb") as handle:
-                x, bits, digest = _decode(handle.read(LIMIT + 1), studio)
+                x, bits, digest = _decode(handle.read(LIMIT + 1), studio, expected_rate=rate)
             if baseline is not None and bits != report["bits"]:
                 raise ValueError("format differs from baseline")
-            summary, f = _measure(x, studio)
+            summary, f = _measure(x, studio, rate=rate)
             report["bits"] = bits
             report["passes"][label] = dict(summary, pcm_sha256=digest)
             if baseline is None:
