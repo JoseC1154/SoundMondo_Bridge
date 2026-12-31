@@ -1580,6 +1580,31 @@ iframe{display:none}
     76%{transform:translate(10px,-3px)}
   }
 }
+
+#lab{background:linear-gradient(115deg,#211b24,#15151c 50%);border:1px solid #51404e;border-radius:9px;padding:12px;line-height:1.55}
+#lab .lab-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#lab strong{color:var(--accent-blue-text);font-size:12px;letter-spacing:.07em;text-transform:uppercase;margin-right:6px}
+#lab .lab-body{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin-top:14px;border-top:1px solid var(--border-default);padding-top:14px}
+#lab h3{margin:0;font-size:15px}
+#lab p{color:var(--text-secondary);margin:7px 0 12px}
+#lab [role=status]{background:#110f16;border-left:3px solid var(--accent-blue-edge);color:#ffe1ed;padding:10px;border-radius:3px;margin:10px 0 14px}
+#lab button{white-space:normal;min-height:40px}
+#lab :is(button,select):focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
+#lab :is([aria-expanded=true],[aria-pressed=true]){background:#89214e;border-color:#ff9abf;color:white}
+#lab-grid{display:grid;grid-template-columns:64px 4fr 7fr 4fr;align-items:center;gap:4px}
+#lab-grid span{font:12px var(--font-mono);color:#e2c2d1}
+#lab-grid button{padding:3px;font:600 12px var(--font-mono);background:#342333}
+#lab-keys{display:flex;margin:6px 0 0 68px}
+#lab-keys i{position:relative;flex:1;background:#c7c6ce;border:1px solid #16151b;border-radius:0 0 3px 3px;height:50px;color:#1c1620;text-align:center;padding-top:29px;font:600 11px var(--font-mono)}
+#lab-keys .sharp:after{content:"";position:absolute;right:-33%;width:66%;height:56%;top:0;background:#131118;border-radius:0 0 3px 3px;z-index:1}
+#lab-keys .lit{background:#ff9fc2}
+#lab-trace{display:flex;align-items:end;gap:4px;height:64px;margin:10px 0}
+#lab-trace span{flex:1;text-align:center;font:12px/20px var(--font-mono);border-top:2px solid #ff90b8;background:linear-gradient(#8c2852,#401c32)}
+#lab .lab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#lab label{display:block;color:var(--text-secondary);min-width:0}
+#lab select{width:100%;height:40px;display:block;margin-top:4px;background:#27252e;color:white}
+@media(max-width:990px){#lab .lab-body{grid-template-columns:100%;gap:8px}}
+@media(max-width:560px){#lab .lab-form{grid-template-columns:100%}#lab .lab-bar>*{width:100%}#lab-grid{grid-template-columns:49px 4fr 6fr 4fr}#lab-keys{margin-left:53px}#lab-grid span{font-size:10px}#lab-grid button{font-size:11px;padding:2px;line-height:16px}#lab-keys i{font-size:9px;border-width:0 1px 0 0}}
 </style>
 </head>
 <body>
@@ -1974,6 +1999,60 @@ iframe{display:none}
           </div>
           <button type="button" class="btn-sm" data-view-jump="library">Import .syx in Library</button>
         </div>
+
+        <section id="lab" aria-label="Offline experiments" hidden>
+          <div class="lab-bar">
+            <strong>Offline preview</strong>
+            <button type="button" aria-controls="lab-map" aria-expanded="false">Sample Kitchen</button>
+            <button type="button" aria-controls="lab-route" aria-expanded="false">Expression Designer</button>
+          </div>
+          <div id="lab-map" class="lab-body" hidden>
+            <div>
+              <h3>Explore nine planned samples</h3>
+              <p>Select a tile to highlight its root. Each tile shows the root note and strike velocity planned for that range.</p>
+              <div id="lab-grid" role="group" aria-label="Sample slots by velocity and note"></div>
+              <div id="lab-keys" aria-hidden="true"></div>
+              <p id="lab-cell" role="status"></p>
+              <p>Offline coverage checked for notes 48–72 and velocities 1–127. No overlaps or gaps. No recordings loaded.</p>
+            </div>
+            <div>
+              <label>Compare capture sizes · independent of map
+                <select id="lab-size">
+                  <option value="1">1 root × 1 strike</option>
+                  <option value="9" selected>3 roots × 3 strikes</option>
+                  <option value="45">15 roots × 3 strikes</option>
+                  <option value="180">30 roots × 6 strikes</option>
+                  <option value="1056">88 roots × 12 strikes</option>
+                </select>
+              </label>
+              <p id="lab-cost" role="status"></p>
+              <p>Per take • 2 s mono PCM16 at 44.1 kHz + 0.5 s setup. Raw audio only. Available memory, session time, waveform and Key Bank limits are unknown.</p>
+              <h3>Original C4 · synthetic test</h3>
+              <p id="lab-proof">Pitch estimate • 261.6256 Hz · peak −11.377 dBFS · held RMS −15.7606 dBFS</p>
+              <p>One offline fixture. ESP and hardware trials pending. No playback, capture, import or export.</p>
+            </div>
+          </div>
+          <div id="lab-route" class="lab-body" hidden>
+            <div>
+              <h3>Shape a held note</h3>
+              <p>Velocity is the initial strike. Pressure changes as you hold. Choose a proposal for one Normal Part.</p>
+              <div class="lab-form">
+                <label>Engine<select id="lab-engine"><option>AWM2</option><option>FM-X</option><option>AN-X</option></select></label>
+                <label>Pressure source<select id="lab-source"><option value="m6_channel">M6 · channel</option><option value="external_channel">External · channel</option><option value="external_poly">External · per note</option></select></label>
+                <label>Destination<select id="lab-target"></select></label>
+                <label>Proposed slot<select id="lab-slot"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+              </div>
+              <p>Research example • ordinary Part row 1 is occupied. Other rows and all four key sets are unconfirmed. This preview uses four slots per list.</p>
+            </div>
+            <div>
+              <div id="lab-result" role="status" aria-atomic="true"></div>
+              <h3>Synthetic pressure test · separate example</h3>
+              <div id="lab-trace" aria-hidden="true"></div>
+              <p id="lab-response">Velocity 80 · pressure 0 → 32 → 64 → 96 → 127 → 0</p>
+              <p>Two synthetic passes rose 4 dB in held RMS and returned to baseline. This illustrates a measurement, not the proposed sound. ESP forwarding and M6 response remain untested. No assignment or MIDI is sent.</p>
+            </div>
+          </div>
+        </section>
 
         <div class="midi-mirror-bar">
           <span class="midi-mirror-text"><span class="dot" data-midi-dot></span><span data-midi-mirror>MIDI: Not connected. Sliders never send MIDI.</span></span>
@@ -2775,6 +2854,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="designer_velvet.js"></script>
 <script src="designer_native.js"></script>
 <script src="designer_guide.js"></script>
+<script src="designer_lab.js"></script>
 <script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>
