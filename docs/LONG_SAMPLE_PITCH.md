@@ -38,9 +38,30 @@ and no Yamaha format or playback validation.
    32 MiB input plus 23,040,000 decoded bytes, without a long hint over
    30 seconds of activity. Worker scratch, browser
    overhead and garbage collection add memory. The inspector keeps its
-   32 MiB and 60 s input limits. Only plain PCM16 supports trimming.
+   32 MiB and 60 s input limits. Trim limits are separate.
    Clearing the map releases its references. Clear the inspector separately
    or leave Sample Kitchen to release both.
+
+## Download a trimmed copy
+
+Analyze a plain mono or stereo integer WAV at 44.1 or 48 kHz. The editor
+accepts PCM16 through 60 seconds and PCM24 through 30 seconds. A root
+declaration is optional for trimming. Float32, extra chunks and extended
+headers remain analysis-only where the inspector can read them.
+
+Shorten the range by entering whole frames. The start is included and the
+end is excluded. Keep at least 0.2 seconds, then choose **Download trimmed
+WAV**. Save under a new name. The original file and session tiles stay
+unchanged. To assign the copy, analyze it separately.
+
+The download uses a 44-byte header copy and a byte view over the exact
+interleaved source frames. The browser snapshots the selected bytes in
+a Blob on the user click. A 30-second stereo PCM24 input at 48 kHz is
+8,640,044 bytes and a shortened download is smaller. At most one trim
+URL is retained, revoked after one second or on range or source reset.
+This cannot recall a download already handed to the browser. Odd mono
+PCM24 payloads receive a zero padding byte counted in RIFF size only.
+No fades or level changes are applied. Hard cuts may click.
 
 ## Evidence and bounds
 

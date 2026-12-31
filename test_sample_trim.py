@@ -83,7 +83,7 @@ class Trim(unittest.TestCase):
         wav = signal()
         padded = bytearray(wav[:36]+b'JUNK'+struct.pack('<I',4)+b'ABCD'+wav[36:])
         struct.pack_into('<I',padded,4,len(padded)-8)
-        for source in [bytes(padded),signal(bits=24),signal(bits=32)]:
+        for source in [bytes(padded),signal(bits=32)]:
             self.analyze(source)
             self.assertTrue(self.p.is_hidden('#lab-range'))
             self.assertIn('Analysis only',self.p.inner_text('#lab-limit'))
@@ -115,3 +115,104 @@ class Trim(unittest.TestCase):
                 p.click('[aria-controls=lab-map]')
             p.check('#lab-rights')
         self.assertFalse(self.downloads)
+
+    def download24(self, source, rate, channels, a, b):
+        p = self.p
+        p.fill('#lab-start',str(a))
+        p.fill('#lab-end',str(b))
+        with p.expect_download() as item:
+            p.click('#lab-save')
+        data = item.value.path().read_bytes()
+        stride = 3*channels
+        size = (b-a)*stride
+        header = struct.pack('<4sI8sIHHIIHH4sI',b'RIFF',36+size+(size&1),
+                             b'WAVEfmt ',16,1,channels,rate,rate*stride,stride,24,b'data',size)
+        self.assertEqual(data[:44],header)
+        self.assertEqual(len(data),44+size+(size&1))
+        self.assertTrue(data[44:44+size]==source[44+a*stride:44+b*stride])
+        self.assertEqual(data[44+size:],bytes(size&1))
+
+    def test_pcm24_exact(self):
+        import hashlib
+        from test_map_pcm import wav
+        p = self.p
+        for rate in (44100,48000):
+            for channels in (1,2):
+                n = rate+1
+                raw = bytearray(wav(rate=rate,frames=n,stereo=channels==2))
+                if channels==1:
+                    raw[-1] = 193  # RIFF padding must never enter the retained PCM.
+                for frame in (0,1,2,n-1):
+                    for c in range(channels):
+                        offset = 44+3*(frame*channels+c)
+                        value = (8388607,-8388608)[(frame+c)%2]
+                        raw[offset:offset+3] = value.to_bytes(3,'little',signed=True)
+                source = bytes(raw)
+                report = self.analyze(source)
+                self.assertIn('Possible clipping',report)
+                self.assertTrue(p.is_disabled('#lab-save'))
+                p.fill('#lab-end',str(rate//5-1))
+                self.assertTrue(p.is_disabled('#lab-save'))
+                for a,b in [(0,rate//5),(1,rate//5+2),(2,n)]:
+                    self.download24(source,rate,channels,a,b)
+                self.assertEqual(report,p.inner_text('#lab-report'))
+                digest = p.eval_on_selector('#lab-file',"""async el=>{
+                  const hash=await crypto.subtle.digest('SHA-256',await el.files[0].arrayBuffer());
+                  return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+                }""")
+                self.assertEqual(digest,hashlib.sha256(source).hexdigest())
+        self.assertEqual(len(self.downloads),12)
+
+    def test_pcm24_bounds(self):
+        from test_map_pcm import wav
+        p = self.p
+        p.set_default_timeout(22000)
+        rate = 48000
+        n = 30*rate
+        source = wav(rate=rate,frames=n,mode='short')
+        self.analyze(source)
+        self.download24(source,rate,2,1,n)
+        self.analyze(wav(rate=rate,frames=n+1,mode='short'))
+        self.assertTrue(p.is_hidden('#lab-range'))
+        self.assertIn('Analysis only',p.inner_text('#lab-limit'))
+        raw = wav(stereo=False,frames=44101)
+        extra = bytearray(raw[:36]+b'JUNK'+struct.pack('<I',4)+b'ABCD'+raw[36:])
+        struct.pack_into('<I',extra,4,len(extra)-8)
+        self.analyze(bytes(extra))
+        self.assertTrue(p.is_hidden('#lab-range'))
+        for index,value in [(4,len(raw)-9),(40,44101*3-1),(32,2)]:
+            bad = bytearray(raw)
+            struct.pack_into('<H' if index==32 else '<I',bad,index,value)
+            self.assertIn('Invalid WAV',self.analyze(bytes(bad)))
+            self.assertTrue(p.is_hidden('#lab-trim'))
+        self.assertEqual(len(self.downloads),1)
+
+    def test_pcm24_session(self):
+        from test_map_pcm import wav
+        p = self.p
+        p.evaluate("""()=>{
+          window.live=new Set();
+          const create=URL.createObjectURL.bind(URL), revoke=URL.revokeObjectURL.bind(URL);
+          URL.createObjectURL=b=>{const u=create(b); live.add(u); return u};
+          URL.revokeObjectURL=u=>{live.delete(u);revoke(u)};
+        }""")
+        p.select_option('#lab-root','60')
+        source = wav()
+        self.analyze(source)
+        p.click('#lab-grid button[aria-label^="Root 60 · strike 80 •"]')
+        p.check('#lab-attest')
+        p.click('#lab-assign')
+        before = p.inner_text('#lab-total')
+        self.assertIn('1/9 filled',before)
+        p.fill('#lab-start','5')
+        p.eval_on_selector('#lab-save','b=>b.click()')
+        self.assertEqual(p.evaluate('live.size'),0)
+        self.download24(source,44100,2,5,44100)
+        p.fill('#lab-end','6')
+        self.assertEqual(p.evaluate('live.size'),0)
+        self.assertTrue(p.is_disabled('#lab-save'))
+        self.assertEqual(before,p.inner_text('#lab-total'))
+        p.select_option('#lab-root','72')
+        self.assertTrue(p.is_hidden('#lab-trim'))
+        self.assertEqual(before,p.inner_text('#lab-total'))
+        self.assertEqual(len(self.downloads),1)

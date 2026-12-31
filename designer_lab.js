@@ -116,7 +116,14 @@
   let job, timer, edit;
   const trim=el('trim'), start=el('start'), end=el('end'), save=el('save');
   const wave=el('wave'), ctx=wave.getContext('2d');
+  let trimURL=null, trimTimer;
+  function revokeTrim() {
+    clearTimeout(trimTimer);
+    if (trimURL) URL.revokeObjectURL(trimURL);
+    trimURL=null;
+  }
   function forgetTrim() {
+    revokeTrim();
     edit=null;
     trim.hidden=el('range').hidden=save.disabled=true;
     start.value=end.value='';
@@ -126,7 +133,7 @@
     ctx.clearRect(0,0,wave.width,wave.height);
   }
   function selection() {
-    if (!edit || edit.sample.bits!==16 || !edit.original || !rights.checked || job || run.disabled ||
+    if (!edit || ![16,24].includes(edit.sample.bits) || !edit.original || !rights.checked || job || run.disabled ||
         file.files[0]!==edit.selected || root.value!==edit.expected ||
         trim.closest('[hidden]') || ![start,end].every(i=>/^[0-9]{1,7}$/.test(i.value))) return null;
     const {length,rate}=edit.sample;
@@ -135,6 +142,7 @@
     return {a,b};
   }
   function paint() {
+    revokeTrim();
     if (!edit) return;
     const {length,rate}=edit.sample, range=selection();
     save.disabled=!range || range.b-range.a===length;
@@ -174,39 +182,38 @@
         (peak ? (20*Math.log10(peak)).toFixed(2)+' dBFS' : 'silence');
       el('bands').append(line);
     }
-    el('range').hidden=!original || sample.bits!==16;
-    el('limit').textContent=original && sample.bits===24 ?
-      'PCM24 original available for session review. Trimming requires plain PCM16.' : original ?
-      'Frames 0 to '+length+' · keep at least 0.2 s. Enter new boundaries below.' :
-      'Analysis only. Trimming requires plain mono or stereo PCM16 WAV with a 44-byte header. Extra metadata and extended headers cannot be preserved.';
+    el('range').hidden=!original;
+    el('limit').textContent=original ?
+      'PCM'+sample.bits+' · frames 0 to '+length+' · keep at least 0.2 s. Enter new boundaries below.' :
+      'Analysis only. Trimming requires a plain 44-byte WAV header and PCM16 or PCM24 (up to 30 s for PCM24).';
     fullRange();
     refreshMap();
   }
   start.oninput=end.oninput=paint;
   el('full').onclick=fullRange;
   // Copy complete interleaved frames from the same validated snapshot as the graph.
-  function trimPCM16(original,channels,a,b) {
-    const stride=2*channels, size=(b-a)*stride;
-    const out=new Uint8Array(44+size);
-    out.set(new Uint8Array(original,0,44));
-    out.set(new Uint8Array(original,44+a*stride,size),44);
-    const header=new DataView(out.buffer);
-    header.setUint32(4,size+36,true);
+  function trimPCM({original,sample},a,b) {
+    const stride=sample.channels*(sample.bits/8), size=(b-a)*stride;
+    // Copy only the header in JS. Blob snapshots the selected byte view.
+    const header=new DataView(original.slice(0,44));
+    header.setUint32(4,36+size+(size&1),true);
     header.setUint32(40,size,true);
-    return out;
+    const frames=new Uint8Array(original,44+a*stride,size);
+    // Odd mono PCM24 requires one new zero byte outside the data chunk.
+    return new Blob([header,frames,new Uint8Array(size&1)],{type:'audio/wav'});
   }
   save.onclick=event=>{
     const range=selection();
     if (!event.isTrusted || !range || range.b-range.a===edit.sample.length) return;
     const {a,b}=range;
-    const bytes=trimPCM16(edit.original,edit.sample.channels,a,b);
+    revokeTrim();
     const link=document.createElement('a');
-    const url=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+    trimURL=URL.createObjectURL(trimPCM(edit,a,b));
     try {
-      link.href=url;
+      link.href=trimURL;
       link.download='Sample-Trim-'+a+'-'+b+'-'+crypto.randomUUID()+'.wav';
       link.click();
-    } finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
+    } finally { trimTimer=setTimeout(revokeTrim,1000); }
   };
   file.addEventListener('cancel',discard);
   function reset(message) {

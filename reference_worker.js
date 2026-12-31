@@ -361,7 +361,7 @@ self.onmessage=async ({data})=>{
       // metadata and extended fmt. Odd mono PCM24 has a RIFF pad byte.
       const size=audio.length*audio.channels*(audio.bits/8);
       const plain=buffer.byteLength===44+size+(size&1) &&
-        (audio.bits===16 || (audio.bits===24 && data.mapCheck===true && audio.length<=30*audio.rate));
+        (audio.bits===16 || (audio.bits===24 && audio.length<=30*audio.rate));
       const original=plain ? buffer : null;
       return self.postMessage({sample,peaks:audio.peaks,original},plain ? [buffer] : []);
     }

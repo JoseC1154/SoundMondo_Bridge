@@ -72,7 +72,7 @@ class Browser(unittest.TestCase):
         result=self.analyze(data)
         self.assertEqual(p.evaluate('window.digest'),hashlib.sha256(data).hexdigest())
         self.assertIn('Pitch hint only',result)
-        self.assertTrue(p.is_hidden('#lab-range'))
+        self.assertTrue(p.is_visible('#lab-range'))
         self.assign(60,80)
         self.assertIn('801389 frames',p.inner_text('#lab-stored'))
         self.assertIn('4,808,378 bytes WAV',p.inner_text('#lab-total'))
