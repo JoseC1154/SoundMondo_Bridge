@@ -1640,6 +1640,11 @@ iframe{display:none}
 @media(max-width:990px){#lab .lab-body{grid-template-columns:100%;gap:8px}}
 @media(max-width:560px){#lab .lab-form{grid-template-columns:100%}#lab .lab-bar>*{width:100%}#lab-grid{grid-template-columns:49px 4fr 6fr 4fr}#lab-keys{margin-left:53px}#lab-grid span{font-size:10px}#lab-grid button{font-size:11px;padding:2px;line-height:16px}#lab-keys i{font-size:9px;border-width:0 1px 0 0}}
 #lab-grid button i{font-style:normal}
+#lab-route>div{min-width:0}
+#lab-route input{width:100%;box-sizing:border-box;display:block;margin-top:4px;min-height:40px}
+#lab-route input:focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
+#lab-route .gesture-sheet{white-space:pre-line;overflow-wrap:anywhere}
+#lab-route .gesture-tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 @media(max-width:560px){
   #lab-grid{grid-template-columns:44px repeat(3,minmax(0,1fr));gap:3px}
   #lab-grid button{position:relative;display:block;white-space:nowrap;padding:12px 0 4px}
@@ -2219,9 +2224,34 @@ iframe{display:none}
                 <label>Proposed slot<select id="lab-slot"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
               </div>
               <p>Research example • ordinary Part row 1 is occupied. Other rows and all four key sets are unconfirmed. This preview uses four slots per list.</p>
+              <h3>Save your gesture</h3>
+              <p>Local M6 sketch only. No snapshot attached. Use a short alias without personal details.</p>
+              <div class="lab-form">
+                <label>Instrument alias<input id="gesture-alias" value="stage-1" maxlength="32" autocomplete="off"></label>
+                <label>Part<select id="gesture-part"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option>10</option><option>11</option><option>12</option><option>13</option><option>14</option><option>15</option><option>16</option></select></label>
+                <label>Direction<select id="gesture-direction"><option>increase</option><option>decrease</option></select></label>
+                <label>Curve<select id="gesture-curve"><option>linear</option><option>early</option><option>late</option></select></label>
+                <label>Depth<select id="gesture-depth"><option>subtle</option><option>moderate</option><option>strong</option></select></label>
+              </div>
+              <p id="gesture-preview" class="gesture-sheet" role="status" aria-atomic="true"></p>
+              <div class="gesture-tools">
+                <button type="button" class="btn-sm" id="gesture-reset">Use suggested shape</button>
+                <button type="button" class="btn-sm" id="gesture-save" disabled>Download sketch JSON</button>
+                <button type="button" class="btn-sm" id="gesture-print" disabled>Save printable sketch (.txt)</button>
+              </div>
             </div>
             <div>
               <div id="lab-result" role="status" aria-atomic="true"></div>
+              <h3>Review a saved plan</h3>
+              <p>Match the instrument alias, Part and engine first. For a CLI report, enter the SHA-256 from your own current snapshot. This page cannot inspect the snapshot or verify routing.</p>
+              <label>Current snapshot SHA-256 · CLI reports only<input id="gesture-hash" maxlength="64" autocomplete="off" spellcheck="false"></label>
+              <label>Open read-only JSON · up to 32 KiB<input id="gesture-file" type="file" accept=".json,application/json"></label>
+              <p id="gesture-status" role="status" aria-atomic="true">No file open. Your choices stay separate.</p>
+              <p id="gesture-view" class="gesture-sheet"></p>
+              <div class="gesture-tools">
+                <button type="button" class="btn-sm" id="gesture-copy" disabled>Save printable review (.txt)</button>
+                <button type="button" id="gesture-clear" class="btn-sm">Close review</button>
+              </div>
               <h3>Synthetic pressure test · separate example</h3>
               <div id="lab-trace" aria-hidden="true"></div>
               <p id="lab-response">Velocity 80 · pressure 0 → 32 → 64 → 96 → 127 → 0</p>
@@ -3031,6 +3061,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="designer_native.js"></script>
 <script src="designer_guide.js"></script>
 <script src="designer_lab.js"></script>
+<script src="expression_plan.js"></script>
 <script src="sample_layout.js"></script>
 <script src="designer_hybrid.js"></script>
 <script src="designer_sources.js"></script>
