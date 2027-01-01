@@ -374,6 +374,14 @@
     el('total').textContent=slots.size+'/9 filled · '+(9-slots.size)+' missing · '+
       bytes(total)+' WAV · '+bytes(pcm)+' raw PCM · '+bytes(mapLimit-total)+' available. '+
       (slots.size===9?'Ready for mapping review only. Verify each take by ear.':'Map incomplete.');
+    const fits=[...slots.values()].every(({sample:s})=>
+      s.bits===16 && s.channels===1 && s.rate===44100);
+    el('fit').textContent=slots.size!==9
+      ? (slots.size ? 'Save a partial JSON project. ' : '')+'Fill all nine slots for portable export. '+
+        (fits ? 'Conversion review requires a complete map.' : 'These takes cannot be converted. Use 44.1 kHz mono PCM16 originals.')
+      : fits ? 'Format fits the experimental 44.1 kHz mono PCM16 profile. The archive still needs independent validation.'
+        : 'Portable SFZ export only. Conversion requires 44.1 kHz mono PCM16 originals. No down-conversion.';
+    el('fingerprint').textContent=slots.size===9 ? 'Download the portable ZIP to see its SHA-256.' : '';
     const current=target && slots.get(target.tile);
     el('stored').textContent=current?'Assigned · '+summary(current):target?'Empty slot.':'';
     el('remove').hidden=!current;
@@ -567,10 +575,19 @@
         ['SK_Nine.json',encoder.encode(canonical({...body,metadata_sha256}))]);
       const link=document.createElement('a');
       link.download='SK_Nine-'+crypto.randomUUID()+'.zip';
-      const url=URL.createObjectURL(storedArchive(files));
+      const archive=storedArchive(files);
+      const url=URL.createObjectURL(archive);
       try { link.href=url; link.click(); }
       finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
       exportStatus.textContent='ZIP download requested. Your map is unchanged.';
+      // Keep optional fingerprinting separate from the download. A map change
+      // cancels the operation and clears the prior digest.
+      try {
+        const hash=await digest(await archive.arrayBuffer());
+        if (!op.cancelled) el('fingerprint').textContent='Requested ZIP SHA-256 · '+hash;
+      } catch {
+        if (!op.cancelled) el('fingerprint').textContent='ZIP hash unavailable. Verify the saved file separately.';
+      }
     } catch {
       exportStatus.textContent='Could not build the archive. Check the map and available memory.';
     } finally {
