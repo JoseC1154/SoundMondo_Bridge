@@ -29,7 +29,7 @@
     el('keys').append(key);
     keys.push(key);
   }
-  const tiles = [];
+  const tiles = [], cells=new Map();
   let chooseCell;
   for (const [strike, soft, loud] of bands) {
     const label = document.createElement('span');
@@ -49,6 +49,7 @@
         el('cell').textContent = description;
         chooseCell?.(tile,root,strike);
       };
+      cells.set(tile,{root,velocity:strike,notes:[low,high],velocities:[soft,loud]});
       tiles.push(tile);
       el('grid').append(tile);
     }
@@ -223,6 +224,7 @@
     clearTimeout(timer);
     if (job) job.terminate();
     job=null;
+    buttonsState();
     report.textContent=message;
     file.disabled=!rights.checked;
     run.disabled=file.disabled || !file.files.length;
@@ -272,6 +274,7 @@
     run.disabled=true;
     try {
       const worker=job=new Worker('/reference_worker.js');
+      buttonsState();
       const finish=(message,data)=>{
         if (worker!==job) return;
         if (!rights.checked || selected!==file.files[0] || root.value!==expected) return discard();
@@ -295,7 +298,7 @@
     for (let i=0;i<size;i++) if (x[i]!==y[i]) return false;
     return true;
   }
-  const slots=new Map();
+  let slots=new Map();
   const attest=el('attest'), assign=el('assign');
   let target=null;
   const bytes=n=>n.toLocaleString('en-US')+' bytes';
@@ -310,7 +313,10 @@
     if (!edit || job || !rights.checked || edit.selected!==file.files[0] ||
         edit.expected!==root.value || lab.closest('[hidden]') || el('map').hidden)
       return 'Analyze an authorized WAV above, then select its tile.';
-    const {original,sample:s,expected}=edit;
+    return assignmentError(edit,target,slots);
+  }
+  function assignmentError(entryToCheck,target,map) {
+    const {original,sample:s,expected}=entryToCheck;
     if (s.length>30*s.rate) return 'Use a note up to 30 seconds.';
     if ((s.bits===24 || s.length>2*s.rate) && !['48','60','72'].includes(expected))
       return 'For PCM24 or notes over 2 seconds, declare root 48, 60 or 72 above and analyze again. Otherwise use plain PCM16 up to 2 seconds.';
@@ -323,12 +329,12 @@
     if (Math.abs(1200*Math.log2(hz/440)-100*(target.root-69))>35)
       return 'Estimated pitch is outside ±35 cents of this root. Check the note.';
     let total=original.byteLength;
-    for (const [tile,entry] of slots) {
+    for (const [tile,entry] of map) {
       if (entry.sample.rate!==s.rate || entry.sample.channels!==s.channels || entry.sample.bits!==s.bits)
         return 'Match the sample rate, channel count and bit depth, or clear the map first.';
       if (tile!==target.tile) total+=entry.original.byteLength;
       if (total>mapLimit) return '64 MiB session limit. Remove a note or use a shorter take.';
-      if (duplicate(edit,entry))
+      if (duplicate(entryToCheck,entry))
         return 'Identical PCM already assigned. Choose a distinct recording.';
     }
     return '';
@@ -340,6 +346,7 @@
     el('cell').textContent='Choose a root and strike below the recording check.';
   }
   function refreshMap() {
+    cancelProject();
     attest.checked=false;
     assign.disabled=true;
     let total=0, pcm=0;
@@ -396,6 +403,7 @@
     }
   };
   function closeSession() {
+    clearProject();
     slots.clear();
     discard();
   }
@@ -403,6 +411,177 @@
   const observer=new MutationObserver(()=>{ if (el('map').hidden || lab.closest('[hidden]')) closeSession(); });
   for (const panel of [el('map'),lab.closest('.view')]) observer.observe(panel,{attributeFilter:['hidden']});
   window.addEventListener('pagehide',closeSession);
+  // Local metadata only. Rebuild the canonical document from fresh worker
+  // results before committing a replacement. No manifest-supplied paths.
+  const project=el('json'), wavs=el('wavs'), consent=el('consent');
+  const resume=el('resume'), download=el('export'), progress=el('progress');
+  let operation=null;
+  function buttonsState() {
+    resume.disabled=!!operation || !!job || !consent.checked || !project.files.length || !wavs.files.length;
+    download.disabled=!!operation || !!job || !slots.size;
+  }
+  function cancelProject() {
+    if (operation) {
+      operation.cancelled=true;
+      operation.stop?.();
+      progress.textContent='Cancelled. No project loaded.';
+    }
+    buttonsState();
+  }
+  function clearProject() {
+    project.value=wavs.value='';
+    consent.checked=false;
+    progress.textContent='';
+    cancelProject();
+  }
+  for (const input of [project,wavs]) {
+    input.onchange=()=>{ consent.checked=false; progress.textContent=''; cancelProject(); };
+    input.addEventListener('cancel',clearProject);
+  }
+  consent.onchange=cancelProject;
+  el('cancel').onclick=clearProject;
+  const verify=(ok,message='Invalid or modified project. Choose the unchanged JSON download.')=>{
+    if (!ok) throw Error(message);
+  };
+  function safeName(name) {
+    return typeof name==='string' && name.length<=255 && /\.wav$/i.test(name) &&
+      !/[\\/:\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(name);
+  }
+  async function digest(buffer) {
+    const hash=await crypto.subtle.digest('SHA-256',buffer);
+    return Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
+  }
+  function describeSlot(tile,entry,sha256) {
+    const {sample:s,name,original}=entry;
+    verify(safeName(name),'Use a simple WAV basename up to 255 characters.');
+    return {...cells.get(tile),name,sha256,bytes:original.byteLength,encoding:'PCM'+s.bits,
+      rate:s.rate,channels:s.channels,frames:s.length,pitch_hint_hz:Number(pitch(s).toFixed(2)),
+      rights:'user-declared',source:'whole-selected-wav',processing_history:null};
+  }
+  const documentFor=rows=>({schema:'sk-session-map/1',abstract_only:true,
+    library_files:[],slots:rows});
+  const canonical=doc=>JSON.stringify(doc,null,2)+'\n';
+  const checksum=doc=>digest(new TextEncoder().encode(canonical(doc)));
+  function readTake(op,input) {
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker('/reference_worker.js');
+      const finish=data=>{
+        clearTimeout(timer);
+        worker.terminate();
+        op.stop=null;
+        if (data?.original && data.sample) resolve(data);
+        else reject(Error('WAV analysis failed. Check the format, duration and file integrity.'));
+      };
+      op.stop=()=>finish(null);
+      const timer=setTimeout(op.stop,15000);
+      worker.onerror=worker.onmessageerror=op.stop;
+      worker.onmessage=e=>finish(e.data);
+      try { worker.postMessage({sampleNote:true,mapCheck:true,file:input}); }
+      catch { op.stop(); }
+    });
+  }
+  async function projectAction(event,restore) {
+    if (!event.isTrusted || operation || job || (restore?resume:download).disabled) return;
+    const op=operation={};
+    buttonsState();
+    const json=project.files[0];
+    const previous=restore ? slots.size : 0;
+    const check=()=>verify(!op.cancelled && !lab.closest('[hidden]') && !el('map').hidden &&
+      (!restore || (consent.checked && project.files[0]===json)),'Cancelled.');
+    try {
+      check();
+      if (!restore) {
+        progress.textContent='Hashing assigned WAVs…';
+        const rows=[];
+        for (const tile of tiles) {
+          const entry=slots.get(tile);
+          if (!entry) continue;
+          const hash=await digest(entry.original);
+          check();
+          rows.push(describeSlot(tile,entry,hash));
+        }
+        const body=documentFor(rows);
+        const metadata_sha256=await checksum(body);
+        check();
+        const link=document.createElement('a');
+        link.download='Sample-Project-'+crypto.randomUUID()+'.json';
+        const url=URL.createObjectURL(new Blob([canonical({...body,metadata_sha256})],{type:'application/json'}));
+        try { link.href=url; link.click(); }
+        finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
+        progress.textContent='JSON download requested. Keep your WAV files.';
+        return;
+      }
+      verify(json && /\.json$/i.test(json.name) && json.size>0 && json.size<=32768 &&
+        wavs.files.length>=1 && wavs.files.length<=9,'Choose one project up to 32 KiB and 1–9 WAVs.');
+      const inputs=Array.from(wavs.files);
+      verify(inputs.every(f=>safeName(f.name) && f.size>=44 && f.size<=8640044) &&
+        inputs.reduce((sum,f)=>sum+f.size,0)<=mapLimit,'Check WAV names and sizes. Maximum 64 MiB total.');
+      const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await json.arrayBuffer());
+      check();
+      const doc=JSON.parse(raw);
+      verify(doc?.schema==='sk-session-map/1' && Array.isArray(doc.slots) &&
+        doc.slots.length===inputs.length,'Check the project version and select exactly one WAV per saved slot.');
+      // Bound depth before pretty printing any input. Only the two inclusive
+      // ranges may contain arrays. Reject aliases for an occupied cell early.
+      const byHash=new Map(), occupied=new Set();
+      for (const row of doc.slots) {
+        verify(row && !Array.isArray(row) && typeof row==='object' &&
+          Object.keys(row).length<=16 && Object.entries(row).every(([key,v])=>
+            key==='notes' || key==='velocities'
+              ? Array.isArray(v) && v.length===2 && v.every(Number.isInteger)
+              : v===null || typeof v==='string' || Number.isFinite(v)));
+        const tile=tiles.find(t=>cells.get(t).root===row.root && cells.get(t).velocity===row.velocity);
+        verify(tile && !occupied.has(tile) && safeName(row.name) && typeof row.sha256==='string' &&
+          /^[a-f0-9]{64}$/.test(row.sha256) && !byHash.has(row.sha256));
+        occupied.add(tile);
+        byHash.set(row.sha256,{row,tile});
+      }
+      const body=documentFor(doc.slots);
+      const metadata_sha256=await checksum(body);
+      check();
+      verify(raw===canonical({...body,metadata_sha256}));
+      const staged=new Map(), records=new Map();
+      for (const input of inputs) {
+        progress.textContent='Checking WAV '+(staged.size+1)+' of '+inputs.length+'…';
+        const {original,sample}=await readTake(op,input);
+        check();
+        const hash=await digest(original);
+        check();
+        const match=byHash.get(hash);
+        verify(match && !staged.has(match.tile),'Missing, changed or duplicate WAV. Check the selected originals.');
+        const {row,tile}=match;
+        const entry={name:input.name,original,sample};
+        const reason=assignmentError({...entry,expected:String(row.root)},{tile,root:row.root},staged);
+        verify(!reason,reason);
+        staged.set(tile,entry);
+        records.set(tile,describeSlot(tile,{...entry,name:row.name},hash));
+      }
+      // Exact serialization rejects duplicate/unknown keys, invalid metadata,
+      // altered measurements and noncanonical JSON without trusting any of it.
+      const rows=tiles.filter(t=>records.has(t)).map(t=>records.get(t));
+      verify(raw===canonical({...documentFor(rows),metadata_sha256}));
+      check();
+      verify(inputs.every((f,i)=>wavs.files[i]===f) && inputs.length===wavs.files.length);
+      if (previous && !confirm('Replace '+previous+' assigned notes with '+staged.size+' checked notes? Your WAV files stay unchanged.')) {
+        progress.textContent='Cancelled. Map unchanged.';
+        return;
+      }
+      check();
+      slots=staged;
+      operation=null;
+      clearProject();
+      discard();
+      progress.textContent='Reopened '+slots.size+' matching WAVs. Review the declared roots and strikes.';
+    } catch (error) {
+      if (!op.cancelled) progress.textContent=(error.constructor===Error?error.message:'Could not verify this project.')+
+        ' Map unchanged.';
+    } finally {
+      operation=null;
+      buttonsState();
+    }
+  }
+  download.onclick=e=>projectAction(e,false);
+  resume.onclick=e=>projectAction(e,true);
   discard();
   el('note').hidden=false;
 })();

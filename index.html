@@ -2082,6 +2082,21 @@ iframe{display:none}
                   <button type="button" id="lab-remove" hidden>Remove note</button>
                   <button type="button" id="lab-empty" disabled>Clear map</button>
                 </div>
+                <details id="lab-project">
+                  <summary>Save or reopen a sample project</summary>
+                  <p>Download the map as JSON with filenames, hashes and declarations. Keep the WAVs separately. No audio is included.</p>
+                  <button id="lab-export" type="button" disabled>Save project JSON</button>
+                  <div class="lab-form">
+                    <label>Saved project<input id="lab-json" type="file" accept=".json"></label>
+                    <label>All matching WAVs<input id="lab-wavs" type="file" accept=".wav" multiple></label>
+                  </div>
+                  <label><input type="checkbox" id="lab-consent" autocomplete="off"> These are my authorized recordings. I approve the saved assignments and replacing this map after every WAV passes.</label>
+                  <div class="lab-bar">
+                    <button id="lab-resume" type="button" disabled>Check WAVs and reopen</button>
+                    <button id="lab-cancel" type="button">Cancel and clear project inputs</button>
+                  </div>
+                  <p role="status" id="lab-progress"></p>
+                </details>
                 <p>Session only · plain PCM16 or PCM24 WAVs up to 30 s each, same rate, channels and bit depth, 64 MiB total. For PCM24 or over 2 s, choose expected MIDI root 48, 60 or 72 before analyzing. Only the whole analyzed original can be assigned. To use a trimmed copy, analyze it separately.</p>
                 <p>Pitch is an estimate and can miss an octave. Strike and source identity are unverified. Root and strike are your declarations. Uncertain pitch blocks assignment. Only identical PCM is detected as duplicate. No playback or instrument export.</p>
               </section>
