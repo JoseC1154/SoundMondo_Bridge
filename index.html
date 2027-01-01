@@ -1592,6 +1592,11 @@ iframe{display:none}
 #lab :is(button,select):focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
 #lab :is([aria-expanded=true],[aria-pressed=true]){background:#89214e;border-color:#ff9abf;color:white}
 #lab-grid{display:grid;grid-template-columns:64px 4fr 7fr 4fr;align-items:center;gap:4px}
+#lab-layout{grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+#lab-layout summary{cursor:pointer;color:var(--accent-blue-text);padding:8px 0}
+#lab-layout input{display:block;width:100%;box-sizing:border-box;background:#27252e;color:white;border:1px solid var(--border-default);border-radius:5px;padding:9px;margin-top:4px}
+#lab-layout :is(summary,input):focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
+#lab-layout [role=status]{white-space:pre-line}
 #lab-session{overflow-wrap:anywhere}
 #lab-session .lab-bar{margin:10px 0}
 #lab-session button:disabled{opacity:.55}
@@ -2179,6 +2184,29 @@ iframe{display:none}
               <p id="lab-proof">Pitch estimate • 261.6256 Hz · peak −11.377 dBFS · held RMS −15.7606 dBFS</p>
               <p>One offline fixture. ESP and hardware trials pending. No playback, capture, import or export.</p>
             </div>
+            <details id="lab-layout">
+              <summary>Plan a larger sample layout</summary>
+              <p>Start with the size selected above or edit the fields. This preview is separate from your 3 × 3 map. No audio is read, recorded or exported.</p>
+              <button type="button" id="layout-load">Load selected size into plan</button>
+              <p>Enter increasing whole numbers separated by commas. Each note uses its nearest sampled root. Strikes cover velocities 1–127. Ties go to the lower value.</p>
+              <div class="lab-form">
+                <label>Lowest MIDI note (1–127)<input id="layout-low" maxlength="3" inputmode="numeric" autocomplete="off"></label>
+                <label>Highest MIDI note (1–127)<input id="layout-high" maxlength="3" inputmode="numeric" autocomplete="off"></label>
+                <label>Sampled roots (up to 88)<input id="layout-roots" maxlength="440" autocomplete="off"></label>
+                <label>Strike velocities (up to 12)<input id="layout-strikes" maxlength="60" autocomplete="off"></label>
+                <label>Master format<select id="layout-bits"><option value="16">PCM16</option><option value="24" selected>PCM24</option></select></label>
+                <label>Channels<select id="layout-channels"><option value="1">Mono</option><option value="2" selected>Stereo</option></select></label>
+                <label>Rate in Hz<select id="layout-rate"><option>44100</option><option>48000</option></select></label>
+                <label>Take including tails (200–30000 ms)<input id="layout-ms" value="2000" maxlength="5" inputmode="numeric" autocomplete="off"></label>
+                <label>Max takes per planning batch (1–1056)<input id="layout-batch" value="90" maxlength="4" inputmode="numeric" autocomplete="off"></label>
+                <label>Already collected (optional count only)<input id="layout-count" maxlength="4" inputmode="numeric" autocomplete="off"></label>
+              </div>
+              <p id="layout-status" role="status" aria-atomic="true"></p>
+              <details><summary>Check coverage and batches</summary>
+                <p id="layout-keys"></p><p id="layout-bands"></p><p id="layout-groups"></p>
+              </details>
+              <p>One take per root and strike plus 500 ms setup each. Batches are work estimates in ascending root then strike order. File overhead, free memory and hardware limits are unknown. Only the existing 3 × 3 workflow supports sample projects.</p>
+            </details>
           </div>
           <div id="lab-route" class="lab-body" hidden>
             <div>
@@ -3003,6 +3031,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="designer_native.js"></script>
 <script src="designer_guide.js"></script>
 <script src="designer_lab.js"></script>
+<script src="sample_layout.js"></script>
 <script src="designer_hybrid.js"></script>
 <script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>

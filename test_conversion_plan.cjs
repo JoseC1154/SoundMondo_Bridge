@@ -51,6 +51,11 @@ function lab() {
     URL:{createObjectURL:v=>v,revokeObjectURL(){}},performance:{now:()=>now},
     setTimeout:(f,t)=>setTimeout(f,t).unref(),clearTimeout
   });
+  get('lab-size').value='1056';
+  for (const [name,value] of Object.entries({rate:44100,bits:24,channels:2,ms:2000,batch:90}))
+    get('layout-'+name).value=String(value);
+  vm.runInNewContext(fs.readFileSync('sample_layout.js','utf8'),{document});
+  assert.match(get('layout-status').textContent,/1056 takes/);
   return {el:n=>get('lab-'+n),downloads,wait:()=>pending,expire:()=>now+=120000};
 }
 

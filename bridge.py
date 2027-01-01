@@ -729,7 +729,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(200, json.dumps(build).encode(), "application/json")
             elif p.path == "/forge":
                 self.reply(200,self.server.forge,"text/html; charset=utf-8",FORGE_CSP)
-            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js", "/demonstrate.js", "/demo_capture.js", "/designer_guide.js", "/designer_lab.js", "/designer_hybrid.js"}:
+            elif p.path in {"/builder.js", "/midi_preview.js", "/attack_export.js", "/layer_balance.js", "/esp_balance.js", "/audition.js", "/reference.js", "/reference_worker.js", "/demonstrate.js", "/demo_capture.js", "/designer_guide.js", "/designer_lab.js", "/sample_layout.js", "/designer_hybrid.js"}:
                 self.reply(200,(ROOT/p.path[1:]).read_bytes(),"text/javascript; charset=utf-8")
             elif p.path == "/designer_native.js":
                 self.reply(200,(ROOT/"designer_native.js").read_bytes(),"text/javascript; charset=utf-8")
