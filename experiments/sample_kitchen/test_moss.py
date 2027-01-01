@@ -1,5 +1,5 @@
 # FILE: experiments/sample_kitchen/test_moss.py
-"""Synthetic fixtures and a local stub only. No converter installation needed."""
+"""Synthetic stub tests and optional genuine Linux launcher checks."""
 import io
 import json
 import os
@@ -26,19 +26,19 @@ def pack(items):
     return out.getvalue()
 
 
-def fixture():
+def fixture(channels=1):
     rows, lines, files = [], [], {}
     for v, lo, hi in reversed(m.STRIKES):
         for root, a, b in m.ROOTS:
             name = f"SK{root}v{v}.wav"
             note = io.BytesIO()
             with m.wave.open(note, "wb") as w:
-                w.setparams((1, 2, 44100, 0, "NONE", ""))
-                w.writeframes(bytes([root, v]) * 128)
+                w.setparams((channels, 2, 44100, 0, "NONE", ""))
+                w.writeframes((bytes([root, v]) + (bytes([v, root+1]) if channels == 2 else b"")) * 128)
             files[name] = note.getvalue()
             rows.append(dict(root=root, velocity=v, notes=[a,b], velocities=[lo,hi],
-                             name=name, sha256=m.sha(files[name]), bytes=300,
-                             encoding="PCM16", rate=44100, channels=1, frames=128,
+                             name=name, sha256=m.sha(files[name]), bytes=len(files[name]),
+                             encoding="PCM16", rate=44100, channels=channels, frames=128,
                              pitch_hint_hz=round(440*2**((root-69)/12), 2),
                              rights="user-declared", source="whole-selected-wav",
                              processing_history=None))
@@ -68,10 +68,18 @@ if sys.argv[2]=='sfz':
     data=bytearray(192)
     data[:21]=b'YAMAHA-YSFC'+bytes(5)+b'4.0.5'
     data[35]=128
-    samples=struct.pack('>I',9)
+    blocks=[]
     for line in (src/'SK_Nine.sfz').read_text().splitlines():
         pcm=(src/line.split()[1][7:]).read_bytes()[44:]
-        samples+=struct.pack('>I',len(pcm))+pcm
+        if len(pcm)==512:
+            pairs=list(struct.iter_unpack('<hh',pcm))
+            blocks.extend(struct.pack('<128h',*side) for side in zip(*pairs))
+        else: blocks.append(pcm)
+    if action=='swap': blocks[:2]=blocks[1::-1]
+    if action=='duplicate': blocks[3]=blocks[0]
+    if action=='drop': blocks.pop()
+    if action=='append': blocks.append(blocks[0])
+    samples=struct.pack('>I',len(blocks))+b''.join(struct.pack('>I',len(b))+b for b in blocks)
     if action=='pcm': samples=samples[:-1]+b'!'
     for i,tag in enumerate(b'EPFM EWFM EWIM DPFM DWFM DWIM EARP DARP ESOM ESPG DSOM DSPG ECRV DCRV ELST DLST'.split()):
         struct.pack_into('>4sI',data,64+8*i,tag,len(data))
@@ -83,16 +91,28 @@ else:
     orig=src.parent/'input'
     text=HEADERS[int(sys.argv[-3][-1])]
     (out/'SK_Nine Samples').mkdir()
-    for i,line in enumerate((orig/'SK_Nine.sfz').read_text().splitlines()):
+    if not orig.exists(): assert not list(src.parent.rglob("*.wav"))
+    def sample(name):
+        if orig.exists(): return (orig/name).read_bytes()
+        return STEREO_FIXTURE[name]
+    for i,line in enumerate(sample('SK_Nine.sfz').decode().splitlines()):
         _,srcname,center,left,right,low,high=line.split()
         root=int(center.split('=')[1])
         suffix=['',' 2',' 3'][i%3]
         name=f'SK_Nine_{root}_C{root//12-2}{suffix}.wav'
-        data=(orig/srcname[7:]).read_bytes()
+        data=sample(srcname[7:])
+        if len(data)==556:
+            raw=data[44:]
+            if action=='flip' and i==8: raw=raw[:-1]+b'!'
+            if action=='invert': raw=b''.join(struct.pack('<hh',r,l) for l,r in struct.iter_unpack('<hh',raw))
+            data=b'RIFF'+struct.pack('<I',len(raw)+52)+b'WAVEfmt '+struct.pack('<I',20)+data[20:36]+bytes(4)+data[36:44]+raw+b'LIST\x04\0\0\0INFO'
+            if action=='trail': data+=b'!'
         (out/'SK_Nine Samples'/name).write_bytes(data if action!='reverse' else b'bad')
         velocity=' '.join(x for x in [low,high] if x not in ['lovel=1','hivel=127'])
         if i: text+='\n'
         text+=f'<region>\nsample=SK_Nine Samples/{name}\n{center}\n{left} {right}\n{velocity}\noffset=0 end=128\n'
+    if action=='stale' and sys.argv[-3].endswith('1'):
+        text=HEADERS[0]+text[len(HEADERS[1]):]
     if action=='channel': text=text.replace('<global>', '<global>\nlochan=2 hichan=2')
     if action=='map': text=text.replace('lokey=48','lokey=49')
     (out/'SK_Nine.sfz').write_text(text)
@@ -113,7 +133,8 @@ class Pilot(unittest.TestCase):
         self.out = self.dir / "new.X7L"
 
     def command(self, action="normal"):
-        self.cli.write_text(FAKE.replace("HEADERS[", repr(m.HEADERS)+"[").replace("'normal'", repr(action)))
+        script = FAKE.replace("HEADERS[", repr(m.HEADERS)+"[").replace("'normal'", repr(action))
+        self.cli.write_text(script.replace("STEREO_FIXTURE", repr(fixture(2))))
         self.cli.chmod(0o700)
         return [sys.executable, "-I", str(Path(m.__file__).resolve()), str(self.src),
                 str(self.out), "--archive-sha256", m.sha(self.raw), "--launcher",
@@ -163,6 +184,56 @@ class Pilot(unittest.TestCase):
         self.assertEqual(self.src.read_bytes(), self.raw)
         self.out.unlink()
         self.assertEqual(first, subprocess.check_output(cmd))
+
+    def test_stereo_cli(self):
+        self.raw = pack(fixture(2).items())
+        self.src.write_bytes(self.raw)
+        for flags in ([], ["--ster"], ["--stereo=1"]):
+            self.assertNotEqual(subprocess.run(self.command()+flags, capture_output=True).returncode, 0)
+            self.assertFalse(self.out.exists())
+        for action in ("swap duplicate drop append pcm flip invert trail stale extra map "
+                       "reverse channel fallback").split():
+            with self.subTest(action=action):
+                cmd = self.command(action)+["--stereo"]
+                self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 1)
+                self.assertEqual(set(self.dir.iterdir()), {self.cli, self.src})
+        cmd = self.command()+["--stereo"]
+        subprocess.check_output(cmd)
+        original = self.out.read_bytes()
+        self.assertEqual(subprocess.run(cmd, capture_output=True).returncode, 1)
+        self.assertEqual(self.out.read_bytes(), original)
+        self.assertEqual(self.src.read_bytes(), self.raw)
+
+    def test_stereo_source(self):
+        files = fixture(2)
+        _, zones = m.validate(pack(files.items()), 2)
+        self.assertEqual(list(m.blocks(zones, 2))[:2],
+                         [bytes([48, 40])*128, bytes([40, 49])*128])
+        with self.assertRaises(ValueError):
+            m.validate(self.raw, 2)
+        name = "SK48v120.wav"
+        for channels, width, rate, size in [(1,2,44100,128), (2,3,44100,128),
+                                            (2,2,48000,128), (2,2,44100,661501),
+                                            (2,2,44100,661500)]:
+            buf = io.BytesIO()
+            with m.wave.open(buf, "wb") as stream:
+                stream.setparams((channels,width,rate,0,"NONE",""))
+                stream.writeframes(bytes(size*channels*width))
+            if size == 661500:
+                self.assertEqual(len(m.pcm(buf.getvalue(), 2)), m.LIMIT)
+                continue
+            with self.assertRaisesRegex(ValueError, "PCM16"):
+                m.pcm(buf.getvalue(), 2)
+            with self.assertRaises(ValueError):
+                m.validate(pack({**files, name:buf.getvalue()}.items()), 2)
+        # Recompute all hashes after duplicating one channel across zones.
+        files[name] = files[name][:44]+bytes([60,120,120,49])*128
+        doc = json.loads(files["SK_Nine.json"])
+        doc.pop("metadata_sha256")
+        doc["slots"][0]["sha256"] = m.sha(files[name])
+        files["SK_Nine.json"] = m.canonical(dict(doc, metadata_sha256=m.sha(m.canonical(doc))))
+        with self.assertRaisesRegex(ValueError, "18 distinct"):
+            m.validate(pack(files.items()), 2)
 
     def test_archive(self):
         items = list(self.files.items())
@@ -254,3 +325,16 @@ class Installation(unittest.TestCase):
                                 os.environ["SK_MOSS"], "--launcher-sha256",
                                 os.environ["SK_MOSS_SHA256"]], check=True, timeout=300)
                 self.assertEqual(m.sha(output.read_bytes()), m.REFERENCE)
+
+
+@unittest.skipUnless(os.getenv("SK_STEREO_ARCHIVE"), "optional stereo converter installation")
+class StereoInstallation(unittest.TestCase):
+    def test_stereo_reference(self):
+        with tempfile.TemporaryDirectory() as d:
+            for name in ("first.X7L", "again.X7L"):
+                output = Path(d) / name
+                subprocess.run([sys.executable, "-I", m.__file__, os.environ["SK_STEREO_ARCHIVE"],
+                                output, "--stereo", "--archive-sha256", m.STEREO_ARCHIVE,
+                                "--launcher", os.environ["SK_MOSS"], "--launcher-sha256",
+                                os.environ["SK_MOSS_SHA256"]], check=True, timeout=300)
+                self.assertEqual(m.sha(output.read_bytes()), m.STEREO_REFERENCE)

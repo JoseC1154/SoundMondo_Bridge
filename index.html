@@ -1616,6 +1616,19 @@ iframe{display:none}
 #lab-note .lab-form{margin:12px 0;align-items:end;grid-template-columns:minmax(0,2fr) minmax(0,1fr)}
 #lab-note [role=status]{white-space:pre-line;font-variant-numeric:tabular-nums;margin-bottom:0}
 @media(max-width:680px){#lab-note .lab-form{grid-template-columns:100%}}
+#lab #lab-hybrid{grid-template-columns:minmax(0,3fr) minmax(0,2fr);overflow-wrap:anywhere}
+#lab-hybrid fieldset,#lab-hybrid aside{min-width:0;background:#16141c;border:1px solid #51404e;border-radius:10px;padding:14px;margin:12px 0}
+#lab-hybrid legend{color:#ffb3d2;padding:0 6px;font-weight:600}
+#lab-hybrid aside{align-self:start;margin-top:0}
+#lab-hybrid .hy-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,132px),1fr));gap:10px;margin:8px 0}
+#lab-hybrid input:not([type=checkbox]){display:block;width:100%;min-height:40px;margin-top:4px;border:1px solid #735064;background:#27252e;color:white;border-radius:6px;padding:6px;box-sizing:border-box}
+#lab-hybrid input:focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
+#lab-hybrid select{min-width:0;max-width:100%}
+#lab-hybrid ul{padding-left:20px}
+#lab-hybrid li{margin-bottom:6px}
+#lab-hybrid meter{display:block;width:100%;height:14px}
+#lab-hybrid [role=status]{white-space:pre-line}
+@media(max-width:990px){#lab #lab-hybrid{grid-template-columns:100%}}
 #lab .lab-form{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 #lab label{display:block;color:var(--text-secondary);min-width:0}
 #lab select{width:100%;height:40px;display:block;margin-top:4px;background:#27252e;color:white}
@@ -2030,6 +2043,9 @@ iframe{display:none}
             <strong>Offline preview</strong>
             <button type="button" aria-controls="lab-map" aria-expanded="false">Sample Kitchen</button>
             <button type="button" aria-controls="lab-route" aria-expanded="false">Expression Designer</button>
+            <button type="button" id="hybrid-open" aria-controls="lab-hybrid" aria-expanded="false" hidden>Hybrid Instrument Builder</button>
+          </div>
+          <div id="lab-hybrid" class="lab-body" hidden>
           </div>
           <div id="lab-map" class="lab-body" hidden>
             <section id="lab-note" aria-labelledby="lab-note-heading" hidden>
@@ -2954,6 +2970,7 @@ $('prev').onclick=()=>list(activeUser,page-1);$('next').onclick=()=>list(activeU
 <script src="designer_native.js"></script>
 <script src="designer_guide.js"></script>
 <script src="designer_lab.js"></script>
+<script src="designer_hybrid.js"></script>
 <script src="designer_sources.js"></script>
 <script src="esp_balance.js"></script>
 <script src="audition.js"></script>

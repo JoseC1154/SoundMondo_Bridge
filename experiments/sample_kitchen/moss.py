@@ -3,6 +3,7 @@
 import io
 import wave
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import math
@@ -27,6 +28,8 @@ STRIKES = ((40, 1, 60), (80, 61, 100), (120, 101, 127))
 NAME = "SK_Nine"
 FC = "6e77fe4cf8daa480164e785bcaa8173409f55b604a8354588c1fbd133716e2e4"
 REFERENCE = "4584592361709141c3a13ab0cf969d9b8f6bf42d3c1b7a508c42feb905ef902d"
+STEREO_ARCHIVE = "ccbe262c0f1f1f6e4f5a4cd8d069e551aa988ba221aeb50348e7550f03effce7"
+STEREO_REFERENCE = "83a3d519a9505a3a0ffb0760daac4e6dc4e8ae097b94c37e9d97f874a77025c8"
 FORWARD = ("-s", "sfz", "-d", "ysfc", "-t", "preset", "-l", NAME,
            "-pYsfcOutputFormatPreset=X7L", "-pYsfcCreateOnlyWaveforms=0")
 
@@ -72,19 +75,37 @@ def archive(raw):
     return files
 
 
-def pcm(wav):
+def pcm(wav, channels=1):
+    require(type(channels) is int and channels in (1, 2))
+    stride = channels * 2
     n = len(wav) - 44
-    require(0 < n <= LIMIT and not n % 2 and wav[:44] == struct.pack(
-        "<4sI8sIHHIIHH4sI", b"RIFF", n+36, b"WAVEfmt ", 16, 1, 1, 44100,
-        88200, 2, 16, b"data", n), "requires plain 44.1 kHz mono PCM16")
+    require(0 < n <= LIMIT and not n % stride and wav[:44] == struct.pack(
+        "<4sI8sIHHIIHH4sI", b"RIFF", n+36, b"WAVEfmt ", 16, 1, channels, 44100,
+        44100*stride, stride, 16, b"data", n),
+        f"requires plain 44.1 kHz {channels}-channel PCM16 within byte limit")
     return wav[44:]
+
+
+def blocks(zones, channels):
+    # Ascending root, then velocity, then L/R. Preserve both bytes of each word.
+    require(len(zones) == 9 and channels in (1, 2))
+    for _, samples in sorted(zones.items()):
+        if channels == 1:
+            yield samples
+        else:
+            require(len(samples) > 0 and len(samples) % 4 == 0)
+            for offset in (0, 2):
+                side = bytearray(len(samples)//2)
+                side[::2] = samples[offset::4]
+                side[1::2] = samples[offset+1::4]
+                yield bytes(side)
 
 
 def canonical(obj):
     return (json.dumps(obj, indent=2, allow_nan=False) + "\n").encode()
 
 
-def validate(raw):
+def validate(raw, channels=1):
     files = archive(raw)
     manifest = files.pop(NAME + ".json")
     doc = json.loads(manifest.decode("ascii"))
@@ -94,7 +115,7 @@ def validate(raw):
         for r, left, right in ROOTS:
             name = f"SK{r}v{v}.wav"
             wav = files[name]
-            samples = pcm(wav)
+            samples = pcm(wav, channels)
             slot = doc["slots"][len(rows)]
             require(type(slot) is dict)
             hz = slot.get("pitch_hint_hz")
@@ -102,7 +123,7 @@ def validate(raw):
                     abs(1200 * math.log2(hz / 440) - 100*(r-69)) <= 35, "pitch hint conflict")
             rows.append(dict(root=r, velocity=v, notes=[left, right], velocities=[low, high],
                              name=name, sha256=sha(wav), bytes=len(wav), encoding="PCM16",
-                             rate=44100, channels=1, frames=len(samples)//2,
+                             rate=44100, channels=channels, frames=len(samples)//(2*channels),
                              pitch_hint_hz=hz, rights="user-declared",
                              source="whole-selected-wav", processing_history=None))
             zones[r, left, right, low, high] = samples
@@ -112,10 +133,13 @@ def validate(raw):
     require(len(set(zones.values())) == 9 and
             manifest == canonical(dict(body, metadata_sha256=sha(canonical(body)))))
     require(files[NAME + ".sfz"] == "".join(line for _, line in sorted(lines)).encode())
+    if channels == 2:
+        require(len({sha(b) for b in blocks(zones, channels)}) == 18,
+                "stereo requires 18 distinct channels")
     return files, zones
 
 
-def library(data, zones):
+def library(data, zones, channels=1):
     require(data[32:36] == struct.pack(">I", 128) and data[:21] == b"YAMAHA-YSFC" + bytes(5) + b"4.0.5")
     end = None
     for i, tag in enumerate((b"EPFM", b"EWFM", b"EWIM", b"DPFM", b"DWFM", b"DWIM")):
@@ -125,9 +149,15 @@ def library(data, zones):
         end = start + size + 8
         require(count == 1 and record == (b"Entr" if i < 3 else b"Data") and
                 length + 12 == size and end <= len(data))
-    expected = struct.pack(">I", 9) + b"".join(
-        struct.pack(">I", len(samples)) + samples for _, samples in sorted(zones.items()))
-    require(data[start+20:end] == expected, "embedded samples differ")
+    pos = start + 20
+    require(data[pos:pos+4] == struct.pack(">I", 9*channels))
+    pos += 4
+    view = memoryview(data)
+    for block in blocks(zones, channels):
+        require(data[pos:pos+4] == struct.pack(">I", len(block)) and
+                view[pos+4:pos+4+len(block)] == block, "embedded samples differ")
+        pos += 4 + len(block)
+    require(pos == end)
     for i, tag in enumerate(b"EARP DARP ESOM ESPG DSOM DSPG ECRV DCRV ELST DLST".split(), 6):
         require(struct.unpack_from(">4sI", data, 64+8*i) == (tag, end) and
                 struct.unpack_from(">4sII", data, end) == (tag, 4, 0))
@@ -158,7 +188,7 @@ HEADERS = (
 )
 
 
-def reverse(folder, zones, mode):
+def reverse(folder, zones, mode, channels=1):
     samples = folder / "SK_Nine Samples"
     require(contents(folder, 2) == {samples.name, NAME + ".sfz"} and samples.is_dir())
     remaining = contents(samples, 9)
@@ -173,15 +203,22 @@ def reverse(folder, zones, mode):
             require(name in remaining and key in zones)
             remaining.remove(name)
             expected = zones[key]
-            frames = len(expected)//2
+            frames = len(expected)//(2*channels)
             velocity = " ".join(x for x in (f"lovel={low}" if low > 1 else "",
                                             f"hivel={high}" if high < 127 else "") if x)
             regions.append(f"<region>\nsample=SK_Nine Samples/{name}\npitch_keycenter={root}\n"
                            f"lokey={left} hikey={right}\n{velocity}\noffset=0 end={frames}\n")
             wav = read(samples / name, LIMIT + 65536)
-            # Converter WAVs may carry ancillary sampler chunks.
+            if channels == 2:
+                # Exact observed 22.2.0 stereo envelope. Reject partial frames,
+                # alternate format fields, ancillary directives and trailing data.
+                n = len(expected)
+                require(len(wav) == n+60 and wav[:48] == struct.pack(
+                    "<4sI8sIHHIIHHI4sI", b"RIFF", n+52, b"WAVEfmt ", 20, 1, 2,
+                    44100, 176400, 4, 16, 0, b"data", n) and
+                    wav[-12:] == b"LIST\x04\x00\x00\x00INFO", "unexpected stereo WAV")
             with wave.open(io.BytesIO(wav)) as stream:
-                require(stream.getparams()[:5] == (1, 2, 44100, frames, "NONE") and
+                require(stream.getparams()[:5] == (channels, 2, 44100, frames, "NONE") and
                         stream.readframes(frames) == expected)
     require(not remaining and read(folder / "SK_Nine.sfz", 16384) ==
             (HEADERS[mode] + "\n".join(regions)).encode("ascii"), "unexpected reverse SFZ")
@@ -240,7 +277,7 @@ def run(cli, pin, args, source, dest, scratch, timeout=90):
                 b"does not contain performances" not in log, "performance fallback")
 
 
-def convert(source, source_sha, cli, pin, output):
+def convert(source, source_sha, cli, pin, output, *, channels=1):
     trusted(source)
     trusted(output)
     parent = output.parent
@@ -249,14 +286,18 @@ def convert(source, source_sha, cli, pin, output):
             "choose a new .X7L file in an owned private directory")
     raw = read(source, 24*MIB)
     require(sha(raw) == source_sha, "wrong archive digest")
-    files, zones = validate(raw)
+    files, zones = validate(raw, channels)
     with tempfile.TemporaryDirectory(dir=parent, prefix=".sk-") as temp:
         work = Path(temp)
-        inputs, result = work / "input", work / "library"
-        inputs.mkdir()
-        for name, data in files.items():
-            (inputs / name).write_bytes(data)
-        run(cli, pin, FORWARD, inputs, result, work)
+        result = work / "library"
+        # Stereo reads get only the X7L. Discard the extracted ZIP first.
+        with (tempfile.TemporaryDirectory(dir=work) if channels == 2
+              else nullcontext(work)) as stage:
+            inputs = Path(stage) / "input"
+            inputs.mkdir()
+            for name, data in files.items():
+                (inputs / name).write_bytes(data)
+            run(cli, pin, FORWARD, inputs, result, work)
         target = result / "SK_Nine.X7L"
 
         def inspect():
@@ -264,15 +305,18 @@ def convert(source, source_sha, cli, pin, output):
             return read(target, 32*MIB)
 
         payload = inspect()
-        library(payload, zones)
+        library(payload, zones, channels)
         if source_sha == FC:
             require(sha(payload) == REFERENCE, "diagnostic library mismatch")
+        if source_sha == STEREO_ARCHIVE:
+            require(sha(payload) == STEREO_REFERENCE, "stereo diagnostic library mismatch")
         for mode in (0, 1):
-            check = work / f"check{mode}"
-            run(cli, pin, ("-s", "ysfc", "-d", "sfz", f"-pYsfcSourceType={mode}"),
-                result, check, work)
-            require(stat.S_ISDIR(check.lstat().st_mode) and inspect() == payload)
-            reverse(check, zones, mode)
+            with tempfile.TemporaryDirectory(dir=work) as stage:
+                check = Path(stage) / f"check{mode}"
+                run(cli, pin, ("-s", "ysfc", "-d", "sfz", f"-pYsfcSourceType={mode}"),
+                    result, check, work)
+                require(stat.S_ISDIR(check.lstat().st_mode) and inspect() == payload)
+                reverse(check, zones, mode, channels)
     # Publish only the bytes checked above, atomically and without replacement.
     with tempfile.NamedTemporaryFile(dir=parent) as out:
         out.write(payload)
@@ -293,11 +337,13 @@ def main():
     parser.add_argument("--archive-sha256", required=True)
     parser.add_argument("--launcher", required=True, type=Path)
     parser.add_argument("--launcher-sha256", required=True)
+    parser.add_argument("--stereo", action="store_true",
+                        help="require nine stereo PCM16 44.1 kHz WAVs, up to 15 s each")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, interrupt)
     try:
         digest = convert(args.archive, args.archive_sha256, args.launcher,
-                         args.launcher_sha256, args.output)
+                         args.launcher_sha256, args.output, channels=2 if args.stereo else 1)
     except KeyboardInterrupt:
         return 130
     except (OSError, ValueError, subprocess.SubprocessError, struct.error, RecursionError,

@@ -30,6 +30,11 @@ python3 -I experiments/sample_kitchen/moss.py "$SK_FC_ARCHIVE" "$NEW_OUTPUT" \
   --launcher-sha256 "$SK_MOSS_SHA256"
 ```
 
+For stereo add `--stereo` to this standalone command. It requires **all nine**
+originals to be stereo. Without it the command accepts mono only. Mixed maps,
+PCM24 and 48 kHz are refused. No reduced copies are made. Browser and
+conversion-plan eligibility remain mono only.
+
 The launcher basename must be `ConvertWithMoss`. Choose an unused `.X7L` name.
 The internal preset stays SK_Nine. A successful run prints the output digest.
 If interrupted check the destination before retrying. Publication uses a new
@@ -40,9 +45,10 @@ or assume the instrument will sound identical.
 ## Checks and limits
 
 * Exact browser ZIP32 layout, stored entries and CRCs, up to 24 MiB. Nine
-  distinct plain mono PCM16 44.1 kHz WAVs, standard 44-byte header, up to
-  30 seconds each. Only the previously tested one-second diagnostic has a
-  known output pin. Other compliant maps are experimental. The command
+  distinct plain PCM16 44.1 kHz WAVs, standard 44-byte header. The same
+  2,646,000 PCM byte ceiling allows 30 seconds mono or 15 seconds stereo per
+  file. Only the one-second diagnostic sets below have known output pins.
+  Other compliant maps are experimental. The command
   reconstructs canonical project metadata and SFZ including all bounds,
   verifies WAV hashes and checks the recorded pitch hints against roots.
   It does not remeasure pitch or validate who recorded the notes or their
@@ -55,7 +61,7 @@ or assume the instrument will sound identical.
   single-thread CLI, not a sandbox. Use a trusted stable filesystem and
   installation. It does not constrain total disk use, hostile same-user
   races, detached children, or network behavior of third-party code.
-* Checks the observed 4.0.5 container profile, nine raw PCM payloads in
+* Checks the observed 4.0.5 container profile, nine mono or eighteen stereo PCM blocks in
   order, and nine exact note/velocity regions and PCM frames from each
   reverse read. Both reads use the same converter. They cannot establish
   Yamaha compatibility or effect, envelope or gain equivalence. Unexpected
@@ -71,7 +77,7 @@ The diagnostic ZIP SHA-256 is
 `6e77fe4cf8daa480164e785bcaa8173409f55b604a8354588c1fbd133716e2e4`.
 Both results must match the earlier standalone conversion SHA-256
 `4584592361709141c3a13ab0cf969d9b8f6bf42d3c1b7a508c42feb905ef902d`.
-This pilot still needs a fresh run against that installation before release.
+The Linux stereo pilot rechecked both mono runs with the pinned package.
 
 ## Reverse SFZ acceptance
 
@@ -88,6 +94,38 @@ Offline recheck used the original FC ZIP and the separate archived FB
 library. Its nine embedded PCM payloads agreed. Both archived reverse maps
 passed with the name adjustment and original WAVs supplied for the check.
 The FB library is not the FC output and never replaces the FC digest pin.
-The installed converter was unavailable for this revision. The prior
-16,384-pair check describes key and velocity coverage of the diagnostic
+The prior 16,384-pair check describes key and velocity coverage of the diagnostic
 regions only. It does not verify channel behavior or actual playback.
+
+## Standalone stereo evidence
+
+Set `SK_STEREO_ARCHIVE` in addition to the installation variables above
+to run the stereo CLI twice. The diagnostic uses the nine synthetic
+S16_44100 WAVs from FQ, renamed SK48v40.wav etc. without sample changes.
+It uses the FC layout and SK_Nine preset name. The worker and archive
+writer were exercised under Node, without a new browser session.
+
+| SHA-256 subject | Digest |
+|---|---|
+| Linux amd64 22.2.0 package | `b68906afb017d009f5606b1838f1d9686db50f1722292afa4a52df8a2bd43efe` |
+| Launcher | `e257e978f63e28d1d6ad4a1234513aa80353406d154aaaf298e3cf0fc9148fe9` |
+| FQ SHA256SUMS | `44bf7b4f273df1f792fb9b59523f9f57c688075261c4dc144401f9e1fa473846` |
+| FQ SK_S16_44100.X7L | `7d228170e447427240326d14d6e8846aba5a4673367776d079449633612378da` |
+| Stereo SK_Nine.zip | `ccbe262c0f1f1f6e4f5a4cd8d069e551aa988ba221aeb50348e7550f03effce7` |
+| Stereo SK_Nine.X7L | `83a3d519a9505a3a0ffb0760daac4e6dc4e8ae097b94c37e9d97f874a77025c8` |
+
+The output is 1,596,207 bytes. Compared with FQ, four variable labels
+shrank by five bytes each. Two fixed labels changed with NUL and space
+padding respectively. Only these labels, lengths and directory offsets
+differ. DWFM and DWIM are byte-identical.
+
+Stereo requires 18 distinct channel blocks, even across different takes.
+This deliberately refuses dual mono and repeated single sides. Each block
+must match the original little-endian words in ascending root, velocity,
+then left/right order. The extracted stereo inputs are discarded before
+the reverse runs. Each mode starts with the X7L as its sole input, checks
+the exact SFZ profile, the observed stereo WAV wrapper (20-byte fmt and
+empty LIST/INFO), and every interleaved PCM byte. Reject other wrappers
+even if they might be valid elsewhere. These checks establish sample
+preservation in this converter only. A separate review and actual isolated
+playback test are needed before any runtime integration.
