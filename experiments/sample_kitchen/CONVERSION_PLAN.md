@@ -1,6 +1,8 @@
 <!-- FILE: experiments/sample_kitchen/CONVERSION_PLAN.md -->
 # Library workflow preview
 
+For the two pinned diagnostic maps only, see the [manual JSON exchange](DIAGNOSTIC_EXCHANGE.md). The separate Linux command requires new operator approval.
+
 Open Designer → Sample Kitchen → **Could this map become a Yamaha library?**
 The panel checks the assigned formats. A partial project can still be saved
 and reopened with its originals. All nine assignments are required for

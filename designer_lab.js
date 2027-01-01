@@ -437,7 +437,93 @@
   const profile=el('profile'), placement=el('placement'), checkMap=el('check-map');
   const result=el('check-result'), approve=el('approve'), remote=el('remote'), simulate=el('simulate');
   let operation=null, review=null, expiry;
+  const fixturePins={
+    mono:['6e77fe4cf8daa480164e785bcaa8173409f55b604a8354588c1fbd133716e2e4',
+          '4584592361709141c3a13ab0cf969d9b8f6bf42d3c1b7a508c42feb905ef902d',801795],
+    stereo:['ccbe262c0f1f1f6e4f5a4cd8d069e551aa988ba221aeb50348e7550f03effce7',
+            '83a3d519a9505a3a0ffb0760daac4e6dc4e8ae097b94c37e9d97f874a77025c8',1596207]
+  };
+  const exchange=el('exchange'), request=el('request'), info=el('request-info');
+  const receipt=el('receipt'), library=el('library'), ticket=el('ticket');
+  const compare=el('compare'), comparison=el('comparison');
+  let pending=null, revision=0;
+  function resetComparison() {
+    revision++;
+    comparison.textContent='';
+  }
+  ticket.oninput=receipt.onchange=library.onchange=resetComparison;
+  function resetExchange() {
+    pending=null;
+    resetComparison();
+    exchange.hidden=el('return').hidden=true;
+    request.hidden=request.disabled=false;
+    ticket.value=receipt.value=library.value=info.textContent=el('command').textContent='';
+  }
+  function pinned() {
+    return currentReview() && review.worker==='local-linux-preview' &&
+      review.hash===fixturePins[review.profile][0];
+  }
+  request.onclick=async event=>{
+    if (!event.isTrusted || !pinned() || request.disabled || request.hidden) return;
+    const active=review, issued=Date.now();
+    request.disabled=true;
+    try {
+      const doc={schema:'sk-diagnostic-request/1',id:crypto.randomUUID(),profile:active.profile,
+        capability:active.capability,worker:active.worker,archive_sha256:active.hash,
+        destination:'separate-private-X7L/no-overwrite/no-install',output:'SK_Nine.X7L',
+        expected_sha256:fixturePins[active.profile][1],issued_ms:issued,expires_ms:issued+600000,
+        execution_authorized:false};
+      const hash=await checksum(doc);
+      if (active!==review || !pinned()) return;
+      const link=document.createElement('a');
+      link.download=doc.id+'.json';
+      const url=URL.createObjectURL(new Blob([canonical(doc)],{type:'application/json'}));
+      try { link.href=url; link.click(); }
+      finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
+      if (active!==review || !pinned()) return;
+      clearReview('Keep this map open. Changing it clears this check. No execution approved.');
+      pending={doc,hash};
+      exchange.hidden=el('return').hidden=false;
+      request.hidden=true;
+      info.textContent=doc.profile+' · approve before '+new Date(doc.expires_ms).toISOString()+
+        ' · request SHA-256 '+hash+'. Place the downloaded JSON in the prepared private Linux kit. '+
+        'From the trusted checkout run the command below. Check this digest before approving. '+
+        'Return the files and comparison ticket from the same successful run.';
+      el('command').textContent='python3 -B -m experiments.sample_kitchen.diagnostic_exchange '+link.download;
+    } catch {
+      if (active===review) info.textContent='Could not prepare the diagnostic request.';
+    } finally {
+      if (active===review) request.disabled=false;
+    }
+  };
+  compare.onclick=async event=>{
+    if (!event.isTrusted || !pending || compare.disabled) return;
+    const {doc,hash}=pending, rev=++revision, code=ticket.value;
+    const meta=receipt.files[0], output=library.files[0];
+    const current=()=>rev===revision && pending?.doc===doc && ticket.value===code &&
+      meta===receipt.files[0] && output===library.files[0] && !lab.closest('[hidden]') && !el('map').hidden;
+    compare.disabled=true;
+    comparison.textContent='Checking local bytes…';
+    try {
+      const size=fixturePins[doc.profile][2];
+      verify(/^[a-f0-9]{64}$/.test(code) && meta && meta.size>0 && meta.size<=4096 &&
+        output && output.size===size);
+      const raw=await meta.arrayBuffer();
+      verify(current() && await digest(raw)===code);
+      const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(raw);
+      const id=JSON.parse(text).ticket;
+      verify(typeof id==='string' && /^[a-f0-9]{64}$/.test(id) &&
+        text===canonical({schema:'sk-diagnostic-receipt/1',request_sha256:hash,ticket:id,
+          profile:doc.profile,destination:doc.destination,output:doc.output,sha256:doc.expected_sha256,
+          bytes:size,playback_verified:false}));
+      verify(current() && await digest(await output.arrayBuffer())===doc.expected_sha256);
+      if (current()) comparison.textContent='Receipt and pinned library bytes match this request. Origin, freshness and playback are unverified.';
+    } catch {
+      if (current()) comparison.textContent='No verified byte match. Check the terminal ticket, receipt and library for this request.';
+    } finally { compare.disabled=false; }
+  };
   function clearReview(message='') {
+    resetExchange();
     clearTimeout(expiry);
     review=null;
     approve.checked=remote.checked=false;
@@ -648,7 +734,8 @@
       if (op.cancelled || selected!==profile.value || worker!==placement.value ||
           lab.closest('[hidden]') || el('map').hidden) return;
       const capability=(selected==='stereo'?'FR':'FD-v2')+'/linux-amd64/ConvertWithMoss-22.2.0/44100-'+selected+'-PCM16';
-      review={worker,profile:selected,hash,deadline:performance.now()+120000};
+      review={worker,profile:selected,hash,capability,deadline:performance.now()+120000};
+      exchange.hidden=!pinned();
       result.textContent='Preview only · '+worker+' · '+capability+' · nine WAVs · 2 min to rehearse · ZIP SHA-256 '+hash;
       el('remote-label').hidden=worker!=='remote-linux-preview';
       el('rehearsal').hidden=false;
