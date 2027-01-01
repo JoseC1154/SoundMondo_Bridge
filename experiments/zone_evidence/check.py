@@ -1,6 +1,10 @@
 # FILE: experiments/zone_evidence/check.py
-"""Offline acoustic consistency check for two pinned artificial diagnostic maps."""
+"""Offline acoustic consistency check for pinned artificial diagnostic maps."""
 import argparse
+from io import BytesIO
+from zipfile import ZipFile
+
+from experiments.zone_evidence import tags
 import json
 from pathlib import Path
 
@@ -54,9 +58,15 @@ def features(x, rate, hz):
 def bank(raw):
     require(type(raw) is bytes and len(raw) <= 2*moss.MIB, "invalid archive size")
     pin = moss.sha(raw)
-    require(pin in PINS, "expected unchanged FC mono or FR stereo archive")
-    channels = PINS[pin]
-    files, _ = moss.validate(raw, channels)
+    if pin in tags.PINS:
+        # Only the two byte-exact GC archives. Never extract a supplied path.
+        channels = tags.PINS[pin]
+        with ZipFile(BytesIO(raw)) as z:
+            files = {name: z.read(name) for name in z.namelist()}
+    else:
+        require(pin in PINS, "expected unchanged FC, FR or GC diagnostic archive")
+        channels = PINS[pin]
+        files, _ = moss.validate(raw, channels)
     references, samples = {}, {}
     for root, *_ in moss.ROOTS:
         for strike, *_ in moss.STRIKES:
@@ -84,6 +94,38 @@ def identify(vector, references):
     evidence = dict(distance=best, margin=margin, tagged=tagged,
                     candidate=[*cell, side] if clear else None)
     return (cell, side) if clear else None, evidence
+
+
+def marker(x, rate, hz):
+    """Relative fundamental dips, independent of absolute gain."""
+    n = round(rate*.010)
+    t = np.arange(-n, n)
+    window = np.hanning(2*n)*np.exp(-2j*np.pi*hz*t/rate)
+
+    def amplitude(position):
+        return abs(np.sum(window*x[round(len(x)*position)+t]))
+
+    return np.array([1-2*amplitude(p)/max(1e-10, amplitude(p-.04)+amplitude(p+.04))
+                     for p in (.35, .65)])
+
+
+def marker_check(vector, dips, refs, samples):
+    # Advisory only. Require a distinct pair in every window and both dips.
+    def pair(ratios):
+        order = ratios.argsort()
+        if ratios[order[-2]] < .045 or ratios[order[-3]] > .015:
+            return None
+        return sorted(int(i+2) for i in order[-2:])
+
+    peaks = pair(vector[0])
+    if peaks and all(pair(row) == peaks for row in vector):
+        for cell, channels in refs.items():
+            for side, (template, _, _, _) in enumerate(channels):
+                if pair(template.mean(axis=0)) == peaks:
+                    source = marker(samples[cell][:, side], tags.RATE, frequency(cell[0]))
+                    if np.max(abs(dips-source)) < .04:
+                        return cell, side
+    return None
 
 
 def decode(raw, rate, channels):
@@ -114,6 +156,7 @@ def assess(archive, raw, *, note, velocity, rate, channels, processing):
     def outcome(status, reason):
         return dict(report, status=status, reason=reason)
 
+    gc = report["archive_sha256"] in tags.PINS
     peak = np.max(abs(x), axis=0)
     if peak.max() >= .999:
         return outcome("fail", "clipping risk")
@@ -153,6 +196,12 @@ def assess(archive, raw, *, note, velocity, rate, channels, processing):
         starts.append(start)
         vector, env, residual, peaks = features(y[start:start+duration], rate, hz)
         match, info = identify(vector, refs)
+        if gc:
+            dips = marker(y[start:start+duration], rate, hz)
+            hint = marker_check(vector, dips, refs, samples)
+            info.update(dips=dips.tolist(), marker_hint=[*hint[0], hint[1]] if hint else None)
+            if hint is None or (match and hint != match):
+                warnings.append("temporal and harmonic tags inconclusive")
         matches.append(match)
         _, template, _, _ = refs[expected][side]
         attack = float(abs(template[0]-env[0]))

@@ -1,7 +1,7 @@
 <!-- FILE: experiments/zone_evidence/README.md -->
 # Nine-zone audio evidence
 
-Read-only single-print consistency check for the original FC mono and FR stereo
+Read-only single-print check for the GC controls below and the original FC mono and FR stereo
 [diagnostic ZIPs](../sample_kitchen/MOSS.md). Input is one already available
 authorized test print and the unchanged ZIP. No converter, playback, device
 access, writes, automatic gain or source authentication. Results here are
@@ -24,7 +24,7 @@ The other four tests use no files. SK_FC_ARCHIVE must match
 `6e77fe4cf8daa480164e785bcaa8173409f55b604a8354588c1fbd133716e2e4`,
 SK_STEREO_ARCHIVE must match
 `ccbe262c0f1f1f6e4f5a4cd8d069e551aa988ba221aeb50348e7550f03effce7`.
-ZIP identity is checked before parsing. The existing moss validator checks the
+ZIP identity is checked before parsing. For FC and FR the existing moss validator checks the
 manifest, exact map and WAV inventory. No arbitrary samples are accepted as references.
 
 ## Conditions for a future separately approved test
@@ -100,3 +100,63 @@ and FC can share harmonic patterns after gain scaling. Always verify package
 and channel provenance separately. For a future independent fixture, give
 every cell and side two distinct overtone ratios plus a short, low-depth,
 cell-specific amplitude marker. Requalify that new map separately before use.
+
+## GC controls for a later audition
+
+From the repository root, generate into an unused directory and run synthetic controls.
+
+```sh
+python3 -B -m experiments.zone_evidence.tags GC-new
+python3 -B -m unittest -v experiments.zone_evidence.test_tags
+python3 -B -m experiments.zone_evidence.check GC-new/SK_GCS1.zip PRINT.wav --note 60 --velocity 80 --rate 48000 --channels 2
+```
+
+These two exact ZIP hashes in tags.py pin nine original WAVs and one SFZ
+each. They are separate from the Sample Kitchen converter allowlist. Each
+one-second 44.1 kHz PCM16 signal has a 1.5 ms entrance, 6 ms taper and
+a fundamental scaled by .10, .19 or .28 for increasing strikes. All 27
+mono, left and right signatures use different pairs of harmonics 2–9,
+plus two independently coded amplitude dips at 35% and 65% of duration.
+The relative positions and harmonic numbers survive simple pitch shifts.
+
+A GC marker_hint gives [root, strike center, zero-based channel] only when
+all three spectral windows agree on the pair and both measured fundamental
+dips agree within .04 of the reference. A missing or conflicting marker
+vetoes a dry pass. A hint cannot override the original checks or establish
+source identity. The older mono 60/80 uncertainty remains unresolved for
+the old pack. No previous threshold changed.
+
+Synthetic controls passed 18 centers and 32 key/velocity join combinations.
+No pass on 68 wrong strikes, 32 transposed neighbor roots, nine swaps,
+two wrong pitches, two damaged dips or four active exclusions. Four quiet
+exclusions stayed uncertain. With .51 gain, additional 25/55 ms fades and
+a [1,4,6,4,1]/16 smoothing filter, all 42 trials retained ordered hints
+and stayed uncertain. Stronger filtering, different envelopes, latency or
+channel mixing may obscure the tags or violate timing.
+
+### Offline conversion and supervised checklist
+
+The local review harness used pinned ConvertWithMoss 22.2.0 twice per
+name with the existing SFZ forward options and new library labels. Both
+builds matched per format. Waveform and Performance reverse reads agreed
+on the full maps and all 36 returned WAVs had the expected container and
+ordered PCM. These are same-converter checks. Performance SFZ reports
+attack about 33 ms, release 700 ms, velocity tracking and an enveloped
+low-pass filter. Default to unknown processing even with effects off.
+
+| Separate X7L | Bytes | SHA-256 |
+|---|---:|---|
+| SK_GCM1.X7L | 801795 | 63bbaf8f709b7a673b6ca8b7f62efd0b914277eeb2c6355ae08fc6e97d83b2dd |
+| SK_GCS1.X7L | 1596207 | a1c502372fce324a8d7b8ca68355ae09f7c2d23ec576f60827b3830a8b88d36d |
+
+1. After independent review and explicit approval, check the installed
+   ESP version supports the format, back up, confirm free space and a
+   vacant isolated destination for one library. Stop on name collision,
+   replacement, merge or uncertain isolation. Names alone cannot ensure safety.
+2. Confirm the selected label and channel routing at low level. Start at
+   60/80, then cover the centers, joins 54/55 and 66/67 at strikes
+   60/61 and 100/101, and bracket 47/73 as above. Keep one print per
+   event. Leave stereo routes intact even if mono consistency is unavailable.
+3. Record actual observed behavior separately. M6 needs separate approval
+   and the same checks. No Store or changes to existing libraries or routes.
+   Neither platform has been tested with these packs.
