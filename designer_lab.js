@@ -172,7 +172,7 @@
   function showTrim(data,selected,expected) {
     const {sample,peaks,original}=data;
     if (!sample || !peaks) return;
-    edit={sample,peaks,original,selected,expected};
+    edit={sample,peaks,original,selected,expected,reviewOnly:!!data.review};
     trim.hidden=false;
     const {length,rate}=sample;
     for (let i=0;i<10;i++) {
@@ -235,7 +235,7 @@
     root.value='';
     reset('Confirm your rights to choose a WAV.');
   }
-  function describe(s,expected) {
+  function describe(s,expected,review) {
     const db=x=>x ? (20*Math.log10(x)).toFixed(2) : '−∞';
     const lines=[
       (s.bits===32?'Float32':'PCM'+s.bits)+' · '+s.rate+' Hz · '+(s.channels===1?'Mono':'Stereo')+
@@ -244,7 +244,16 @@
       s.rails ? 'Possible clipping · '+s.rails+' samples at or beyond full scale.' :
         !s.peak ? 'Digital silence.' : s.rms<.001 ? 'Very quiet · below −60 dBFS RMS.' : 'No full-scale samples detected.'
     ];
-    if (s.longAdvice) {
+    if (review) {
+      const midi=69+12*Math.log2(review.hz/440);
+      lines.push('Manual review only · possible '+review.hz.toFixed(2)+' Hz · nearest MIDI '+Math.round(midi)+
+        '. Harmonic balance varies. Pitch unverified. Assignment blocked.');
+      if (expected!=='' && Math.abs(midi-Number(expected))>.35)
+        lines.push('Check the declared root. It differs from this estimate.');
+      lines.push('Check the octave by ear. Inspect the steady section near '+
+        (review.start/s.rate).toFixed(2)+'–'+(review.end/s.rate).toFixed(2)+
+        ' s. Reanalyze a separate dry take before assigning. Quiet margins and brief changes may be missed.');
+    } else if (s.longAdvice) {
       const a=s.longAdvice;
       lines.push('Pitch hint only · '+a.hz.toFixed(2)+' Hz across '+a.count+' overlapping windows ('+
         (a.first/s.rate).toFixed(4)+'–'+(a.end/s.rate).toFixed(4)+' s). Quiet margins at or below −60 dBFS peak are unverified. Brief changes or octave errors can escape detection. No root or velocity verified. Mapping requires a separate root check.');
@@ -260,6 +269,8 @@
           (cents>0?'+':'')+cents.toFixed(1)+' cents from MIDI '+expected+'.');
       }
     }
+    if (!s.hz && !s.longAdvice && !review && !s.overBudget)
+      lines.push('Below 80 Hz is outside the pitch check. Map roots are MIDI 48, 60 and 72.');
     return lines.join('\n');
   }
   rights.onchange=()=>rights.checked ? reset('Choose a WAV and optionally select its expected root.') : discard();
@@ -282,9 +293,9 @@
         if (data) showTrim(data,selected,expected);
       };
       timer=setTimeout(()=>finish('Analysis timed out. Try a shorter note.'),15000);
-      worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected) : data.error || 'Analysis unavailable.',data);
+      worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected,data.review) : data.error || 'Analysis unavailable.',data);
       worker.onerror=worker.onmessageerror=()=>finish('Analysis unavailable. Select the WAV again.');
-      worker.postMessage({sampleNote:true,file:selected,mapCheck:['48','60','72'].includes(expected)});
+      worker.postMessage({sampleNote:true,reviewNote:true,file:selected,mapCheck:['48','60','72'].includes(expected)});
     } catch { reset('Local worker unavailable.'); }
   };
   // Each assigned entry references the transferred analysis snapshot directly.
@@ -372,7 +383,9 @@
     assign.hidden=!!reason;
     attest.disabled=!!reason;
     assign.textContent=current?'Replace with original':'Assign original';
-    el('candidate').textContent=reason || 'Incoming · '+summary({name:edit.selected.name,sample:edit.sample});
+    el('candidate').textContent=edit?.reviewOnly && target && reason
+      ? 'Manual review only. This take cannot be assigned. Check the pitch report above.'
+      : reason || 'Incoming · '+summary({name:edit.selected.name,sample:edit.sample});
     el('declaration').textContent=reason?'Select an eligible recording to confirm.':
       'I authorize '+(current?'replacing this slot with':'assigning')+' this original at MIDI '+
       target.root+', strike '+target.strike+'.';

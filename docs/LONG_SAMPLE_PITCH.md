@@ -102,3 +102,48 @@ inspector withheld pitch. The first left window had a 522.55 Hz peak,
 261.78 Hz period estimate and only 38% fundamental power. Independent
 one-second channel spectra peaked at 523 and 262 Hz. A local correlation
 peak near middle C alone cannot establish continuous pitch through this decay.
+
+## Manual review for changing harmonics
+
+The local inspector can show **Manual review only** after a strict refusal.
+Check the octave by ear, inspect the indicated section and analyze a separate
+dry isolated take for mapping. The interval marks the longest run of windows
+with strong fundamental energy. It is not a recommended edit or a guarantee
+that trimming would qualify. The selected root can produce a mismatch warning
+after estimation. It cannot set the measured frequency.
+
+This optional worker reply is outside the sample used for assignment.
+It never fills the strict fields, enables a tile or changes saved projects.
+Project reopening requests only the original analysis. Below 80 Hz is outside
+the strict estimator. The grid still uses MIDI 48, 60 and 72.
+
+### Evidence limits
+
+* Consider only files lasting 1–6 seconds with at least 0.8 s of activity.
+  Reject full-scale samples or RMS below −60 dBFS. Check the complete span
+  between first and last samples exceeding 0.001, including internal dips.
+  Quieter margins outside the span are unverified.
+* Limit the additional pass to 140 overlapping 4,096-frame windows per
+  channel and stereo mean. Require the independent period estimate in
+  120–550 Hz throughout, overall spread below 0.5%, at least 98% harmonic
+  power, at most 1% below and at least 15% in the first and third combined.
+  Retain the channel balance check and absolute frame floor. The strongest
+  peak must agree within 0.8% with one of the first four harmonics.
+* All views must share a continuous 0.6 s interval with fundamental power
+  at least 70% and the strongest peak at the fundamental. Also require
+  evidence of changing dominance elsewhere. Persistent octave dominance
+  alone cannot qualify.
+* Full-period normalized residual must stay at or below 0.02 except for
+  the first attack window, capped at 0.10 with the first six averaging
+  at most 0.02. Half-period residual must reach 0.25 throughout to check for
+  odd harmonics. Compare both boundary cycles with their neighbors using
+  a local lag search within about 8%. Require correlation of at least 0.8
+  and lag agreement within 1.5% or one sample, whichever is larger.
+* These are conservative engineering screens. Octave ambiguity, very short
+  changes, synchronized layers and natural pitch drift remain unresolved.
+  The existing 15 s timeout still applies. No automatic low-register support,
+  instrument recognition or gain control is provided.
+
+Run `CHROMIUM_PATH=/path/to/chromium python3 -B -m unittest test_harmonic_review test_sample_project`.
+Run `node test_review_edges.cjs` with an optional trusted prior worker path
+to compare strict decisions. All committed tests use synthetic signals.

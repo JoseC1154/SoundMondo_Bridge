@@ -363,7 +363,11 @@ self.onmessage=async ({data})=>{
       const plain=buffer.byteLength===44+size+(size&1) &&
         (audio.bits===16 || (audio.bits===24 && audio.length<=30*audio.rate));
       const original=plain ? buffer : null;
-      return self.postMessage({sample,peaks:audio.peaks,original},plain ? [buffer] : []);
+      const reply={sample,peaks:audio.peaks,original};
+      // Optional inspector evidence only. Never populate sample.hz or longAdvice here.
+      if (data.reviewNote===true && !sample.hz && !sample.longAdvice)
+        reply.review=harmonicReview(audio,sample);
+      return self.postMessage(reply,plain ? [buffer] : []);
     }
     const audio=decode(await file.arrayBuffer());
     if (data.movement===true) return self.postMessage({motion:movement(audio,range,data.demo===true)});
@@ -726,4 +730,91 @@ function localCycles(x,rate,hz,first,last) {
     }
   }
   return true;
+}
+
+// Secondary evidence for a changing harmonic envelope. Independent of the
+// declared key. Only inspect 1–6 s files, at most 140 windows × three views.
+function harmonicReview({rate,tracks,length,channels},{rms,rails}) {
+  if (length<rate || length>6*rate || rails || rms<.001) return null;
+  let first=length,last=-1;
+  for (const x of tracks) {
+    const i=x.findIndex(v=>Math.abs(v)>.001);
+    if (i<0) return null;
+    first=Math.min(first,i);
+    last=Math.max(last,x.findLastIndex(v=>Math.abs(v)>.001));
+  }
+  const span=last+1-first;
+  if (span<.8*rate) return null;
+  const views=tracks.slice();
+  if (channels===2) views.push(tracks[0].map((v,i)=>(v+tracks[1][i])/2));
+  const steps=Math.ceil((span-N)/(N/2)), periods=[];
+  let anchor=null, start=0, end=0, varying=false;
+  for (let j=0;j<=steps;j++) {
+    const at=first+Math.round(j*(span-N)/steps);
+    const rows=views.map(x=>pitchEvidence(x.subarray(at,at+N),rate));
+    const floor=Math.max((.0002*N)**2,.01*Math.max(...rows.map(r=>r.power)));
+    let clear=true;
+    for (const r of rows) {
+      if (!r.peak || r.period<120 || r.period>550 || r.power<floor ||
+          r.harmonic<.98 || r.below>.01 || r.fundamental+r.third<.15) return null;
+      const h=Math.round(r.peak/r.period);
+      if (h<1 || h>4 || Math.abs(r.peak/(h*r.period)-1)>.008) return null;
+      if (h!==1 || r.fundamental<.7) clear=false;
+      periods.push(r.period);
+    }
+    if (!clear) {
+      varying=true;
+      anchor=null;
+    } else {
+      if (anchor===null) anchor=at;
+      if (at+N-anchor>end-start) { start=anchor; end=at+N; }
+    }
+  }
+  if (!varying || end-start<.6*rate || Math.max(...periods)/Math.min(...periods)>=1.005) return null;
+  const hz=periods.sort((a,b)=>a-b)[Math.floor(periods.length/2)];
+  if (!views.every(x=>reviewCycles(x,rate,hz,first,last))) return null;
+  return {hz,start,end};
+}
+
+// Separate from the strict assignment test. Retain full-period continuity
+// after the first attack window and require odd partials throughout.
+function reviewCycles(x,rate,hz,first,last) {
+  const lag=rate/hz, width=Math.ceil(Math.max(rate/100,2*lag));
+  // The first and last cycles have little weight in a Hann window. Check
+  // their best local lag in both directions, allowing an amplitude ramp.
+  for (const dir of [1,-1]) {
+    const edge=dir===1 ? first : last;
+    let best=-1, period=0;
+    for (let d=Math.floor(.92*lag);d<=Math.ceil(1.08*lag);d++) {
+      let aa=0,bb=0,ab=0;
+      for (let i=0;i<Math.round(lag);i++) {
+        const a=x[edge+dir*i], b=x[edge+dir*(i+d)];
+        aa+=a*a; bb+=b*b; ab+=a*b;
+      }
+      const correlation=ab/Math.sqrt(aa*bb);
+      if (correlation>best) { best=correlation; period=d; }
+    }
+    if (best<.8 || Math.abs(period-lag)>Math.max(1,.015*lag)) return false;
+  }
+  const span=last+1-width-Math.ceil(lag)-first;
+  const steps=Math.ceil(span/Math.floor(width/2));
+  let attack=0;
+  for (let j=0;j<=steps;j++) {
+    const start=first+Math.round(j*span/steps);
+    for (const delay of [lag,lag/2]) {
+      const d=Math.floor(delay), frac=delay-d;
+      let power=0, diff=0;
+      for (let i=start;i<start+width;i++) {
+        const a=x[i], b=x[i+d]*(1-frac)+(frac ? x[i+d+1]*frac : 0);
+        power+=a*a+b*b;
+        diff+=(a-b)**2;
+      }
+      if (!(power>0)) return false;
+      if (delay===lag) {
+        if (diff>(j===0 ? .1 : .02)*power) return false;
+        if (j<6) attack+=diff/power;
+      } else if (diff<.25*power) return false;
+    }
+  }
+  return attack/6<=.02;
 }
