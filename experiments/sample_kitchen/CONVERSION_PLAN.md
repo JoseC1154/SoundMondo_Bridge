@@ -4,23 +4,40 @@
 Open Designer → Sample Kitchen → **Could this map become a Yamaha library?**
 The panel checks the assigned formats. A partial project can still be saved
 and reopened with its originals. All nine assignments are required for
-[portable export](../../docs/SAMPLE_PROJECT.md). Stereo, 48 kHz and PCM24
-maps remain portable when accepted by the existing map. Nothing is resampled
-or reduced to 16 bits. An explicit download shows the SHA-256 of the ZIP
-prepared in memory. Verify the saved file separately. Hashing may require
-another archive-sized buffer in addition to the existing 64 MiB map budget.
+[portable export](../../docs/SAMPLE_PROJECT.md). PCM24 and 48 kHz remain
+portable. The tested converter reduces 24-bit precision or resamples 48 kHz,
+so those sources cannot enter exact conversion review. This preview makes no
+reduced copies. Existing project and ZIP formats are unchanged.
+
+Choose the profile for all nine plain 44.1 kHz PCM16 WAVs. Mono is the default
+(30 seconds each). Explicit stereo selection requires 15 seconds or less each
+and 18 distinct channel blocks. Even dual mono fails this conservative check.
+Both allow 2,646,000 PCM bytes per original and a 24 MiB ZIP. Select the
+simulated placement and press **Check originals locally**. This rebuilds the
+portable archive in memory, checks the assignments and rounded pitch hints,
+hashes every original, and displays the ZIP digest and simulated capability.
+The stereo check hashes each side separately without changing interleaving
+in the original. Review can require a second ZIP-sized buffer while hashing.
+
+Rehearse once within two minutes or cancel. A simulated remote job requires
+a second checkbox for the recordings. This is never permission for a real
+upload. Changes to the map or profile invalidate the review. Saving and
+reopening use separate permissions. Only the explicit portable download
+creates a ZIP for the user. Verify that saved file separately.
 
 ## Offline rehearsal
 
 The panel runs locally. It does not call the Python model. The model accepts
 only in-memory bytes and two fixed placement labels. There is no connected
 worker, upload, runner, service, storage, output release or installation.
-The [Linux experiment](MOSS.md) is separate. Its exact reference is a nine-note
-diagnostic. macOS execution remains blocked.
+The [Linux experiment](MOSS.md) is separate. Its two pinned diagnostic
+pairs cover mono and stereo. macOS execution remains blocked.
 
 * Create one conversion_plan.Preview per session. Call prepare(raw, worker)
   on each change, including failed selections, or stop the current review.
-  This replaces any old job. The full FD validator checks the ZIP, nine WAV
+  This replaces any old job. Pass the keyword `capability=plan.STEREO` to
+  both prepare and consume for stereo. Omitting it selects mono and cannot
+  consume a stereo approval. The FD/FR validator checks the ZIP, nine WAV
   digests, SFZ regions, recorded pitch hints and canonical manifest. Source
   rights, pitch accuracy and the strike are declarations. Passing the input
   profile cannot establish playback or conversion success.
@@ -37,7 +54,8 @@ diagnostic. macOS execution remains blocked.
   stop(binding) cancels and stop(binding, "failed") ends a failed attempt.
   There is no retry without a fresh review.
 * compare_fixture(binding, payload) accepts only the independently pinned FC
-  diagnostic input and corresponding output hash. Its terminal state is
+  mono or FR stereo input and its matching output length and hash. The FQ
+  stereo library has different names and cannot stand in for the FR output. Its terminal state is
   fixture-bytes-only. A repeated call, substituted bytes, wrong binding or
   unpinned pair is refused. Identical bytes cannot prove a new render or job.
   No new audio or X7L is produced.
@@ -58,3 +76,9 @@ Run the offline checks from the repository root with
 and `node --test test_conversion_plan.cjs`. The Node tests simulate the DOM
 and use the existing analyzer and map handlers. Full browser regression
 still requires Chromium.
+
+For fixture rechecks, set `SK_FQ_WAV_DIR` to the original FQ S16_44100/source
+directory before the Node suite. This also checks the review and portable
+ZIP against the FR input pin. Set `SK_REVIEW_ZIP` and `SK_REVIEW_X7L` to
+the saved FR files before the Python suite. Repeat with the FC pair. These
+tests read synthetic fixtures only and never launch a converter.

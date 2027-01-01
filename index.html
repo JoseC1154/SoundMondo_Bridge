@@ -2105,7 +2105,27 @@ iframe{display:none}
                   <p role="status" id="lab-zip-status"></p>
                   <details id="lab-conversion">
                     <summary>Could this map become a Yamaha library? · Workflow preview</summary>
+                    <label>Conversion profile
+                      <select id="lab-profile" autocomplete="off">
+                        <option value="mono">PCM16 mono · 44.1 kHz · ≤30 s</option>
+                        <option value="stereo">PCM16 stereo · 44.1 kHz · ≤15 s</option>
+                      </select>
+                    </label>
+                    <label>Simulated worker
+                      <select id="lab-placement" autocomplete="off">
+                        <option value="local-linux-preview">Local Linux</option>
+                        <option value="remote-linux-preview">Remote Linux</option>
+                      </select>
+                    </label>
                     <p id="lab-fit" role="status"></p>
+                    <button id="lab-check-map" type="button" disabled>Check originals locally</button>
+                    <p id="lab-check-result" role="status" style="overflow-wrap:anywhere"></p>
+                    <div id="lab-rehearsal" hidden>
+                      <label><input type="checkbox" autocomplete="off" id="lab-approve"> Rehearse approval for this ZIP and profile only.</label>
+                      <label id="lab-remote-label" hidden><input type="checkbox" autocomplete="off" id="lab-remote"> Simulate separate permission to send these nine recordings remotely. Nothing leaves this browser.</label>
+                      <button type="button" id="lab-simulate" disabled>Rehearse once</button>
+                      <button type="button" id="lab-revoke">Cancel review</button>
+                    </div>
                     <p>Test profile · Linux x64 with ConvertWithMoss 22.2.0. No worker connected. No audio sent or converted.</p>
                     <p>Proposed output · separate private legacy X7L, no replacement or installation. Requested Library and Performance names · SK_Nine for both. Actual internal names unknown. Check both for conflicts before installing. Renaming the file cannot prevent a name collision.</p>
                     <p id="lab-fingerprint" style="overflow-wrap:anywhere" role="status"></p>

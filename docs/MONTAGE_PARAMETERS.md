@@ -167,8 +167,33 @@ Set `SMBRIDGE_INSPECT_FIXTURE` to the private player edit for the optional
 CLI regression. In the local Bridge, import a .syx in **Library**, open **Editor**, select
 the snapshot and choose **Inspect snapshot**. Only this action posts the
 selected bytes to the same loopback origin at `/api/editor-inspect`.
-The endpoint accepts four exact byte lengths with a three-second body
-deadline. It never opens a supplied path or saves the request. The view
+The endpoint retains the three-second body deadline. Alongside those
+four structural profiles, Editor and Home support three exact SHA-256
+identities at two additional lengths via `editor_snapshot.inspect_editor`.
+The CLI, Expression audit and Sync allowlists are unchanged.
+
+| Source | Bytes / packets | Additional read-only checks |
+|---|---|---|
+| Classic 80's DX7 EP factory | 15,942 / 241 | Part 1 FM-X Algorithm 13, OP7 level 80, Reverb Send 12 |
+| Velvet Relay EP draft | 15,942 / 241 | Same stored title and algorithm, OP7 level 72, Reverb Send 21 |
+| Dusk Glass EP draft | 25,541 / 379 | Part 1 AWM2 volume/reverb/variation 36/54/0, Part 2 FM-X Algorithm 67, OP1 level 64, both keyboard-controlled and unmuted |
+
+See the [reviewed identities](../README.md#midi-and-private-sounds) and
+[native field evidence](../experiments/native_part/READBACKS.md). Every
+packet must pass framing and checksum checks. Both optional Common rows,
+98 shared rows per Part and complete expected engine inventories are required
+for these exact identities, along with bulk version 1.2.0 and valid stored
+fields. A changed copy, unsupported revision or contradiction yields no
+settings. Sparse native captures remain unqualified. Missing slot evidence
+never implies a vacant Part. Operator level cannot establish loudness or
+carrier role.
+
+Run `python3 -B -m unittest test_editor_snapshot` for synthetic HTTP and
+simulated Editor/Home coverage. Only tests substitute synthetic identities.
+Private confirmation still requires inspecting the three exact original
+files offline with no instrument connected and checking the table above.
+
+The endpoint never opens a supplied path or saves the request. The view
 checks the returned digest, renders text only and clears when the source
 changes or leaves the queue. It cannot observe subsequent changes to the
 file on disk or the instrument. Reimport the new snapshot to inspect it.

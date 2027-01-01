@@ -32,8 +32,8 @@ python3 -I experiments/sample_kitchen/moss.py "$SK_FC_ARCHIVE" "$NEW_OUTPUT" \
 
 For stereo add `--stereo` to this standalone command. It requires **all nine**
 originals to be stereo. Without it the command accepts mono only. Mixed maps,
-PCM24 and 48 kHz are refused. No reduced copies are made. Browser and
-conversion-plan eligibility remain mono only.
+PCM24 and 48 kHz are refused. No reduced copies are made. The separate
+[workflow preview](CONVERSION_PLAN.md) can rehearse either profile locally.
 
 The launcher basename must be `ConvertWithMoss`. Choose an unused `.X7L` name.
 The internal preset stays SK_Nine. A successful run prints the output digest.

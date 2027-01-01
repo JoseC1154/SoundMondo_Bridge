@@ -155,6 +155,23 @@
     const run = $('inspect-run'), status = $('inspect-status'), result = $('inspect-result');
     $('inspect-controls').hidden = false;
     const layouts = new Map([[17522,1],[29171,2],[79975,8],[82025,8]]);
+    // Editor-only exact identities. The factory and draft have the same stored title.
+    const exact = new Map([
+      ['4fed25b9643a690a49b51a1e22e57a2f6a35a6a8d22c209f8cb60f23089d6a9a',
+        {id:'factory', label:'Factory source for Velvet Relay', level:80, send:12}],
+      ['c3b4a81dc1d275df2e27409762a496b6fc9ee1f3e977519abcae5dc9ecebff12',
+        {id:'relay', label:'Velvet Relay EP draft', level:72, send:21}],
+      ['5547e454c3ae686d1de0c7ff65cf5ea8669cb024d08cad7a5d38b4755b2741f4',
+        {id:'dusk', label:'Dusk Glass EP draft', level:64, send:54}]
+    ]);
+    const exactSizes = new Map([[15942,1],[25541,2]]);
+    function pinned(size,hash) {
+      const spec=exact.get(hash);
+      return spec && size===(spec.id==='dusk'?25541:15942) ? spec : null;
+    }
+    function details(fm) {
+      return 'Algorithm '+fm.algorithm+' · OP'+fm.operator+' level '+fm.level;
+    }
     let selected, pending;
     const origin=$('home-origin'), mix=$('home-mix'), slots=$('home-slots');
     const age=$('home-age'), clear=$('home-clear');
@@ -176,7 +193,8 @@
     };
     function display(report, label, hash, at, paired) {
       const common=report.common;
-      origin.textContent=label+' · SHA-256 prefix '+hash.slice(0,12);
+      const spec=exact.get(hash);
+      origin.textContent=label+(spec?' · '+spec.label:'')+' · SHA-256 prefix '+hash.slice(0,12);
       const tick=()=>{
         const seconds=Math.floor((Date.now()-at)/1000);
         age.textContent=(paired?'Captured ':'Inspected ')+new Date(at).toLocaleString()+
@@ -200,6 +218,7 @@
           box.dataset.present='';
           line(part.engine_family+' · '+(part.mute?'Muted':'Unmuted')+
             ' · Keyboard '+(part.keyboard_control?'on':'off'));
+          if (spec && part.fm) line(details(part.fm));
           line('Volume '+part.volume+' · Raw pan '+part.pan_raw);
           line('Reverb '+part.reverb_send+' · Variation '+part.variation_send+' · Dry '+part.dry_level);
         }
@@ -208,6 +227,8 @@
       mix.hidden=false;
     }
     async function inspect(bytes, hash, signal) {
+      const spec=pinned(bytes.byteLength,hash);
+      if (exactSizes.has(bytes.byteLength) && !spec) return null;
       const response=await fetch(location.origin+'/api/editor-inspect',{
         method:'POST',body:bytes.slice(0),headers:{'Content-Type':'application/octet-stream'},
         signal,redirect:'error',mode:'same-origin',cache:'no-store',credentials:'omit'
@@ -216,13 +237,24 @@
       if (!response.ok) throw Error();
       const data=await response.json();
       if (signal.aborted || data.sha256!==hash) throw Error();
-      return {report:data.report, fragment:cards(data.report,layouts.get(bytes.byteLength))};
+      const report=data.report;
+      if (spec) {
+        const dusk=spec.id==='dusk', first=report.parts[0], fm=report.parts.at(-1).fm;
+        if (report.evidence.source_sha256!==hash || report.evidence.profile!==spec.id ||
+            report.evidence.packets!==(dusk?379:241) ||
+            report.common.name!==(dusk?'Dusk Glass EP':"Classic 80's DX7 EP") ||
+            first.reverb_send!==spec.send || report.parts.at(-1).engine_family!=='FM-X' ||
+            fm.algorithm!==(dusk?67:13) || fm.operator!==(dusk?1:7) || fm.level!==spec.level ||
+            (dusk && (first.engine_family!=='AWM2' || 'fm' in first || first.volume!==36 ||
+              first.variation_send!==0 || report.parts.some(p=>p.mute || !p.keyboard_control)))) throw Error();
+      } else if (report.evidence.profile!==undefined || report.parts.some(p=>'fm' in p)) throw Error();
+      return {report,fragment:cards(report,layouts.get(bytes.byteLength)??exactSizes.get(bytes.byteLength),spec)};
     }
     const unsupported='Unsupported or malformed snapshot. No settings shown.';
     const failed='Inspection unavailable or response mismatch. No settings shown.';
     window.bridgeInspectHome=async(blob,label,at,current)=>{
       forget('Inspecting paired capture…');
-      if (!layouts.has(blob.size)) {origin.textContent=unsupported;return;}
+      if (!layouts.has(blob.size) && !exactSizes.has(blob.size)) {origin.textContent=unsupported;return;}
       const job=new AbortController(), token=home={paired:true,job};
       clear.disabled=false;
       const timer=setTimeout(()=>job.abort(),8000);
@@ -245,14 +277,16 @@
       pending = null;
       result.replaceChildren();
       selected = entries.find(e=>e.bytes && e.key === select.value);
-      run.disabled = !selected || !layouts.has(selected.bytes.byteLength);
+      const size=selected?.bytes.byteLength;
+      run.disabled = !selected || !(layouts.has(size) || pinned(size,selected.key.slice(6)));
       status.textContent = !selected ? 'Import a native .syx in Library, then choose a snapshot here.' :
-        run.disabled ? 'Unsupported size. Only four observed native layouts are covered.' :
+        run.disabled && exactSizes.has(size) ? 'Unrecognized revision. Matching size or title alone cannot identify a reviewed snapshot. No settings shown.' :
+        run.disabled ? 'Unsupported size. Missing or unrecognized Parts cannot be classified as empty.' :
         'Inspect sends this snapshot only to the local Bridge for read-only analysis.';
     }
     select.onchange = reset;
 
-    function cards(report, count) {
+    function cards(report, count, spec) {
       const level = n=>Number.isInteger(n) && n>=0 && n<=127;
       function card(parent, row, part) {
         const ids = row.enabled_controller_rows;
@@ -270,6 +304,7 @@
           box.append(el);
         };
         line((part ? 'Part '+part+' · '+row.engine_family : 'Common')+' · '+row.name,'h3');
+        if (spec && part && row.fm) line(details(row.fm));
         if (part) line('Keyboard Control '+(row.keyboard_control?'on':'off')+' · Mute '+(row.mute?'on':'off'));
         line('Volume '+row.volume+' · Raw pan '+row.pan_raw);
         if (part) line('Reverb send '+row.reverb_send+' · Variation send '+row.variation_send+' · Dry '+row.dry_level);
@@ -282,6 +317,12 @@
           report.parts.length!==count) throw Error();
       const fragment=document.createDocumentFragment(), grid=document.createElement('div');
       grid.className='part-grid';
+      if (spec) {
+        const heading=document.createElement('p');
+        heading.textContent=spec.label+' · Exact snapshot · '+report.evidence.packets+
+          ' checked packets. Unreported slots are unknown. Operator level does not establish loudness.';
+        fragment.append(heading);
+      }
       card(fragment,report.common,0);
       report.parts.forEach((part,i)=>card(grid,part,i+1));
       const limits=document.createElement('p');

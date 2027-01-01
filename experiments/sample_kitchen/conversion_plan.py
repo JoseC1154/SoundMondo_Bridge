@@ -9,9 +9,10 @@ from time import monotonic_ns
 from . import moss
 
 
-# Identity labels for two fictional placements of the same qualified profile.
+# Identity labels for two fictional placements. Capability must also be selected.
 PROFILES = ("local-linux-preview", "remote-linux-preview")
 CAPABILITY = "FD-v2/linux-amd64/ConvertWithMoss-22.2.0/44100-mono-PCM16"
+STEREO = "FR/linux-amd64/ConvertWithMoss-22.2.0/44100-stereo-PCM16"
 POLICY = "separate-private-X7L/no-overwrite/no-install"
 TTL_NS = 120_000_000_000
 _SEQUENCE = itertools.count(1)  # Correlation only, no identity across processes.
@@ -36,14 +37,18 @@ class Review:
         return moss.sha(moss.canonical(asdict(self)))
 
 
-def inspect(raw):
+def inspect(raw, *, capability=CAPABILITY):
     """Only the canonical FC archive profile. No claim about recorded pitch."""
     if type(raw) is not bytes or not 0 < len(raw) <= 24 * moss.MIB:
         raise ValueError("Expected a bounded nine-slot FC archive.")
+    if type(capability) is not str or capability not in (CAPABILITY, STEREO):
+        raise ValueError("Unknown conversion profile.")
+    stereo = capability == STEREO
     try:
-        moss.validate(raw)
+        moss.validate(raw, channels=2 if stereo else 1)
     except (ValueError, TypeError, struct.error, OverflowError, RecursionError) as exc:
-        raise ValueError("Check nine original 44.1 kHz mono PCM16 files, hashes and map.") from exc
+        profile = "stereo (15 s, 18 distinct sides)" if stereo else "mono (30 s)"
+        raise ValueError(f"Check nine original 44.1 kHz PCM16 files, {profile}, hashes and map.") from exc
     return moss.sha(raw)
 
 
@@ -66,15 +71,15 @@ class Preview:
         with self._lock:
             return self._current()
 
-    def prepare(self, raw, worker):
+    def prepare(self, raw, worker, *, capability=CAPABILITY):
         with self._lock:
             # Even a rejected replacement invalidates the old approval.
             self._state = "ineligible"
             self._review = None
             if type(worker) is not str or worker not in PROFILES:
                 raise ValueError("Unknown preview profile.")
-            digest = inspect(raw)
-            self._review = Review(next(_SEQUENCE), monotonic_ns()+TTL_NS, digest, worker)
+            digest = inspect(raw, capability=capability)
+            self._review = Review(next(_SEQUENCE), monotonic_ns()+TTL_NS, digest, worker, capability)
             self._state = "review"
             return replace(self._review)
 
@@ -94,13 +99,14 @@ class Preview:
                 raise ValueError("Require per-job consent and separate consent only for remote audio.")
             self._state = "approved"
 
-    def consume(self, binding, raw, worker):
+    def consume(self, binding, raw, worker, *, capability=CAPABILITY):
         """Simulate using the approval once. Nothing is dispatched."""
         with self._lock:
             self._check("approved", binding)
             self._state = "failed"
             if (type(worker) is not str or worker != self._review.worker or
-                    inspect(raw) != self._review.archive_sha256):
+                    type(capability) is not str or capability != self._review.capability or
+                    inspect(raw, capability=capability) != self._review.archive_sha256):
                 raise ValueError("Archive or worker changed.")
             if monotonic_ns() >= self._review.expires_ns:
                 self._state = "expired"
@@ -112,8 +118,12 @@ class Preview:
         with self._lock:
             self._check("consumed", binding)
             self._state = "failed"
-            if (self._review.archive_sha256 != moss.FC or type(payload) is not bytes
-                    or len(payload) != 801795 or moss.sha(payload) != moss.REFERENCE):
+            archive, size, expected = {
+                CAPABILITY: (moss.FC, 801795, moss.REFERENCE),
+                STEREO: (moss.STEREO_ARCHIVE, 1596207, moss.STEREO_REFERENCE),
+            }[self._review.capability]
+            if (self._review.archive_sha256 != archive or type(payload) is not bytes
+                    or len(payload) != size or moss.sha(payload) != expected):
                 raise ValueError("No verified fixture pair or result differs.")
             if monotonic_ns() >= self._review.expires_ns:
                 self._state = "expired"

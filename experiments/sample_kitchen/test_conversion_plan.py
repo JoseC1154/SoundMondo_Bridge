@@ -3,6 +3,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 import json
+import os
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -150,3 +152,62 @@ class Rehearsal(unittest.TestCase):
                         self.assertEqual(self.job.state, "fixture-bytes-only")
                     with self.assertRaises(ValueError):
                         self.job.compare_fixture(r.binding, data)
+
+    def test_explicit_capability(self):
+        stereo = pack(fixture(2).items())
+        for raw, cap in ((stereo, plan.CAPABILITY), (self.raw, plan.STEREO),
+                         (stereo, "stereo"), (self.raw, True)):
+            with self.assertRaises(ValueError):
+                self.job.prepare(raw, self.local, capability=cap)
+            self.assertEqual(self.job.state, "ineligible")
+        for raw, worker, cap in ((self.raw, self.remote, plan.STEREO),
+                                 (stereo, self.remote, plan.CAPABILITY),
+                                 (stereo, self.local, plan.STEREO)):
+            r = self.job.prepare(stereo, self.remote, capability=plan.STEREO)
+            self.assertEqual(r.capability, plan.STEREO)
+            self.job.approve(r.binding, consent=True, remote_audio=True)
+            with self.assertRaises(ValueError):
+                self.job.consume(r.binding, raw, worker, capability=cap)
+            self.assertEqual(self.job.state, "failed")
+
+    def test_stereo_consent_and_expiry(self):
+        raw = pack(fixture(2).items())
+        r = self.job.prepare(raw, self.remote, capability=plan.STEREO)
+        with self.assertRaises(ValueError):
+            self.job.approve(r.binding, consent=True)
+        r = self.job.prepare(raw, self.remote, capability=plan.STEREO)
+        self.job.approve(r.binding, consent=True, remote_audio=True)
+        self.clock.return_value = r.expires_ns
+        with self.assertRaises(ValueError):
+            self.job.consume(r.binding, raw, self.remote, capability=plan.STEREO)
+        self.assertEqual(self.job.state, "expired")
+
+    def test_invalid_stereo(self):
+        files = fixture(2)
+        key = "SK48v120.wav"
+        for wav in (fixture()[key], files[key][:-1], files[key][:-1]+b"!",
+                    files["SK60v120.wav"]):
+            with self.assertRaises(ValueError):
+                plan.inspect(pack({**files, key:wav}.items()), capability=plan.STEREO)
+        with self.assertRaises(ValueError):
+            plan.inspect(pack(list(files.items())[1:]), capability=plan.STEREO)
+
+    @unittest.skipUnless(os.getenv("SK_REVIEW_ZIP") and os.getenv("SK_REVIEW_X7L"),
+                         "optional existing offline diagnostic pair")
+    def test_existing_pair(self):
+        raw = Path(os.environ["SK_REVIEW_ZIP"]).read_bytes()
+        payload = Path(os.environ["SK_REVIEW_X7L"]).read_bytes()
+        cap = plan.STEREO if plan.moss.sha(raw) == plan.moss.STEREO_ARCHIVE else plan.CAPABILITY
+        for data in (payload[:-1]+bytes([payload[-1]^1]), payload):
+            r = self.job.prepare(raw, self.local, capability=cap)
+            self.job.approve(r.binding, consent=True)
+            self.job.consume(r.binding, raw, self.local, capability=cap)
+            if data != payload:
+                with self.assertRaises(ValueError):
+                    self.job.compare_fixture(r.binding, data)
+                self.assertEqual(self.job.state, "failed")
+            else:
+                self.job.compare_fixture(r.binding, data)
+                self.assertEqual(self.job.state, "fixture-bytes-only")
+                with self.assertRaises(ValueError):
+                    self.job.compare_fixture(r.binding, data)

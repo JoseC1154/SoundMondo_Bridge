@@ -374,13 +374,9 @@
     el('total').textContent=slots.size+'/9 filled · '+(9-slots.size)+' missing · '+
       bytes(total)+' WAV · '+bytes(pcm)+' raw PCM · '+bytes(mapLimit-total)+' available. '+
       (slots.size===9?'Ready for mapping review only. Verify each take by ear.':'Map incomplete.');
-    const fits=[...slots.values()].every(({sample:s})=>
-      s.bits===16 && s.channels===1 && s.rate===44100);
-    el('fit').textContent=slots.size!==9
-      ? (slots.size ? 'Save a partial JSON project. ' : '')+'Fill all nine slots for portable export. '+
-        (fits ? 'Conversion review requires a complete map.' : 'These takes cannot be converted. Use 44.1 kHz mono PCM16 originals.')
-      : fits ? 'Format fits the experimental 44.1 kHz mono PCM16 profile. The archive still needs independent validation.'
-        : 'Portable SFZ export only. Conversion requires 44.1 kHz mono PCM16 originals. No down-conversion.';
+    profile.value='mono';
+    placement.value='local-linux-preview';
+    showFit();
     el('fingerprint').textContent=slots.size===9 ? 'Download the portable ZIP to see its SHA-256.' : '';
     const current=target && slots.get(target.tile);
     el('stored').textContent=current?'Assigned · '+summary(current):target?'Empty slot.':'';
@@ -438,13 +434,64 @@
   const project=el('json'), wavs=el('wavs'), consent=el('consent');
   const resume=el('resume'), download=el('export'), progress=el('progress');
   const portable=el('zip'), exportStatus=el('zip-status');
-  let operation=null;
+  const profile=el('profile'), placement=el('placement'), checkMap=el('check-map');
+  const result=el('check-result'), approve=el('approve'), remote=el('remote'), simulate=el('simulate');
+  let operation=null, review=null, expiry;
+  function clearReview(message='') {
+    clearTimeout(expiry);
+    review=null;
+    approve.checked=remote.checked=false;
+    simulate.disabled=el('rehearsal').hidden=true;
+    result.textContent=message;
+  }
+  function fitError() {
+    if (slots.size!==9) return 'Save a partial JSON project. Fill all nine slots for portable export and review.';
+    const entries=[...slots.values()];
+    const wrong=test=>entries.some(({sample})=>test(sample));
+    if (wrong(s=>s.bits!==16 || s.rate!==44100))
+      return 'Portable SFZ export only. The converter reduces PCM24 to 16 bits and resamples 48 kHz to 44.1 kHz. Your originals stay unchanged.';
+    if (!['mono','stereo'].includes(profile.value) ||
+        !['local-linux-preview','remote-linux-preview'].includes(placement.value)) return 'Choose a supported profile and placement.';
+    const channels=profile.value==='stereo'?2:1;
+    if (wrong(s=>s.channels!==channels)) return 'Portable SFZ export only with this profile. Select the matching mono or stereo profile to review.';
+    if (entries.some(({sample:s,original})=>s.length*channels*2>2646000 ||
+        original.byteLength!==44+s.length*channels*2))
+      return 'Portable SFZ export only. Use plain WAVs up to 15 seconds stereo or 30 seconds mono.';
+    return '';
+  }
+  function showFit() {
+    el('fit').textContent=fitError() || 'Format fits the experimental 44.1 kHz '+profile.value+
+      ' PCM16 profile. Check originals before rehearsal.';
+    buttonsState();
+  }
+  profile.onchange=placement.onchange=()=>{
+    if (operation?.preview) operation.cancelled=true;
+    clearReview();
+    showFit();
+  };
+  function currentReview() {
+    return review && performance.now()<review.deadline && review.profile===profile.value &&
+      review.worker===placement.value && !fitError() && !lab.closest('[hidden]') && !el('map').hidden;
+  }
+  approve.onchange=remote.onchange=()=>{
+    simulate.disabled=!(currentReview() && approve.checked &&
+      remote.checked===(review.worker==='remote-linux-preview'));
+  };
+  simulate.onclick=event=>{
+    if (!event.isTrusted || !currentReview() || simulate.disabled || !approve.checked ||
+        remote.checked!==(review.worker==='remote-linux-preview')) return;
+    clearReview('Approval rehearsed once. Nothing sent, converted or installed.');
+  };
+  el('revoke').onclick=()=>clearReview('Review cancelled.');
+
   function buttonsState() {
+    checkMap.disabled=!!operation || !!job || !!fitError();
     resume.disabled=!!operation || !!job || !consent.checked || !project.files.length || !wavs.files.length;
     portable.disabled=!!operation || !!job || slots.size!==9;
     download.disabled=!!operation || !!job || !slots.size;
   }
   function cancelProject() {
+    clearReview();
     if (operation) {
       operation.cancelled=true;
       operation.stop?.();
@@ -543,39 +590,89 @@
     end.setUint32(16,offset,true);
     return new Blob([...parts,...directory,end],{type:'application/zip'});
   }
+  // Shared byte-for-byte ZIP builder. The review never creates a download URL.
+  async function buildArchive(op) {
+    const sides=new Set();
+    const rows=[], files=[], checked=new Map();
+    for (const tile of tiles) {
+      const cell=cells.get(tile), entry=slots.get(tile);
+      verify(entry && !assignmentError(entry,cell,checked));
+      checked.set(tile,entry);
+      const name='SK'+cell.root+'v'+cell.velocity+'.wav';
+      const hash=await digest(entry.original);
+      if (op.cancelled) return;
+      const row=describeSlot(tile,{...entry,name},hash);
+      if (op.preview) {
+        verify(Math.abs(1200*Math.log2(row.pitch_hint_hz/440)-100*(row.root-69))<=35,
+          'Rounded pitch hint exceeds the profile limit.');
+        if (row.channels===2) {
+          const src=new Uint8Array(entry.original,44), side=new Uint8Array(row.frames*2);
+          for (const offset of [0,2]) {
+            for (let i=0,j=offset;i<side.length;i+=2,j+=4) {
+              side[i]=src[j]; side[i+1]=src[j+1];
+            }
+            const id=await digest(side);
+            if (op.cancelled) return;
+            verify(!sides.has(id),'Stereo review requires 18 distinct channels. A channel repeats.');
+            sides.add(id);
+          }
+        }
+      }
+      rows.push(row);
+      files.push([name,new Uint8Array(entry.original)]);
+    }
+    const body=documentFor(rows);
+    const metadata_sha256=await checksum(body);
+    if (op.cancelled || job || lab.closest('[hidden]') || el('map').hidden ||
+        checked.size!==9 || [...checked].some(([t,e])=>slots.get(t)!==e)) return;
+    const sfz=rows.slice().sort((a,b)=>a.root-b.root || a.velocity-b.velocity)
+      .map(r=>'<region> sample='+r.name+' pitch_keycenter='+r.root+
+        ' lokey='+r.notes[0]+' hikey='+r.notes[1]+
+        ' lovel='+r.velocities[0]+' hivel='+r.velocities[1]).join('\n')+'\n';
+    const encoder=new TextEncoder();
+    files.push(['SK_Nine.sfz',encoder.encode(sfz)],
+      ['SK_Nine.json',encoder.encode(canonical({...body,metadata_sha256}))]);
+    return storedArchive(files);
+  }
+  checkMap.onclick=async event=>{
+    if (!event.isTrusted || operation || job || checkMap.disabled || fitError() ||
+        lab.closest('[hidden]') || el('map').hidden) return;
+    clearReview('Checking originals locally…');
+    const op=operation={preview:true}, selected=profile.value, worker=placement.value;
+    buttonsState();
+    try {
+      const archive=await buildArchive(op);
+      if (!archive || op.cancelled) return;
+      verify(archive.size<=24*1024*1024,'Archive exceeds 24 MiB.');
+      const hash=await digest(await archive.arrayBuffer());
+      if (op.cancelled || selected!==profile.value || worker!==placement.value ||
+          lab.closest('[hidden]') || el('map').hidden) return;
+      const capability=(selected==='stereo'?'FR':'FD-v2')+'/linux-amd64/ConvertWithMoss-22.2.0/44100-'+selected+'-PCM16';
+      review={worker,profile:selected,hash,deadline:performance.now()+120000};
+      result.textContent='Preview only · '+worker+' · '+capability+' · nine WAVs · 2 min to rehearse · ZIP SHA-256 '+hash;
+      el('remote-label').hidden=worker!=='remote-linux-preview';
+      el('rehearsal').hidden=false;
+      expiry=setTimeout(()=>clearReview('Review expired. Check originals again.'),120000);
+    } catch (error) {
+      if (!op.cancelled) clearReview(error.constructor===Error?error.message:'Cannot check originals.');
+    } finally {
+      operation=null;
+      buttonsState();
+    }
+  };
   portable.onclick=async event=>{
     if (!event.isTrusted || operation || job || slots.size!==9 || portable.disabled ||
         lab.closest('[hidden]') || el('map').hidden) return;
     if (!confirm('Include all nine original WAVs in a separate ZIP? Confirm you have permission to export them. Keep the archive private unless licensed to share.')) return;
+    clearReview();
     const op=operation={archive:true};
     buttonsState();
     exportStatus.textContent='Checking nine assigned originals…';
     try {
-      const rows=[], files=[], checked=new Map();
-      for (const tile of tiles) {
-        const cell=cells.get(tile), entry=slots.get(tile);
-        verify(entry && !assignmentError(entry,cell,checked));
-        checked.set(tile,entry);
-        const name='SK'+cell.root+'v'+cell.velocity+'.wav';
-        const hash=await digest(entry.original);
-        if (op.cancelled) return;
-        rows.push(describeSlot(tile,{...entry,name},hash));
-        files.push([name,new Uint8Array(entry.original)]);
-      }
-      const body=documentFor(rows);
-      const metadata_sha256=await checksum(body);
-      if (op.cancelled || job || lab.closest('[hidden]') || el('map').hidden ||
-          checked.size!==9 || [...checked].some(([t,e])=>slots.get(t)!==e)) return;
-      const sfz=rows.slice().sort((a,b)=>a.root-b.root || a.velocity-b.velocity)
-        .map(r=>'<region> sample='+r.name+' pitch_keycenter='+r.root+
-          ' lokey='+r.notes[0]+' hikey='+r.notes[1]+
-          ' lovel='+r.velocities[0]+' hivel='+r.velocities[1]).join('\n')+'\n';
-      const encoder=new TextEncoder();
-      files.push(['SK_Nine.sfz',encoder.encode(sfz)],
-        ['SK_Nine.json',encoder.encode(canonical({...body,metadata_sha256}))]);
+      const archive=await buildArchive(op);
+      if (!archive || op.cancelled) return;
       const link=document.createElement('a');
       link.download='SK_Nine-'+crypto.randomUUID()+'.zip';
-      const archive=storedArchive(files);
       const url=URL.createObjectURL(archive);
       try { link.href=url; link.click(); }
       finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
@@ -598,6 +695,7 @@
   };
   async function projectAction(event,restore) {
     if (!event.isTrusted || operation || job || (restore?resume:download).disabled) return;
+    clearReview();
     const op=operation={};
     buttonsState();
     const json=project.files[0];

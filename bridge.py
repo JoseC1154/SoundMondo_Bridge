@@ -24,7 +24,7 @@ from legacy_audition_candidate import guarded_candidate
 from legacy_cj_trial import guarded_candidate as guarded_cj_candidate
 from legacy_awm2_tutorial_trial import guarded_candidate as guarded_tutorial_candidate
 from legacy_awm2_generic_trial import guarded_candidate as guarded_awm2_candidate, preflight as awm2_preflight, SIZES as AWM2_SIZES, source_size, forge_size, MAX_PARTS
-from synth_intelligence.inspect_performance import LAYOUTS, inspect_capture
+from synth_intelligence.editor_snapshot import EDITOR_SIZES, inspect_editor
 from synth_intelligence import recipe_export
 from synth_intelligence import MODELS as PLANNER_MODELS
 from synth_intelligence.brief import draft as plan_performance
@@ -582,12 +582,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         lengths = self.headers.get_all("Content-Length", [])
         if ("Transfer-Encoding" in self.headers or "Content-Encoding" in self.headers
-                or len(lengths) != 1 or lengths[0] not in {str(n) for n in LAYOUTS}):
+                or len(lengths) != 1 or lengths[0] not in {str(n) for n in EDITOR_SIZES}):
             raise ValueError("Unsupported snapshot size or encoding.")
         data = self.bounded_body(int(lengths[0]))
         if data is None:
             return
-        result = dict(sha256=sha256(data).hexdigest(), report=inspect_capture(data))
+        result = dict(sha256=sha256(data).hexdigest(), report=inspect_editor(data))
         self.reply(200, json.dumps(result).encode(), "application/json")
 
     def bounded_body(self, size):
