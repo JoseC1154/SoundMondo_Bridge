@@ -350,6 +350,7 @@ async function exercise({takes,range,note}) {
 
 self.onmessage=async ({data})=>{
   try {
+    if (data.loopReview===true) return self.postMessage({loop:await reviewLoop(data)});
     if (data.takes) return self.postMessage({exercise:await exercise(data)});
     const {file,range}=data;
     check(file instanceof File && file.size<=32*1024*1024,'Choose a WAV up to 32 MiB.');
@@ -817,4 +818,112 @@ function reviewCycles(x,rate,hz,first,last) {
     }
   }
   return attack/6<=.02;
+}
+
+// Sample Kitchen. Mirror the screening and seam tests in loop_advisory.py.
+// Work on a structured clone of the already inspected WAV. No rendering.
+async function reviewLoop({original,start,stop}) {
+  check(original instanceof ArrayBuffer && original.byteLength<=44+30*48000*6);
+  const {tracks,rate,channels,bits,length:frames}=decode(original);
+  const size=frames*channels*bits/8, bytes=new Uint8Array(original);
+  check([16,24].includes(bits) && frames<=30*rate && bytes.length===44+size+(size&1)
+    && (!(size&1) || bytes.at(-1)===0),'Use plain PCM16 or PCM24 up to 30 seconds.');
+  check(Number.isInteger(start) && Number.isInteger(stop) && start>=0 && stop<=frames &&
+    stop-start>=rate*.6 && stop-start<=rate*4,'Select 0.6 to 4 seconds of steady sustain.');
+  const hash=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),
+    b=>b.toString(16).padStart(2,'0')).join('');
+  const reasons=new Set(), candidates=[], w=rate/25;
+  const result={schema:'sk-loop-review/1',source_sha256:await hash(bytes),
+    pcm_sha256:await hash(bytes.subarray(44,44+size)),frames,channels,bits,rate,
+    sustain:[start,stop],window_radius:w,status:'withheld',candidates,
+    normalization:false,loop_inserted:false,source_authenticated:false,audition_required:true};
+  function energy(x) {
+    let sum=0;
+    for(let i=0;i<x.length;i++) sum+=x[i]*x[i];
+    return Math.sqrt(sum/x.length);
+  }
+  function similarity(x,y) {
+    let xy=0,xx=0,yy=0;
+    for(let i=0;i<x.length;i++) {
+      xy+=x[i]*y[i]; xx+=x[i]*x[i]; yy+=y[i]*y[i];
+    }
+    return xy/Math.max(1e-20*x.length,Math.sqrt(xx*yy));
+  }
+  // Direct normalized correlation, at most 1,921 lags over 24,000 frames.
+  function period(x) {
+    const y=x.subarray(0,rate/2);
+    let a=1,b=similarity(y.subarray(1),y.subarray(0,-1));
+    for(let k=1;k<=Math.floor(rate/25);k++) {
+      const c=similarity(y.subarray(k+1),y.subarray(0,-k-1));
+      if(b>a && b>=c && b>=.98)
+        return k<Math.floor(rate/1200)?null:k+.5*(a-c)/(a-2*b+c);
+      a=b; b=c;
+    }
+    return null;
+  }
+  function screen(x) {
+    const power=energy(x);
+    const reject=why=>{ reasons.add(why); return null; };
+    if(power<.001) return reject('quiet_or_silent');
+    let sum=0,peak=0,step=0;
+    for(let i=0;i<x.length;i++) {
+      sum+=x[i]; peak=Math.max(peak,Math.abs(x[i]));
+      if(i) step=Math.max(step,Math.abs(x[i]-x[i-1]));
+    }
+    if(Math.abs(sum/x.length)>.05*power) return reject('dc_or_unstable');
+    if(peak>4*power || step>.6*power) return reject('sharp_transient');
+    const width=rate*.15, levels=[energy(x.subarray(-width))];
+    for(let i=0;i+width<=x.length;i+=Math.floor(width/2)) levels.push(energy(x.subarray(i,i+width)));
+    if(Math.min(...levels)<.9*Math.max(...levels)) return reject('decay_or_unsteady');
+    const p=period(x);
+    if(!p) return reject('weak_periodicity');
+    for(const cycles of [1,5]) {
+      const lag=p*cycles, n=Math.floor(lag), f=lag-n, block=rate/50;
+      const residual=new Float64Array(x.length-n-1);
+      for(let i=0;i<residual.length;i++) {
+        residual[i]=x[i]-((1-f)*x[i+n]+f*x[i+n+1]);
+        if(Math.abs(residual[i])>.22*power) return reject('transient_or_unstable_period');
+      }
+      if(energy(residual.subarray(-block))>.045*power) return reject('transient_or_unstable_period');
+      for(let i=0;i+block<=residual.length;i+=block)
+        if(energy(residual.subarray(i,i+block))>.045*power) return reject('transient_or_unstable_period');
+    }
+    return p;
+  }
+  if(tracks.some(x=>x.some(v=>Math.abs(v)>=.999))) reasons.add('clipped_or_near_rail');
+  if(reasons.size) return {...result,reasons:[...reasons]};
+  const body=tracks.map(x=>x.subarray(start,stop));
+  const periods=result.period_frames=body.map(screen);
+  if(channels===2) {
+    const width=rate/10;
+    result.stereo_similarity=similarity(...body);
+    let min=similarity(...body.map(x=>x.subarray(-width)));
+    for(let i=0;i+width<=stop-start;i+=width/2)
+      min=Math.min(min,similarity(...body.map(x=>x.subarray(i,i+width))));
+    result.minimum_stereo_similarity=min;
+    if(min<.5) reasons.add('phase_or_channel_disagreement');
+    if(periods.every(Boolean) && Math.max(...periods)/Math.min(...periods)>1.0005)
+      reasons.add('period_disagreement');
+  }
+  if(reasons.size) return {...result,reasons:[...reasons].sort()};
+  const p=periods.reduce((a,b)=>a+b)/channels, a=start+rate/10;
+  const round=n=>n%1===.5 && Math.floor(n)%2===0 ? Math.floor(n) : Math.round(n);
+  for(const fraction of [.45,.62,.79]) {
+    const b=a+round(round((stop-start)*fraction/p)*p);
+    if(b+w>stop || a+w>b-w) continue;
+    const rows=tracks.map(x=>{
+      const left=x.subarray(a-w,a+w),right=x.subarray(b-w,b+w);
+      const diff=Float64Array.from(left,(v,i)=>v-right[i]);
+      return {value_error_fs:x[a]-x[b],slope_error_fs:(x[a+1]-x[a])-(x[b+1]-x[b]),
+        wrap_step_fs:x[a]-x[b-1],similarity:similarity(left,right),
+        relative_error:energy(diff)/energy(right),level_delta_db:20*Math.log10(energy(left)/energy(right))};
+    });
+    if(rows.every(r=>r.similarity>=.995 && r.relative_error<=.10 && Math.abs(r.level_delta_db)<=.5))
+      candidates.push({start:a,end_exclusive:b,channels:rows});
+  }
+  const worst=c=>Math.max(...c.channels.map(r=>r.relative_error));
+  candidates.sort((a,b)=>worst(a)-worst(b));
+  if(candidates.length) result.status='review_only';
+  else reasons.add('no_common_seam');
+  return {...result,reasons:[...reasons]};
 }

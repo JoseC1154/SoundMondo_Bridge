@@ -123,7 +123,136 @@
     if (trimURL) URL.revokeObjectURL(trimURL);
     trimURL=null;
   }
+  // Optional sustain review uses the current immutable analysis snapshot only.
+  const loopRun=el('loop-run'), loopClear=el('loop-clear'), choice=el('loop-choice');
+  const loopStatus=el('loop-status'), loopSave=el('loop-save');
+  let pendingLoop=null, loopReview=null, loopURL=null, loopTimer;
+  const reasons={
+    clipped_or_near_rail:'Possible clipping anywhere in the file.',
+    quiet_or_silent:'A channel is too quiet.', dc_or_unstable:'Offset or uneven waveform.',
+    sharp_transient:'A sharp change interrupts the sustain.',
+    decay_or_unsteady:'The sound fades or swells too much.',
+    weak_periodicity:'No clear repeating cycle.',
+    transient_or_unstable_period:'The cycle changes during the selection.',
+    phase_or_channel_disagreement:'Left and right do not follow each other closely enough.',
+    period_disagreement:'The channel cycles differ.', no_common_seam:'No close join across all channels.'
+  };
+  function releaseLoopURL() {
+    clearTimeout(loopTimer);
+    if(loopURL) URL.revokeObjectURL(loopURL);
+    loopURL=null;
+  }
+  function suitable(range) {
+    return range && edit.sample.length<=30*edit.sample.rate &&
+      range.b-range.a>=.6*edit.sample.rate && range.b-range.a<=4*edit.sample.rate;
+  }
+  function resetLoop() {
+    releaseLoopURL();
+    if(pendingLoop) {
+      clearTimeout(pendingLoop.timer);
+      pendingLoop.worker.terminate();
+    }
+    pendingLoop=loopReview=null;
+    loopRun.disabled=loopClear.disabled=loopSave.disabled=choice.disabled=true;
+    choice.replaceChildren(new Option('Choose a join',''));
+    choice.value='';
+    loopStatus.textContent='';
+  }
+  function currentLoop(op) {
+    const r=selection();
+    return op && op.edit===edit && suitable(r) && r.a===op.a && r.b===op.b;
+  }
+  function selectedJoin() {
+    if(!currentLoop(loopReview) || !/^[0-2]$/.test(choice.value)) return null;
+    return loopReview.result.candidates[Number(choice.value)];
+  }
+  loopClear.onclick=()=>{
+    paint();
+    loopStatus.textContent='Review cleared. Original and map unchanged.';
+    loopRun.focus();
+  };
+  loopRun.onclick=event=>{
+    const r=selection();
+    if(!event.isTrusted || !suitable(r) || pendingLoop || loopRun.disabled) return;
+    const hadFocus=document.activeElement===loopRun;
+    resetLoop();
+    draw(r);
+    loopClear.disabled=false;
+    if(hadFocus) loopClear.focus();
+    loopStatus.textContent='Comparing cycles locally…';
+    try {
+      const worker=new Worker('/reference_worker.js');
+      const op=pendingLoop={edit,worker,...r};
+      const finish=result=>{
+        if(pendingLoop!==op) return;
+        if(!currentLoop(op)) return resetLoop();
+        clearTimeout(op.timer);
+        worker.terminate();
+        pendingLoop=null;
+        loopRun.disabled=false;
+        if(!result) {
+          loopStatus.textContent='Review unavailable. Check the original WAV format and try a shorter range.';
+          return;
+        }
+        if(result.status!=='review_only') {
+          loopStatus.textContent='No suggestion. '+result.reasons.map(k=>reasons[k]).join(' ')+
+            ' Try a steadier range or keep the sound as a one-shot.';
+          return;
+        }
+        loopReview={edit,...r,result};
+        result.candidates.forEach((c,i)=>choice.add(new Option(
+          'Join '+(i+1)+' · '+c.start+' → '+c.end_exclusive+' frames',String(i))));
+        choice.disabled=false;
+        loopStatus.textContent='Choose a join to compare the original waveform at both points.';
+      };
+      op.timer=setTimeout(()=>finish(null),15000);
+      worker.onmessage=e=>finish(e.data.loop);
+      worker.onerror=worker.onmessageerror=()=>finish(null);
+      // No transfer list. Trim and map continue to own their source bytes.
+      worker.postMessage({loopReview:true,original:edit.original,start:r.a,stop:r.b});
+    } catch {
+      paint();
+      loopStatus.textContent='Local worker unavailable.';
+    }
+  };
+  choice.onchange=()=>{
+    releaseLoopURL();
+    if(!currentLoop(loopReview)) return paint();
+    const c=selectedJoin(), rate=edit.sample.rate;
+    loopSave.disabled=!c;
+    draw(selection(),c);
+    if(!c) {
+      loopStatus.textContent='Choose a join to inspect.';
+      return;
+    }
+    const time=n=>(n/rate).toFixed(5)+' s';
+    loopStatus.textContent=[
+      'Proposed only · mint lines on the original · start '+c.start+' ('+time(c.start)+
+      '), end '+c.end_exclusive+' excluded ('+time(c.end_exclusive)+').',
+      'Repeat length '+time(c.end_exclusive-c.start)+'. Smaller differences mean a closer join.',
+      ...c.channels.map((row,i)=>(c.channels.length===1?'Mono':i?'Right':'Left')+
+        ' · neighborhood error '+(100*row.relative_error).toFixed(3)+'% · jump '+
+        (100*Math.abs(row.wrap_step_fs)).toFixed(3)+'% of full scale · difference from natural continuation '+
+        (100*Math.abs(row.value_error_fs)).toFixed(3)+'% of full scale.'),
+      ...(c.channels.some(row=>Math.abs(row.value_error_fs)>.001)?
+        ['There is a step away from the natural waveform. Listen for a click.']:[]),
+      'Unverified by ear. No audio changed.'
+    ].join('\n');
+  };
+  loopSave.onclick=event=>{
+    if(!event.isTrusted || loopSave.disabled || !selectedJoin()) return;
+    releaseLoopURL();
+    const metadata={...loopReview.result,selected_index:Number(choice.value),scope:'untrusted advisory only'};
+    const link=document.createElement('a');
+    loopURL=URL.createObjectURL(new Blob([JSON.stringify(metadata)],{type:'application/json'}));
+    try {
+      link.href=loopURL;
+      link.download='Loop-review-'+crypto.randomUUID()+'.json';
+      link.click();
+    } finally { loopTimer=setTimeout(releaseLoopURL,1000); }
+  };
   function forgetTrim() {
+    resetLoop();
     revokeTrim();
     edit=null;
     trim.hidden=el('range').hidden=save.disabled=true;
@@ -143,6 +272,7 @@
     return {a,b};
   }
   function paint() {
+    resetLoop();
     revokeTrim();
     if (!edit) return;
     const {length,rate}=edit.sample, range=selection();
@@ -152,6 +282,13 @@
       seconds(range.a)+' → '+seconds(range.b)+' · '+(range.b-range.a)+' frames · '+
       seconds(range.b-range.a)+(save.disabled?' · Shorten the range to download.':'') :
       'Use whole frame numbers within the file and keep at least '+rate/5+' frames.';
+    loopRun.disabled=!suitable(range);
+    if(loopRun.disabled) loopStatus.textContent=length>30*rate ?
+      'Use a WAV up to 30 seconds.' : 'Select 0.6 to 4 seconds above.';
+    draw(range);
+  }
+  function draw(range,join) {
+    const {length}=edit.sample;
     ctx.clearRect(0,0,wave.width,wave.height);
     edit.peaks.forEach((v,i)=>{
       ctx.fillStyle=range && i*length<range.b*600 && (i+1)*length>range.a*600 ? '#ff98c0' : '#a297ac';
@@ -161,6 +298,11 @@
     if (range) {
       ctx.fillStyle='#fff';
       for (const n of [range.a,range.b]) ctx.fillRect(Math.min(1198,Math.floor(n*1200/length)),0,2,160);
+    }
+    if(join) {
+      ctx.fillStyle='#60ffd1';
+      for(const n of [join.start,join.end_exclusive])
+        ctx.fillRect(Math.min(1197,Math.floor(n*1200/length)),0,3,160);
     }
   }
   function fullRange() {

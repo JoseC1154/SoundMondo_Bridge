@@ -87,3 +87,40 @@ byte-identical. These are measurements of a synthetic signal, not listening
 results. A separate 30 s stereo PCM24 probe with a 4 s selection at 32.703 Hz
 took about 0.50 s for the CLI render and approximately 122 MiB peak child RSS
 on one Linux runner. Input and search caps bound work, not wall time or RSS.
+
+## Local browser review
+
+In **Designer → Sample Kitchen**, confirm rights, choose a WAV and use
+**Analyze note**. Under **Trim a copy**, set the rose range to a steady
+0.6–4 seconds within the original. At 48 kHz, try start 9600 and end
+57600 if that interval is steady. The ordinary trim button still makes a
+hard cut of the entire rose range. It never applies a proposed loop.
+
+1. Press **Check possible joins**. Tab from the cancel button to the join
+   list. If the check withholds suggestions, try another steady range or
+   keep the original decay. The worker stops after 15 seconds.
+2. Select a join explicitly. Mint lines mark the proposed start and
+   exclusive end. Read both channel measurements. The jump compares the
+   last included sample with the first. Even an ordinary waveform has
+   sample-to-sample steps. The continuation error compares the proposed
+   first sample with the next original sample instead. The UI flags values
+   above 0.1% of full scale for listening. This is a display cue only.
+3. **Download review JSON** saves untrusted metadata with zero-based
+   selected_index, candidates, hashes of the analyzed original and PCM,
+   and no audio or filename. Keep this private. The browser does not load
+   such reports. Recheck the source and any proposed join independently.
+
+The browser uses a separate sk-loop-review/1 schema. It mirrors the
+screening and candidate measurements above using direct correlation
+instead of FFT, without copying the whole-file level report. Near thresholds
+and tied joins, floating-point order can differ. Checks use the original
+snapshot, with no derived audio, playback, network transfer, loop insertion
+or authorization to assign. The check cannot certify a click-free result.
+Changing the range or source invalidates the review. Clearing just the
+review leaves the trim selection and session map intact.
+
+Run `node --test test_loop_review.cjs` with Node 24 and the existing Python
+dependencies. Synthetic mono/stereo PCM16/24 fixtures at both rates compare
+the worker to the Python analyzer. Simulated controls cover the editor
+lifecycle and metadata download. Real browser rendering and listening
+require separate checks.
