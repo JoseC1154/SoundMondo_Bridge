@@ -19,6 +19,51 @@ of an occupied map requires confirmation and clears the previous inspector.
 Save any older map first. Closing Sample Kitchen or leaving Designer still
 ends the session. No playback, external upload or device transfer occurs.
 
+## Portable sampler archive
+
+In the local Bridge, open Designer → Sample Kitchen. Assign all nine authorized
+originals or reopen a complete project. Review the declared notes and strikes
+by ear. Choose **Download SFZ + WAVs** and confirm permission to include audio.
+Save with a fresh filename and extract into an empty folder. Browser save and
+overwrite prompts are outside the app. The existing JSON-only action still
+works for partial maps.
+
+* Open `SK_Nine.sfz` beside the nine generated WAV names in a compatible
+  sampler or choose the extracted folder as SFZ input in the separate
+  [ConvertWithMoss](https://github.com/git-moss/ConvertWithMoss) application.
+  Use a new, empty output folder for each conversion. The SFZ sets only
+  sample, pitch center and inclusive key/velocity bounds. Playback defaults
+  such as envelopes and pitch shifting depend on the reader.
+* Roots 48, 60 and 72 cover 48–54, 55–66 and 67–72 respectively. Strikes
+  40, 80 and 120 cover 1–60, 61–100 and 101–127. Manual pitch hints cannot
+  qualify an assignment. No normalization, trimming, loops or fades are applied.
+* Reopen with `SK_Nine.json` and the nine extracted WAVs. ZIP entries use
+  fixed ASCII names derived from grid positions, fixed timestamps and stable
+  ordering. Each original WAV is included byte for byte. Protect the ZIP
+  as audio. The 64 MiB map limit still applies and building the ZIP can
+  require another copy plus browser overhead.
+
+### Offline qualification
+
+The original nine 44.1 kHz mono PCM16 FB diagnostic takes were assigned through
+Chromium. The extracted SFZ converted twice to identical legacy X7L with
+ConvertWithMoss 22.2.0. For a separate local CLI test with fresh directories,
+use the following arguments after the converter executable.
+
+```text
+-s sfz -d ysfc -t preset -l SK_Nine -pYsfcOutputFormatPreset=X7L -pYsfcCreateOnlyWaveforms=0 INPUT OUTPUT
+-s ysfc -d sfz -pYsfcSourceType=0 OUTPUT WAVEFORM_CHECK
+-s ysfc -d sfz -pYsfcSourceType=1 OUTPUT PERFORMANCE_CHECK
+```
+
+Both reverse reads recovered nine exact PCM payloads and regions. Across all
+16,384 MIDI note/velocity combinations, 3,175 triggered one region each and
+13,209 triggered none. This diagnostic does not establish conversion for
+other WAV formats, native Y2L generation, ESP or M6 playback, or any transfer
+authority. The browser neither bundles nor invokes the converter. Before any
+redistribution, review the applicable LGPL terms, notices, source availability,
+relinking requirements and bundled runtime/dependency licenses separately.
+
 ## Version 1
 
 The existing synthetic nine-cell proof requires one exact fixture. The live

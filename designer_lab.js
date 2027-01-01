@@ -358,6 +358,7 @@
   }
   function refreshMap() {
     cancelProject();
+    exportStatus.textContent='';
     attest.checked=false;
     assign.disabled=true;
     let total=0, pcm=0;
@@ -397,7 +398,7 @@
   attest.onchange=()=>{ assign.disabled=!attest.checked || !!blockReason(); };
   assign.onclick=event=>{
     if (!event.isTrusted || !attest.checked || assign.disabled || blockReason()) return;
-    slots.set(target.tile,{name:edit.selected.name.slice(0,255),sample:edit.sample,original:edit.original});
+    slots.set(target.tile,{expected:edit.expected,name:edit.selected.name.slice(0,255),sample:edit.sample,original:edit.original});
     refreshMap();
     target.tile.focus();
   };
@@ -428,16 +429,18 @@
   // results before committing a replacement. No manifest-supplied paths.
   const project=el('json'), wavs=el('wavs'), consent=el('consent');
   const resume=el('resume'), download=el('export'), progress=el('progress');
+  const portable=el('zip'), exportStatus=el('zip-status');
   let operation=null;
   function buttonsState() {
     resume.disabled=!!operation || !!job || !consent.checked || !project.files.length || !wavs.files.length;
+    portable.disabled=!!operation || !!job || slots.size!==9;
     download.disabled=!!operation || !!job || !slots.size;
   }
   function cancelProject() {
     if (operation) {
       operation.cancelled=true;
       operation.stop?.();
-      progress.textContent='Cancelled. No project loaded.';
+      if (!operation.archive) progress.textContent='Cancelled. No project loaded.';
     }
     buttonsState();
   }
@@ -493,6 +496,89 @@
       catch { op.stop(); }
     });
   }
+  // Bounded ZIP32, stored entries only. Names are generated ASCII constants.
+  // Fixed DOS date 1980-01-01. Keep WAV views separate to avoid concatenating PCM.
+  function storedArchive(files) {
+    const table=Uint32Array.from({length:256},(_,n)=>{
+      for (let bit=0;bit<8;bit++) n=(n>>>1)^((n&1)?0xedb88320:0);
+      return n;
+    });
+    const parts=[], directory=[], encoder=new TextEncoder();
+    let offset=0, size=0;
+    for (const [name,data] of files) {
+      const path=encoder.encode(name);
+      let crc=0xffffffff;
+      for (let i=0;i<data.length;i++) crc=(crc>>>8)^table[(crc^data[i])&255];
+      const local=new Uint8Array(30), h=new DataView(local.buffer);
+      h.setUint32(0,0x04034b50,true);
+      h.setUint16(4,20,true);
+      h.setUint16(12,33,true);
+      h.setUint32(14,~crc,true);
+      h.setUint32(18,data.length,true);
+      h.setUint32(22,data.length,true);
+      h.setUint16(26,path.length,true);
+      const central=new Uint8Array(46), c=new DataView(central.buffer);
+      c.setUint32(0,0x02014b50,true);
+      c.setUint16(4,20,true);
+      central.set(local.subarray(4),6);
+      c.setUint32(42,offset,true);
+      parts.push(local,path,data);
+      directory.push(central,path);
+      offset+=30+path.length+data.length;
+      size+=46+path.length;
+    }
+    const end=new DataView(new ArrayBuffer(22));
+    end.setUint32(0,0x06054b50,true);
+    end.setUint16(8,files.length,true);
+    end.setUint16(10,files.length,true);
+    end.setUint32(12,size,true);
+    end.setUint32(16,offset,true);
+    return new Blob([...parts,...directory,end],{type:'application/zip'});
+  }
+  portable.onclick=async event=>{
+    if (!event.isTrusted || operation || job || slots.size!==9 || portable.disabled ||
+        lab.closest('[hidden]') || el('map').hidden) return;
+    if (!confirm('Include all nine original WAVs in a separate ZIP? Confirm you have permission to export them. Keep the archive private unless licensed to share.')) return;
+    const op=operation={archive:true};
+    buttonsState();
+    exportStatus.textContent='Checking nine assigned originals…';
+    try {
+      const rows=[], files=[], checked=new Map();
+      for (const tile of tiles) {
+        const cell=cells.get(tile), entry=slots.get(tile);
+        verify(entry && !assignmentError(entry,cell,checked));
+        checked.set(tile,entry);
+        const name='SK'+cell.root+'v'+cell.velocity+'.wav';
+        const hash=await digest(entry.original);
+        if (op.cancelled) return;
+        rows.push(describeSlot(tile,{...entry,name},hash));
+        files.push([name,new Uint8Array(entry.original)]);
+      }
+      const body=documentFor(rows);
+      const metadata_sha256=await checksum(body);
+      if (op.cancelled || job || lab.closest('[hidden]') || el('map').hidden ||
+          checked.size!==9 || [...checked].some(([t,e])=>slots.get(t)!==e)) return;
+      const sfz=rows.slice().sort((a,b)=>a.root-b.root || a.velocity-b.velocity)
+        .map(r=>'<region> sample='+r.name+' pitch_keycenter='+r.root+
+          ' lokey='+r.notes[0]+' hikey='+r.notes[1]+
+          ' lovel='+r.velocities[0]+' hivel='+r.velocities[1]).join('\n')+'\n';
+      const encoder=new TextEncoder();
+      files.push(['SK_Nine.sfz',encoder.encode(sfz)],
+        ['SK_Nine.json',encoder.encode(canonical({...body,metadata_sha256}))]);
+      const link=document.createElement('a');
+      link.download='SK_Nine-'+crypto.randomUUID()+'.zip';
+      const url=URL.createObjectURL(storedArchive(files));
+      try { link.href=url; link.click(); }
+      finally { setTimeout(()=>URL.revokeObjectURL(url),1000); }
+      exportStatus.textContent='ZIP download requested. Your map is unchanged.';
+    } catch {
+      exportStatus.textContent='Could not build the archive. Check the map and available memory.';
+    } finally {
+      if (op.cancelled) exportStatus.textContent='';
+      operation=null;
+      buttonsState();
+    }
+  };
   async function projectAction(event,restore) {
     if (!event.isTrusted || operation || job || (restore?resume:download).disabled) return;
     const op=operation={};
@@ -563,8 +649,8 @@
         const match=byHash.get(hash);
         verify(match && !staged.has(match.tile),'Missing, changed or duplicate WAV. Check the selected originals.');
         const {row,tile}=match;
-        const entry={name:input.name,original,sample};
-        const reason=assignmentError({...entry,expected:String(row.root)},{tile,root:row.root},staged);
+        const entry={name:input.name,original,sample,expected:String(row.root)};
+        const reason=assignmentError(entry,{tile,root:row.root},staged);
         verify(!reason,reason);
         staged.set(tile,entry);
         records.set(tile,describeSlot(tile,{...entry,name:row.name},hash));

@@ -2082,6 +2082,12 @@ iframe{display:none}
                   <button type="button" id="lab-remove" hidden>Remove note</button>
                   <button type="button" id="lab-empty" disabled>Clear map</button>
                 </div>
+                <section aria-labelledby="lab-portable">
+                  <h4 id="lab-portable">Take your map to a sampler</h4>
+                  <p>Fill all nine slots and check each note by ear. The ZIP includes your original WAVs, a project JSON and an SFZ for notes 48–72. Extract into a new folder before opening the SFZ in ConvertWithMoss or a compatible sampler.</p>
+                  <button id="lab-zip" type="button" disabled>Download SFZ + WAVs</button>
+                  <p role="status" id="lab-zip-status"></p>
+                </section>
                 <details id="lab-project">
                   <summary>Save or reopen a sample project</summary>
                   <p>Download the map as JSON with filenames, hashes and declarations. Keep the WAVs separately. No audio is included.</p>
@@ -2098,7 +2104,7 @@ iframe{display:none}
                   <p role="status" id="lab-progress"></p>
                 </details>
                 <p>Session only · plain PCM16 or PCM24 WAVs up to 30 s each, same rate, channels and bit depth, 64 MiB total. For PCM24 or over 2 s, choose expected MIDI root 48, 60 or 72 before analyzing. Only the whole analyzed original can be assigned. To use a trimmed copy, analyze it separately.</p>
-                <p>Pitch is an estimate and can miss an octave. Strike and source identity are unverified. Root and strike are your declarations. Uncertain pitch blocks assignment. Only identical PCM is detected as duplicate. No playback or instrument export.</p>
+                <p>Pitch is an estimate and can miss an octave. Strike and source identity are unverified. Root and strike are your declarations. Uncertain pitch blocks assignment. Only identical PCM is detected as duplicate. No playback or Yamaha library export.</p>
               </section>
             </div>
             <div>
