@@ -2068,6 +2068,7 @@ iframe{display:none}
           <div id="lab-map" class="lab-body" hidden>
             <section id="lab-note" aria-labelledby="lab-note-heading" hidden>
               <h3 id="lab-note-heading">Check a single note</h3>
+              <p id="lab-validation" role="status" aria-atomic="true">Sample UI and analyzer versions unknown. Restart Bridge and reload if this persists.</p>
               <p id="lab-format">Choose one dry, held note. WAV only · PCM16, PCM24 or float32 · mono or stereo · 44.1 or 48 kHz · 0.2–60 s · up to 32 MiB.</p>
               <label><input type="checkbox" id="lab-rights" autocomplete="off"> This is my original recording and I’m authorized to analyze it.</label>
               <div class="lab-form">
@@ -2185,10 +2186,10 @@ iframe{display:none}
                   <p id="lab-open-help">Choose the original Sample Kitchen portable ZIP by itself, or a saved JSON and its matching WAVs. Checks run locally. For partial recovery bundles with extra files, select the JSON and accepted WAVs separately.</p>
                   <label><input type="checkbox" id="lab-consent" autocomplete="off"> These are my authorized recordings. I approve the saved assignments and replacing this map after every WAV passes.</label>
                   <div class="lab-bar">
-                    <button id="lab-resume" type="button" disabled>Check WAVs and reopen</button>
+                    <button id="lab-resume" type="button" disabled aria-describedby="lab-validation">Check WAVs and reopen</button>
                     <button id="lab-cancel" type="button">Cancel and clear project inputs</button>
                   </div>
-                  <p role="status" id="lab-progress"></p>
+                  <p role="status" id="lab-progress" aria-atomic="true"></p>
                 </details>
                 <p>Session only · plain PCM16 or PCM24 WAVs up to 30 s each, same rate, channels and bit depth, 64 MiB total. For PCM24 or over 2 s, choose expected MIDI root 48, 60 or 72 before analyzing. Only the whole analyzed original can be assigned. To use a trimmed copy, analyze it separately.</p>
                 <p>Pitch is an estimate and can miss an octave. Strike and source identity are unverified. Root and strike are your declarations. Uncertain pitch blocks assignment. Only identical PCM is detected as duplicate. No playback or Yamaha library export.</p>

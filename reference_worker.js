@@ -348,8 +348,14 @@ async function exercise({takes,range,note}) {
   return summaries;
 }
 
+// Sample Kitchen only. Legacy offline consumers retain their reply shape.
+const sampleProtocol='sk-note/1', analyzerBuild='note-2';
 self.onmessage=async ({data})=>{
+  const stamp=data.sampleNote===true && data.requestId!==undefined
+    ? {protocol:sampleProtocol,analyzer:analyzerBuild,requestId:data.requestId} : {};
   try {
+    if (stamp.protocol && data.protocol!==sampleProtocol)
+      return self.postMessage({...stamp,error:'Incompatible sample protocol.'});
     if (data.loopReview===true) return self.postMessage({loop:await reviewLoop(data)});
     if (data.takes) return self.postMessage({exercise:await exercise(data)});
     const {file,range}=data;
@@ -365,7 +371,7 @@ self.onmessage=async ({data})=>{
         (audio.bits===16 || (audio.bits===24 && audio.length<=30*audio.rate));
       const original=plain ? buffer : null;
       if (plain && data.mapCheck===true && !sample.hz) markedCrop(audio,sample);
-      const reply={sample,peaks:audio.peaks,original};
+      const reply={...stamp,sample,peaks:audio.peaks,original};
       // Optional inspector evidence only. Never populate sample.hz or longAdvice here.
       if (data.reviewNote===true && !sample.hz && !sample.longAdvice)
         reply.review=harmonicReview(audio,sample);
@@ -376,7 +382,7 @@ self.onmessage=async ({data})=>{
     const {rate,channels,bits,length,peaks}=audio;
     self.postMessage({rate,channels,bits,length,peaks,result:range?analyze(audio,...range):null});
   } catch (error) {
-    self.postMessage({error:error instanceof DOMException?'Select the file again.':error.message});
+    self.postMessage({...stamp,error:error instanceof DOMException?'Select the file again.':error.message});
   }
 };
 

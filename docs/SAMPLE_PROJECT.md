@@ -127,3 +127,40 @@ A project is an abstract plan with no hardware readiness claim.
 
 Run `CHROMIUM_PATH=/path/to/chromium python3 -B -m unittest test_sample_project`
 with the existing local test environment. Fixtures are synthetic isolated notes.
+
+## If reopening stops
+
+Under **Check a single note**, look for **Sample UI map-3**. The analyzer
+starts as unknown. A current response shows **Analyzer note-2** and
+**sk-note/1 compatible** even when the WAV itself fails a check. These
+are release labels of the running scripts. They cannot establish a Git
+revision, authenticity or whether a newer release exists. Settings and
+the Bridge startup message describe the server separately.
+
+Each note check requires the expected worker version and protocol plus a
+fresh request ID. If the labels are missing, incompatible or stale, save
+any current map and keep its originals first. Restart the intended updated
+local Bridge, reload without cache, then retry. An old tab can still run
+old code, and an old UI cannot enforce this check. Keep the analyzer label
+in both scripts in sync when changing analysis behavior, bump the UI label
+for changed validation behavior and version incompatible message formats.
+Legacy offline callers can still make unversioned requests.
+
+A timeout or unavailable worker leaves audio quality unresolved. After a
+valid project is read, a WAV failure shows a shortened basename and, when
+matched by hash, the declared MIDI root and velocity. “Expected by name”
+is only a hint if the hash failed. Re-select the unchanged original for
+a hash error. For clipping, low level or uncertain pitch, review the named
+take before building a new map. The previous map stays intact on failure.
+
+The UI independently checks each assignable plain PCM snapshot against the
+selected bytes, WAV header, sample peak, RMS, clipping count, active span
+and all 600 waveform bins. A contradictory or incomplete reply stops the
+check. Quiet diagnostic patterns and harmonic review estimates are for
+manual review only and cannot accompany an assignable pitch. A long-note
+estimate still requires the existing continuous analysis and root checks.
+Non-plain files remain inspection-only.
+
+This detects inconsistent replies from a trusted local analyzer. It does
+not authenticate same-origin code or independently prove the spectral
+estimate, marker identity, recording source or declared velocity.

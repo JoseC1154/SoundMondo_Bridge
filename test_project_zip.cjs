@@ -77,7 +77,7 @@ async function open(el,bytes){
 test('keyboard controls and portable HG → actual map → identical browser ZIP',async()=>{
   const html=fs.readFileSync('index.html','utf8');
   assert.match(html,/<label>Project ZIP or JSON<input id="lab-json" type="file" accept=".json,.zip" aria-describedby="lab-open-help">/);
-  assert.match(html,/<button id="lab-resume" type="button" disabled>/);
+  assert.match(html,/<button id="lab-resume" type="button" disabled aria-describedby="lab-validation">/);
   assert.match(html,/role="status" id="lab-progress"/);
   const {el,downloads}=make();
   assert.deepEqual(zip(entries),portable);

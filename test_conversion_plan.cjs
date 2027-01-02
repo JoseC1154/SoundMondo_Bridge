@@ -39,9 +39,9 @@ function lab() {
   class Worker {
     terminate(){}
     postMessage(data){
-      const self={postMessage:data=>this.onmessage({data})};
+      let delivered; const self={postMessage:data=>delivered=this.onmessage({data})};
       worker.runInNewContext({self,File,DOMException});
-      pending=self.onmessage({data});
+      pending=self.onmessage({data}).then(()=>delivered);
     }
   }
   const document={getElementById:get,createElement:()=>new Element()};

@@ -114,6 +114,128 @@
     const note=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][n%12];
     root.add(new Option(n+' · '+note+(Math.floor(n/12)-1),String(n)));
   }
+  // Release labels of the executing scripts, independent of the server startup snapshot.
+  const uiBuild='map-3', analyzerBuild='note-2', protocol='sk-note/1';
+  const validation=el('validation') || document.createElement('p');
+  if (!el('validation')) {
+    validation.setAttribute('role','status');
+    el('note').append(validation);
+  }
+  function version(status) {
+    validation.textContent='Sample UI '+uiBuild+' · '+status+' · Git revision unknown here.';
+  }
+  const reload='Restart the updated local Bridge and reload this tab without cache.';
+  const unavailable='Local analyzer unavailable. '+reload;
+  const timeout='WAV analysis timed out after 15 seconds. Retry locally or use a shorter take.';
+  const incompatible='Analyzer version or protocol mismatch. '+reload;
+  const invalidReply='Incomplete analyzer response. '+reload;
+  version('Analyzer unknown until a WAV check');
+  function noteRequest() {
+    version('Analyzer unknown · expecting '+protocol);
+    return {sampleNote:true,protocol,requestId:crypto.randomUUID()};
+  }
+  const shape=(obj,keys,optional=[])=>obj && typeof obj==='object' && !Array.isArray(obj) &&
+    keys.every(k=>Object.hasOwn(obj,k)) && Object.keys(obj).every(k=>keys.includes(k)||optional.includes(k));
+  const pitchHz=x=>Number.isFinite(x) && x>=80 && x<=1400;
+  const windows=span=>1+Math.ceil((span-4096)/2048);
+  // Verify basic facts from the exact plain PCM used for assignment. Spectral
+  // decisions remain the local worker's responsibility. Never modify the WAV.
+  function pcmFacts(buffer,s,bins,mapCheck) {
+    const v=new DataView(buffer), stride=s.channels*s.bits/8, size=stride*s.length;
+    const u=i=>v.getUint16(i,true), d=i=>v.getUint32(i,true);
+    if (buffer.byteLength!==44+size+(size&1) || d(0)!==0x46464952 || d(4)!==buffer.byteLength-8 ||
+        d(8)!==0x45564157 || d(12)!==0x20746d66 || d(16)!==16 || u(20)!==1 ||
+        u(22)!==s.channels || d(24)!==s.rate || d(28)!==stride*s.rate ||
+        u(32)!==stride || u(34)!==s.bits || d(36)!==0x61746164 || d(40)!==size) return false;
+    const peaks=new Float32Array(600), high=1-2**(1-s.bits);
+    let first=s.length,end=0,energy=0,rails=0;
+    for (let c=0;c<s.channels;c++) {
+      let p=44+c*s.bits/8;
+      for (let i=0;i<s.length;i++,p+=stride) {
+        const x=s.bits===16?v.getInt16(p,true)/32768:(u(p)+65536*v.getInt8(p+2))/8388608;
+        const bin=Math.floor(i*600/s.length);
+        peaks[bin]=Math.max(peaks[bin],Math.abs(x));
+        energy+=x*x;
+        if (x<=-1 || x>=high) rails++;
+        if (Math.abs(x)>.001) { first=Math.min(i,first); end=Math.max(i+1,end); }
+      }
+    }
+    const span=end-first,a=s.longAdvice;
+    return rails===s.rails && Math.sqrt(energy/(s.length*s.channels))===s.rms &&
+      peaks.every((p,i)=>p===bins[i]) && !!s.tooLong===(windows(span)>48) &&
+      !!s.overBudget===(!!s.tooLong && s.length>(mapCheck?30:20)*s.rate) &&
+      (s.hz===null || span-1>=.6*s.rate) && (!a || (a.first===first && a.end===end));
+  }
+  function evidence(data,req,input) {
+    const {sample:s,review:r,peaks,original}=data;
+    if (!shape(data,['requestId','protocol','analyzer','sample','peaks','original'],['review']) ||
+        !shape(s,['rate','channels','bits','length','peak','rms','rails','hz'],
+          ['tooLong','overBudget','longAdvice','quietMarker','markerHint']) ||
+        ![16,24,32].includes(s.bits) || ![44100,48000].includes(s.rate) || ![1,2].includes(s.channels) ||
+        !Number.isInteger(s.length) || s.length<s.rate/5 || s.length>60*s.rate ||
+        !Number.isInteger(s.rails) || s.rails<0 || s.rails>s.length*s.channels ||
+        ![s.peak,s.rms].every(v=>Number.isFinite(v) && v>=0) || s.peak>(s.bits===32?8:1) ||
+        s.rms>s.peak*(1+1e-9) || s.rms<s.peak/Math.sqrt(s.length*s.channels)*(1-1e-9) ||
+        !ArrayBuffer.isView(peaks) || Object.prototype.toString.call(peaks)!=='[object Float32Array]' ||
+        peaks.length!==600 || !peaks.every(x=>Number.isFinite(x) && x>=0) || Math.max(...peaks)!==s.peak)
+      return false;
+    const size=s.length*s.channels*s.bits/8;
+    const plain=(s.bits===16 || (s.bits===24 && s.length<=30*s.rate)) && input.size===44+size+(size&1);
+    if (input.size<44+size+(size&1) || (plain ?
+        Object.prototype.toString.call(original)!=='[object ArrayBuffer]' || original.byteLength!==input.size :
+        original!==null)) return false;
+    const {quietMarker:q,markerHint:m,longAdvice:a}=s;
+    if (('tooLong' in s && s.tooLong!==true) || ('overBudget' in s && (!s.tooLong || s.overBudget!==true)) ||
+        (s.hz!==null && (!pitchHz(s.hz) || s.tooLong)) ||
+        ((s.hz || a || r) && (s.rails || s.rms<.001 || s.overBudget || s.length<.6*s.rate)) ||
+        ('review' in data)!==!!(req.reviewNote && !s.hz && !a)) return false;
+    if ('review' in data && r!==null && (!shape(r,['hz','start','end']) || q || r.hz<120 ||
+        r.hz>550 || !Number.isFinite(r.hz) || !Number.isInteger(r.start) || !Number.isInteger(r.end) ||
+        r.start<0 || r.end>s.length || r.end-r.start<.6*s.rate || s.length<s.rate || s.length>6*s.rate))
+      return false;
+    if ('longAdvice' in s && (!shape(a,['hz','first','end','count']) || !s.tooLong || !pitchHz(a.hz) ||
+        !Number.isInteger(a.first) || !Number.isInteger(a.end) || a.first<0 || a.end>s.length ||
+        a.count!==windows(a.end-a.first) || a.count<=48)) return false;
+    if ('markerHint' in s || 'quietMarker' in s) {
+      if (!req.mapCheck || !plain || s.length!==55125 || s.rate!==44100 || s.channels!==2 ||
+          s.rails || s.peak<=.001 || s.peak>=.999 || s.tooLong) return false;
+      if ('quietMarker' in s && (!shape(q,['hz','contrastDb']) || s.hz!==null || s.bits!==24 ||
+          s.rms>=.001 || !Number.isInteger(q.contrastDb) || q.contrastDb<42 || q.contrastDb>138)) return false;
+      const hz=q?q.hz:s.hz;
+      if (!pitchHz(hz)) return false;
+      const note=69+12*Math.log2(hz/440), root=Math.round(note);
+      if (![48,60,72].includes(root) || Math.abs(note-root)>.03 ||
+          ('markerHint' in s && (!shape(m,['root','strike','layout']) || q || m.root!==root ||
+            ![40,80,120].includes(m.strike) || !['mono','stereo'].includes(m.layout)))) return false;
+    }
+    return !plain || pcmFacts(original,s,peaks,req.mapCheck);
+  }
+  function replyIssue(data,req,input) {
+    if (data?.protocol!==protocol || data.analyzer!==analyzerBuild) {
+      version('Analyzer unknown or incompatible · expected '+analyzerBuild+' / '+protocol);
+      return incompatible;
+    }
+    if (data.requestId!==req.requestId) {
+      version('Analyzer unknown · stale reply');
+      return 'Stale analyzer reply. '+reload;
+    }
+    const s=data.sample;
+    if (typeof data.error==='string' && !s && !data.original) {
+      version('Analyzer '+analyzerBuild+' · '+protocol+' compatible');
+      // Do not display arbitrary error strings, file paths or stack traces.
+      const known=['Invalid WAV structure.','Use mono or stereo PCM16, PCM24 or float32 at 44.1 or 48 kHz.',
+        'Choose a WAV lasting 0.2 to 60 seconds.','Invalid float samples or extreme overload.','Select the file again.'];
+      return known.includes(data.error) ? data.error : 'Analyzer failed. Check the WAV format and retry.';
+    }
+    let valid=false;
+    try { valid=evidence(data,req,input); } catch { /* malformed structured clone */ }
+    if (!valid) {
+      version('Analyzer unknown · invalid reply');
+      return invalidReply;
+    }
+    version('Analyzer '+analyzerBuild+' · '+protocol+' compatible');
+    return '';
+  }
   let job, timer, edit;
   const trim=el('trim'), start=el('start'), end=el('end'), save=el('save');
   const wave=el('wave'), ctx=wave.getContext('2d');
@@ -430,19 +552,32 @@
     reset('Checking samples…');
     run.disabled=true;
     try {
-      const worker=job=new Worker('/reference_worker.js');
+      const req={...noteRequest(),reviewNote:true,mapCheck:['48','60','72'].includes(expected)}, worker=job=new Worker('/reference_worker.js');
       buttonsState();
       const finish=(message,data)=>{
         if (worker!==job) return;
+        if (message===timeout || message===unavailable) version('Analyzer unknown · no reply');
         if (!rights.checked || selected!==file.files[0] || root.value!==expected) return discard();
         reset(message);
         if (data) showTrim(data,selected,expected);
       };
-      timer=setTimeout(()=>finish('Analysis timed out. Try a shorter note.'),15000);
-      worker.onmessage=({data})=>finish(data.sample ? describe(data.sample,expected,data.review) : data.error || 'Analysis unavailable.',data);
-      worker.onerror=worker.onmessageerror=()=>finish('Analysis unavailable. Select the WAV again.');
-      worker.postMessage({sampleNote:true,reviewNote:true,file:selected,mapCheck:['48','60','72'].includes(expected)});
-    } catch { reset('Local worker unavailable.'); }
+      timer=setTimeout(()=>finish(timeout),15000);
+      const selectedBytes=selected.arrayBuffer().catch(()=>null);
+      let received=false;
+      worker.onmessage=async ({data})=>{
+        if (received || worker!==job) return;
+        received=true;
+        const bytes=await selectedBytes;
+        if (worker!==job) return;
+        const issue=replyIssue(data,req,selected);
+        if (issue) return finish(issue);
+        if (data.original && (!bytes || !sameBytes(bytes,data.original)))
+          return finish('WAV bytes changed during analysis. Select the original again.');
+        finish(describe(data.sample,expected,data.review),data);
+      };
+      worker.onerror=worker.onmessageerror=()=>finish(unavailable);
+      worker.postMessage({...req,file:selected});
+    } catch { reset(unavailable); }
   };
   // Each assigned entry references the transferred analysis snapshot directly.
   const mapLimit=64*1024*1024;
@@ -479,8 +614,10 @@
       return 'For PCM24 or notes over 2 seconds, declare root 48, 60 or 72 above and analyze again. Otherwise use plain PCM16 up to 2 seconds.';
     if (!original || ![16,24].includes(s.bits)) return 'Use a plain PCM16 or PCM24 WAV without extra chunks.';
     const hz=pitch(s);
-    if (s.rails || s.rms<.001 || !Number.isFinite(hz) || hz<=0)
-      return 'No reliable pitch or level. Check for silence, clipping or layers.';
+    if (s.rails) return 'No reliable level. Possible clipping. Check the original recording.';
+    if (s.quietMarker || s.rms<.001) return 'No reliable level. Silent or below −60 dBFS RMS. Check the source.';
+    if (!Number.isFinite(hz) || hz<=0)
+      return 'No reliable pitch. Check the clean, steady portion of this note and its octave.';
     if (expected!=='' && Number(expected)!==target.root)
       return 'Expected MIDI root differs from this tile. Check the root above.';
     if (Math.abs(1200*Math.log2(hz/440)-100*(target.root-69))>35)
@@ -755,8 +892,9 @@
   }
   consent.onchange=cancelProject;
   el('cancel').onclick=clearProject;
+  class ProjectIssue extends Error {}
   const verify=(ok,message='Invalid or modified project. Choose the unchanged JSON download.')=>{
-    if (!ok) throw Error(message);
+    if (!ok) throw new ProjectIssue(message);
   };
   function safeName(name) {
     return typeof name==='string' && name.length<=255 && /\.wav$/i.test(name) &&
@@ -777,22 +915,43 @@
     library_files:[],slots:rows});
   const canonical=doc=>JSON.stringify(doc,null,2)+'\n';
   const checksum=doc=>digest(new TextEncoder().encode(canonical(doc)));
-  function readTake(op,input) {
+  function displayName(name) {
+    return String(name).split(/[\\/:]/).pop().replace(/[\p{C}\p{Zl}\p{Zp}]/gu,'?').slice(-100);
+  }
+  function sameBytes(a,b) {
+    const other=new Uint8Array(b);
+    return a.byteLength===b.byteLength && new Uint8Array(a).every((v,i)=>v===other[i]);
+  }
+  function readTake(op,input,bytes) {
     return new Promise((resolve,reject)=>{
-      const worker=new Worker('/reference_worker.js');
-      const finish=data=>{
+      let worker, timer, done=false;
+      const finish=(message,data)=>{
+        if (done) return;
+        done=true;
         clearTimeout(timer);
-        worker.terminate();
+        worker?.terminate();
+        if (message===timeout || message===unavailable) version('Analyzer unknown · no reply');
         op.stop=null;
-        if (data?.original && data.sample) resolve(data);
-        else reject(Error('WAV analysis failed. Check the format, duration and file integrity.'));
+        if (message) reject(new ProjectIssue(message));
+        else resolve(data);
       };
-      op.stop=()=>finish(null);
-      const timer=setTimeout(op.stop,15000);
-      worker.onerror=worker.onmessageerror=op.stop;
-      worker.onmessage=e=>finish(e.data);
-      try { worker.postMessage({sampleNote:true,mapCheck:true,file:input}); }
-      catch { op.stop(); }
+      try {
+        const req={...noteRequest(),mapCheck:true};
+        worker=new Worker('/reference_worker.js');
+        op.stop=()=>finish('Cancelled.');
+        timer=setTimeout(()=>finish(timeout),15000);
+        worker.onerror=worker.onmessageerror=()=>finish(unavailable);
+        worker.onmessage=({data})=>{
+          if (done || op.cancelled) return;
+          if (data?.requestId===req.requestId && Object.prototype.toString.call(data.original)==='[object ArrayBuffer]' && !sameBytes(bytes,data.original))
+            return finish('WAV hash changed during analysis. Select the original again.');
+          const issue=replyIssue(data,req,input);
+          if (issue) return finish(issue);
+          if (!data.original) return finish('Use plain PCM16 or PCM24 WAV with no extra chunks.');
+          finish('',data);
+        };
+        worker.postMessage({...req,file:input});
+      } catch { finish(unavailable); }
     });
   }
   // Bounded ZIP32, stored entries only. Names are generated ASCII constants.
@@ -950,7 +1109,7 @@
       el('rehearsal').hidden=false;
       expiry=setTimeout(()=>clearReview('Review expired. Check originals again.'),120000);
     } catch (error) {
-      if (!op.cancelled) clearReview(error.constructor===Error?error.message:'Cannot check originals.');
+      if (!op.cancelled) clearReview(error instanceof ProjectIssue?error.message:'Cannot check originals.');
     } finally {
       operation=null;
       buttonsState();
@@ -997,6 +1156,7 @@
     const json=project.files[0], zipped=restore && zipSelected();
     const selected=restore && wavs.files.length<=9 ? Array.from(wavs.files) : [];
     const previous=restore ? slots.size : 0;
+    let context='', fallback=zipped?'Check the original portable ZIP.':'Could not verify this project.';
     const check=()=>verify(!op.cancelled && !lab.closest('[hidden]') && !el('map').hidden &&
       (!restore || (consent.checked && project.files.length===1 && project.files[0]===json &&
         selected.length===wavs.files.length && selected.every((f,i)=>wavs.files[i]===f))),'Cancelled.');
@@ -1038,8 +1198,12 @@
         raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await json.arrayBuffer());
         check();
       }
-      verify(inputs.every(f=>safeName(f.name) && f.size>=44 && f.size<=8640044) &&
-        inputs.reduce((sum,f)=>sum+f.size,0)<=mapLimit,'Check WAV names and sizes. Maximum 64 MiB total.');
+      for (const f of inputs) {
+        context=displayName(f.name)+' · ';
+        verify(safeName(f.name) && f.size>=44 && f.size<=8640044,'Check this WAV name and size.');
+      }
+      context='';
+      verify(inputs.reduce((sum,f)=>sum+f.size,0)<=mapLimit,'Check WAV names and sizes. Maximum 64 MiB total.');
       const doc=JSON.parse(raw);
       verify(doc?.schema==='sk-session-map/1' && Array.isArray(doc.slots) &&
         doc.slots.length===inputs.length,'Check the project version and select exactly one WAV per saved slot.');
@@ -1061,24 +1225,40 @@
       const body=documentFor(doc.slots);
       const metadata_sha256=await checksum(body);
       check();
-      verify(raw===canonical({...body,metadata_sha256}));
+      verify(raw===canonical({...body,metadata_sha256}),'Project checksum or format changed. Use the original download.');
       const staged=new Map(), records=new Map();
       for (const input of inputs) {
-        progress.textContent='Checking WAV '+(staged.size+1)+' of '+inputs.length+'…';
-        const {original,sample}=await readTake(op,input);
+        const label=displayName(input.name)+' · ';
+        const slot=row=>'MIDI '+row.root+', velocity '+row.velocity+' · ';
+        const named=doc.slots.filter(r=>r.name===input.name);
+        context=label+(named.length===1?'Expected by name: '+slot(named[0]):'');
+        progress.textContent='Checking WAV '+(staged.size+1)+' of '+inputs.length+' · '+context;
+        fallback='Could not read or hash the selected file. Select it again.';
+        const rawInput=await input.arrayBuffer();
         check();
-        const hash=await digest(original);
+        const hash=await digest(rawInput);
         check();
         const match=byHash.get(hash);
-        verify(match && !staged.has(match.tile),'Missing, changed or duplicate WAV. Check the selected originals.');
+        verify(match,'WAV hash mismatch. Choose the unchanged original.');
         const {row,tile}=match;
+        context=label+slot(row);
+        verify(!staged.has(tile),'Duplicate WAV. Select each original once.');
+        progress.textContent='Checking '+context+'analyzing locally…';
+        const {original,sample}=await readTake(op,input,rawInput);
+        check();
+        verify(await digest(original)===hash,'WAV hash changed during analysis. Select the original again.');
+        check();
         if (zipped) verify(row.name===input.name && input.name===cellName(cells.get(tile)),
           'ZIP filenames must match their assigned roots and strikes.');
         const entry={name:input.name,original,sample,expected:String(row.root)};
         const reason=assignmentError(entry,{tile,root:row.root,velocity:row.velocity},staged);
         verify(!reason,reason);
         staged.set(tile,entry);
-        records.set(tile,describeSlot(tile,{...entry,name:row.name},hash));
+        const measured=describeSlot(tile,{...entry,name:row.name},hash);
+        verify(canonical(measured)===canonical(row),'Saved format or measurements differ. Check the project and analyzer versions.');
+        records.set(tile,measured);
+        context='';
+        fallback='Could not verify this project.';
       }
       // Exact serialization rejects duplicate/unknown keys, invalid metadata,
       // altered measurements and noncanonical JSON without trusting any of it.
@@ -1098,9 +1278,8 @@
       progress.textContent='Reopened '+slots.size+' matching WAVs. Review the declared roots and strikes.';
     } catch (error) {
       if (!op.cancelled) {
-        const message=zipped ? 'Could not verify this ZIP. Use an unchanged portable ZIP or check the JSON and WAVs separately.'
-          : error.constructor===Error ? error.message : 'Could not verify this project.';
-        progress.textContent=message+' Map unchanged.';
+        const message=error instanceof ProjectIssue ? error.message : fallback;
+        progress.textContent=context+message+' Map unchanged.';
       }
     } finally {
       operation=null;
