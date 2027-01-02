@@ -7,7 +7,31 @@ The download contains basenames and hashes, which may be sensitive. Keep the
 unchanged JSON and the exact WAVs together. No audio or private paths are
 embedded. Nothing is saved automatically.
 
-To resume, select the JSON and all its WAVs in any order. Confirm rights and
+**Reopen from one ZIP.** In **Project ZIP or JSON**, select the original
+portable ZIP by itself. The matching WAV picker switches off. Confirm
+your rights and assignments and choose **Check WAVs and reopen**. Wait
+for the checked count. Loading a ZIP never starts a conversion or download.
+If you already have a map, confirm replacement after all checks pass.
+
+This local reader accepts only the fixed uncompressed ZIP32 layout from
+Sample Kitchen. It rebuilds the headers, CRCs, offsets and directory and
+checks every byte. It never extracts to disk. The only entries allowed are:
+
+* One canonical project JSON up to 32 KiB. Use `SK_Nine.json` for a full
+  map, `Partial.json` for fewer than nine slots, or `Project.json` for either.
+* Exactly one matching WAV per declared slot, with generated names such
+  as `SK60v80.wav`, up to 64 MiB combined. A partial project stays partial.
+* Only with `SK_Nine.json`, an optional `SK_Nine.sfz` up to 4 KiB that must
+  exactly match the regions regenerated from the checked map. No SFZ
+  commands or paths are interpreted.
+
+A ZIP repacked by another program may fail even with intact WAVs. For
+diagnostic bundles with extra review files or withheld crops, keep the
+bundle intact and use the separate-file flow with just the project JSON
+and accepted WAVs. Do not import a bundle of uncertain origin. Internal
+checksums cannot authenticate a recording or grant rights.
+
+**Reopen from separate files.** Select the JSON and all its WAVs in any order. Confirm rights and
 assignments again and choose **Check WAVs and reopen**. Filenames can change.
 The app matches whole-file SHA-256 and uses the newly selected basenames on
 the next save. It never opens a path in JSON. Each file must pass today's
@@ -37,7 +61,7 @@ works for partial maps.
 * Roots 48, 60 and 72 cover 48–54, 55–66 and 67–72 respectively. Strikes
   40, 80 and 120 cover 1–60, 61–100 and 101–127. Manual pitch hints cannot
   qualify an assignment. No normalization, trimming, loops or fades are applied.
-* Reopen with `SK_Nine.json` and the nine extracted WAVs. ZIP entries use
+* Reopen the ZIP directly or select `SK_Nine.json` and the nine extracted WAVs. ZIP entries use
   fixed ASCII names derived from grid positions, fixed timestamps and stable
   ordering. Each original WAV is included byte for byte. Protect the ZIP
   as audio. The 64 MiB map limit still applies and building the ZIP can

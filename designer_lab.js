@@ -719,9 +719,11 @@
   };
   el('revoke').onclick=()=>clearReview('Review cancelled.');
 
+  const zipSelected=()=>/\.zip$/i.test(project.files[0]?.name || '');
   function buttonsState() {
     checkMap.disabled=!!operation || !!job || !!fitError();
-    resume.disabled=!!operation || !!job || !consent.checked || !project.files.length || !wavs.files.length;
+    resume.disabled=!!operation || !!job || !consent.checked || project.files.length!==1 ||
+      (zipSelected() ? !!wavs.files.length : !wavs.files.length);
     portable.disabled=!!operation || !!job || slots.size!==9;
     download.disabled=!!operation || !!job || !slots.size;
   }
@@ -736,12 +738,19 @@
   }
   function clearProject() {
     project.value=wavs.value='';
+    wavs.disabled=false;
     consent.checked=false;
     progress.textContent='';
     cancelProject();
   }
   for (const input of [project,wavs]) {
-    input.onchange=()=>{ consent.checked=false; progress.textContent=''; cancelProject(); };
+    input.onchange=()=>{
+      consent.checked=false;
+      wavs.disabled=zipSelected();
+      if (wavs.disabled) wavs.value='';
+      progress.textContent=wavs.disabled?'ZIP selected. Confirm permission to check its WAVs locally.':'';
+      cancelProject();
+    };
     input.addEventListener('cancel',clearProject);
   }
   consent.onchange=cancelProject;
@@ -788,7 +797,7 @@
   }
   // Bounded ZIP32, stored entries only. Names are generated ASCII constants.
   // Fixed DOS date 1980-01-01. Keep WAV views separate to avoid concatenating PCM.
-  function storedArchive(files) {
+  function archiveParts(files) {
     const table=Uint32Array.from({length:256},(_,n)=>{
       for (let bit=0;bit<8;bit++) n=(n>>>1)^((n&1)?0xedb88320:0);
       return n;
@@ -823,7 +832,61 @@
     end.setUint16(10,files.length,true);
     end.setUint32(12,size,true);
     end.setUint32(16,offset,true);
-    return new Blob([...parts,...directory,end],{type:'application/zip'});
+    return [...parts,...directory,new Uint8Array(end.buffer)];
+  }
+  function storedArchive(files) {
+    return new Blob(archiveParts(files),{type:'application/zip'});
+  }
+  function regionText(rows) {
+    return rows.slice().sort((a,b)=>a.root-b.root || a.velocity-b.velocity)
+      .map(r=>'<region> sample='+r.name+' pitch_keycenter='+r.root+
+        ' lokey='+r.notes[0]+' hikey='+r.notes[1]+
+        ' lovel='+r.velocities[0]+' hivel='+r.velocities[1]).join('\n')+'\n';
+  }
+  const cellName=cell=>'SK'+cell.root+'v'+cell.velocity+'.wav';
+  // Like moss.archive: consume only contiguous stored data and regenerate
+  // all headers, CRCs, directory offsets and EOCD. Never extract paths.
+  function openArchive(buffer) {
+    const bytes=new Uint8Array(buffer), view=new DataView(buffer);
+    const valid=ok=>verify(ok,'Use the unchanged Sample Kitchen ZIP or select JSON and matching WAVs separately.');
+    const entries=[], seen=new Set(), names=new Set(tiles.map(t=>cellName(cells.get(t))));
+    const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+    let pos=0,total=0,manifest=null,sfz=null;
+    while (pos+30<=bytes.length && view.getUint32(pos,true)===0x04034b50) {
+      const n=view.getUint16(pos+26,true), size=view.getUint32(pos+18,true);
+      const start=pos+30+n;
+      valid(entries.length<11 && n>0 && n<=20 && start+size<=bytes.length &&
+        view.getUint32(pos+6,true)===0 && view.getUint16(pos+28,true)===0 &&
+        view.getUint32(pos+22,true)===size);
+      const name=decoder.decode(bytes.subarray(pos+30,start)), data=bytes.subarray(start,start+size);
+      valid(!seen.has(name) && size>0);
+      seen.add(name);
+      if (names.has(name)) {
+        total+=size;
+        valid(size>=44 && size<=8640044 && total<=mapLimit);
+      } else if (name==='SK_Nine.sfz') {
+        valid(size<=4096);
+        sfz=decoder.decode(data);
+      } else {
+        valid(!manifest && ['SK_Nine.json','Project.json','Partial.json'].includes(name) && size<=32768);
+        manifest=name;
+      }
+      entries.push([name,data]);
+      pos=start+size;
+    }
+    const waves=entries.filter(([name])=>names.has(name));
+    valid(manifest && waves.length && (manifest!=='Partial.json' || waves.length<9) &&
+      (manifest!=='SK_Nine.json' || waves.length===9) && (!sfz || manifest==='SK_Nine.json'));
+    let offset=0;
+    for (const part of archiveParts(entries)) {
+      // Payloads are already slices at these positions. Compare every other byte.
+      if (part.buffer===buffer) valid(part.byteOffset===offset);
+      else valid(part.every((v,i)=>v===bytes[offset+i]));
+      offset+=part.length;
+    }
+    valid(offset===bytes.length);
+    return {raw:decoder.decode(entries.find(([n])=>n===manifest)[1]),sfz,
+      inputs:waves.map(([name,data])=>new File([data],name,{type:'audio/wav'}))};
   }
   // Shared byte-for-byte ZIP builder. The review never creates a download URL.
   async function buildArchive(op) {
@@ -833,7 +896,7 @@
       const cell=cells.get(tile), entry=slots.get(tile);
       verify(entry && !assignmentError(entry,cell,checked));
       checked.set(tile,entry);
-      const name='SK'+cell.root+'v'+cell.velocity+'.wav';
+      const name=cellName(cell);
       const hash=await digest(entry.original);
       if (op.cancelled) return;
       const row=describeSlot(tile,{...entry,name},hash);
@@ -860,10 +923,7 @@
     const metadata_sha256=await checksum(body);
     if (op.cancelled || job || lab.closest('[hidden]') || el('map').hidden ||
         checked.size!==9 || [...checked].some(([t,e])=>slots.get(t)!==e)) return;
-    const sfz=rows.slice().sort((a,b)=>a.root-b.root || a.velocity-b.velocity)
-      .map(r=>'<region> sample='+r.name+' pitch_keycenter='+r.root+
-        ' lokey='+r.notes[0]+' hikey='+r.notes[1]+
-        ' lovel='+r.velocities[0]+' hivel='+r.velocities[1]).join('\n')+'\n';
+    const sfz=regionText(rows);
     const encoder=new TextEncoder();
     files.push(['SK_Nine.sfz',encoder.encode(sfz)],
       ['SK_Nine.json',encoder.encode(canonical({...body,metadata_sha256}))]);
@@ -934,10 +994,12 @@
     clearReview();
     const op=operation={};
     buttonsState();
-    const json=project.files[0];
+    const json=project.files[0], zipped=restore && zipSelected();
+    const selected=restore && wavs.files.length<=9 ? Array.from(wavs.files) : [];
     const previous=restore ? slots.size : 0;
     const check=()=>verify(!op.cancelled && !lab.closest('[hidden]') && !el('map').hidden &&
-      (!restore || (consent.checked && project.files[0]===json)),'Cancelled.');
+      (!restore || (consent.checked && project.files.length===1 && project.files[0]===json &&
+        selected.length===wavs.files.length && selected.every((f,i)=>wavs.files[i]===f))),'Cancelled.');
     try {
       check();
       if (!restore) {
@@ -961,13 +1023,23 @@
         progress.textContent='JSON download requested. Keep your WAV files.';
         return;
       }
-      verify(json && /\.json$/i.test(json.name) && json.size>0 && json.size<=32768 &&
-        wavs.files.length>=1 && wavs.files.length<=9,'Choose one project up to 32 KiB and 1–9 WAVs.');
-      const inputs=Array.from(wavs.files);
+      let inputs=selected, raw, sfz;
+      if (zipped) {
+        verify(!selected.length && json.size>0 && json.size<=mapLimit+40960,
+          'Select one Sample Kitchen ZIP with at most 64 MiB of WAVs.');
+        progress.textContent='Checking ZIP structure and checksums locally…';
+        const buffer=await json.arrayBuffer();
+        check();
+        verify(buffer.byteLength===json.size);
+        ({inputs,raw,sfz}=openArchive(buffer));
+      } else {
+        verify(json && /\.json$/i.test(json.name) && json.size>0 && json.size<=32768 &&
+          inputs.length>=1 && inputs.length<=9,'Choose one project up to 32 KiB and 1–9 WAVs.');
+        raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await json.arrayBuffer());
+        check();
+      }
       verify(inputs.every(f=>safeName(f.name) && f.size>=44 && f.size<=8640044) &&
         inputs.reduce((sum,f)=>sum+f.size,0)<=mapLimit,'Check WAV names and sizes. Maximum 64 MiB total.');
-      const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await json.arrayBuffer());
-      check();
       const doc=JSON.parse(raw);
       verify(doc?.schema==='sk-session-map/1' && Array.isArray(doc.slots) &&
         doc.slots.length===inputs.length,'Check the project version and select exactly one WAV per saved slot.');
@@ -1000,6 +1072,8 @@
         const match=byHash.get(hash);
         verify(match && !staged.has(match.tile),'Missing, changed or duplicate WAV. Check the selected originals.');
         const {row,tile}=match;
+        if (zipped) verify(row.name===input.name && input.name===cellName(cells.get(tile)),
+          'ZIP filenames must match their assigned roots and strikes.');
         const entry={name:input.name,original,sample,expected:String(row.root)};
         const reason=assignmentError(entry,{tile,root:row.root,velocity:row.velocity},staged);
         verify(!reason,reason);
@@ -1011,7 +1085,7 @@
       const rows=tiles.filter(t=>records.has(t)).map(t=>records.get(t));
       verify(raw===canonical({...documentFor(rows),metadata_sha256}));
       check();
-      verify(inputs.every((f,i)=>wavs.files[i]===f) && inputs.length===wavs.files.length);
+      if (zipped && sfz!==null) verify(sfz===regionText(rows),'The SFZ differs from the verified map.');
       if (previous && !confirm('Replace '+previous+' assigned notes with '+staged.size+' checked notes? Your WAV files stay unchanged.')) {
         progress.textContent='Cancelled. Map unchanged.';
         return;
@@ -1023,8 +1097,11 @@
       discard();
       progress.textContent='Reopened '+slots.size+' matching WAVs. Review the declared roots and strikes.';
     } catch (error) {
-      if (!op.cancelled) progress.textContent=(error.constructor===Error?error.message:'Could not verify this project.')+
-        ' Map unchanged.';
+      if (!op.cancelled) {
+        const message=zipped ? 'Could not verify this ZIP. Use an unchanged portable ZIP or check the JSON and WAVs separately.'
+          : error.constructor===Error ? error.message : 'Could not verify this project.';
+        progress.textContent=message+' Map unchanged.';
+      }
     } finally {
       operation=null;
       buttonsState();

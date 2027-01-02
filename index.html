@@ -2179,9 +2179,10 @@ iframe{display:none}
                   <p>Download the map as JSON with filenames, hashes and declarations. Keep the WAVs separately. No audio is included.</p>
                   <button id="lab-export" type="button" disabled>Save project JSON</button>
                   <div class="lab-form">
-                    <label>Saved project<input id="lab-json" type="file" accept=".json"></label>
-                    <label>All matching WAVs<input id="lab-wavs" type="file" accept=".wav" multiple></label>
+                    <label>Project ZIP or JSON<input id="lab-json" type="file" accept=".json,.zip" aria-describedby="lab-open-help"></label>
+                    <label>Matching WAVs for JSON<input id="lab-wavs" type="file" accept=".wav" multiple></label>
                   </div>
+                  <p id="lab-open-help">Choose the original Sample Kitchen portable ZIP by itself, or a saved JSON and its matching WAVs. Checks run locally. For partial recovery bundles with extra files, select the JSON and accepted WAVs separately.</p>
                   <label><input type="checkbox" id="lab-consent" autocomplete="off"> These are my authorized recordings. I approve the saved assignments and replacing this map after every WAV passes.</label>
                   <div class="lab-bar">
                     <button id="lab-resume" type="button" disabled>Check WAVs and reopen</button>
