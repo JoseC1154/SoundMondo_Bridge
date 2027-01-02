@@ -32,7 +32,8 @@ def vlq(data, i):
     raise ValueError("oversized MIDI delta")
 
 
-def parse(raw):
+def parse(raw, *, holds=None):
+    probes = PROBES if holds is None else [(60,80)]*len(holds)
     require(14 <= len(raw) <= 65536 and raw[:8] == b"MThd\0\0\0\6", "invalid MIDI header")
     fmt, count, ppq = struct.unpack_from(">3H",raw,8)
     require((fmt == 0 and count == 1 or fmt == 1 and 1 <= count <= 16)
@@ -82,13 +83,13 @@ def parse(raw):
             raise ValueError("too many MIDI events")
         if notes:
             tracks.append(notes)
-    require(pos == len(raw) and len(tracks) == 1 and len(tracks[0]) == 38,
-            "expected exactly one note track with 19 strikes")
+    require(pos == len(raw) and len(tracks) == 1 and len(tracks[0]) == 2*len(probes),
+            "expected exactly one note track with planned strikes")
     offs = []
-    for j,(note,velocity) in enumerate(PROBES):
+    for j,(note,velocity) in enumerate(probes):
         on,off = tracks[0][2*j:2*j+2]
         beat = 4 + 16*j
-        require(on == (beat,True,note,velocity) and off[:3] == (beat+3,False,note),
+        require(on == (beat,True,note,velocity) and off[:3] == (beat+(3 if holds is None else holds[j]),False,note),
                 f"note, strike, beat or duration mismatch at slot {j+1}")
         offs.append(off[3])
     return dict(format=fmt,ppq=ppq,tempo_bpm=120 if tempos else None,off_velocities=offs)
@@ -96,9 +97,13 @@ def parse(raw):
 
 def midi(source, export):
     require(sha(source) == SOURCE,"wrong source MIDI")
+    return compare_events(source,export)
+
+
+def compare_events(source, export, holds=None):
     require(source != export,"identical files cannot demonstrate reexport")
-    original, returned = parse(source), parse(export)
-    return dict(source=original, reexport=returned, channel=1, beats_held=3,
+    original, returned = parse(source,holds=holds), parse(export,holds=holds)
+    return dict(source=original, reexport=returned, channel=1, beats_held=3 if holds is None else holds,
                 note_on_and_duration_match=True, off_velocity_changes=[
                     i+1 for i,(a,b) in enumerate(zip(original["off_velocities"],returned["off_velocities"]))
                     if a != b], tempo_evidence="initial_120" if returned["tempo_bpm"] else "absent",
@@ -107,7 +112,11 @@ def midi(source, export):
 
 def decode(raw):
     """Long-print subset of compare._decode. Keep the existing eight-second bound intact."""
-    require(12 <= len(raw) <= FRAMES*8+MIB and raw[:12] == struct.pack(
+    return _decode(raw, FRAMES)
+
+
+def _decode(raw, frames):
+    require(12 <= len(raw) <= frames*8+MIB and raw[:12] == struct.pack(
         "<4sI4s",b"RIFF",len(raw)-8,b"WAVE"),"invalid RIFF or size")
     pos = 12
     fmt = fact = False
@@ -125,12 +134,12 @@ def decode(raw):
                 "<HHIIHH",3,2,RATE,RATE*8,8,32)+bytes(n-16),"expected 44100 stereo float32")
             fmt = True
         elif tag == b"fact":
-            require(not fact and n == 4 and struct.unpack_from("<I",raw,begin)[0] == FRAMES,
+            require(not fact and n == 4 and struct.unpack_from("<I",raw,begin)[0] == frames,
                     "wrong fact count")
             fact = True
         elif tag == b"data":
-            require(fmt and x is None and n == FRAMES*8,"expected one 152 s print")
-            x = np.frombuffer(raw,"<f4",FRAMES*2,begin).reshape(-1,2)
+            require(fmt and x is None and n == frames*8,"expected one exact-length print")
+            x = np.frombuffer(raw,"<f4",frames*2,begin).reshape(-1,2)
         else:
             require(tag in (b"LIST",b"JUNK",b"bext",b"iXML",b"PAD ") and
                     (tag != b"LIST" or n >= 4),"unsupported WAV chunk")
@@ -154,7 +163,9 @@ def pitch(y):
     return float((k + (.5*(a-c)/(a-2*b+c) if a-2*b+c else 0))*RATE/131072)
 
 
-def channel(y, note, cell, refs, samples):
+def channel(y, note, cell, refs, samples, *, side=None):
+    bank = 0 if side is None else side+1
+    pairs_bank = tags.PAIRS[9*bank:9*bank+9]
     peak = float(abs(y).max())
     issues = []
     obs = dict(gc.levels(y), issues=issues, clipping_risk=peak >= .999)
@@ -196,16 +207,16 @@ def channel(y, note, cell, refs, samples):
         pair = tuple(int(v)+2 for v in order[:2])
         pairs.append(pair)
         if (not .09 <= row[order[0]] <= .15 or not .065 <= row[order[1]] <= .115
-                or row[order[2]] > .015 or pair not in tags.PAIRS[:9]):
+                or row[order[2]] > .015 or pair not in pairs_bank):
             issues.append("ambiguous_harmonics")
     index = PROBES[:9].index(cell)
-    expected = tags.PAIRS[index]
+    expected = pairs_bank[index]
     if any(p != expected for p in pairs):
         issues.append("unexpected_pair")
     obs.update(pitch_hz=measured,cents=cents,expected_pair=expected,pairs=pairs,
                ratios_h2_to_h12=ratios.tolist(),max_window_residual=float(residual),
                dips=dips.tolist(),marker_hint=hint,strict_tag_agreement=bool(
-                   hint == identified == (cell,0)),issues=list(dict.fromkeys(issues)))
+                   hint == identified == (cell,side or 0)),issues=list(dict.fromkeys(issues)))
     return obs
 
 
@@ -213,26 +224,32 @@ def assess(source, export, raw):
     events = midi(source,export)
     x = decode(raw)
     refs,samples = references()
+    return summarize(x,refs,samples,events,sha(raw),sha(export),False)
+
+
+def summarize(x,refs,samples,events,wav_hash,export_hash,stereo):
     slots = []
     for j,(note,v) in enumerate(PROBES):
         cell = gc.zone(note,v)
         chunk = x[j*8*RATE:(j+1)*8*RATE].astype(float)
-        channels = [channel(y,note,cell,refs,samples) for y in chunk.T]
+        channels = [channel(y,note,cell,refs,samples,side=i if stereo else None)
+                    for i,y in enumerate(chunk.T)]
         starts = [c["onset_frame"] for c in channels if "onset_frame" in c]
         skew = len(starts)==2 and abs(starts[0]-starts[1])>RATE*.001
         slots.append(dict(slot=j+1,note=note,velocity=v,beat=4+16*j,onset_s=2+8*j,
                           expected_zone=cell,channels=channels,onset_skew=skew,
                           consistent=not skew and not any(c["issues"] for c in channels)))
     ok = all(s["consistent"] for s in slots)
-    return dict(schema="gc19/1", fixture="SK_GCM1", pattern="mono tags in stereo print",
+    return dict(schema="gc19/1", fixture=tags.NAMES[2 if stereo else 1],
+                pattern="ordered stereo tags" if stereo else "mono tags in stereo print",
                 consistent_centers=sum(s["consistent"] for s in slots[:9]),
                 consistent_joins=sum(s["consistent"] for s in slots[9:17]),
                 quiet_exclusions=sum(s["consistent"] for s in slots[17:]),
                 strict_tag_slots=sum(all(c.get("strict_tag_agreement",False) for c in s["channels"])
                                      for s in slots[:17]),
                 status="harmonics_consistent" if ok else "review_required",
-                hashes=dict(source=SOURCE,reexport=sha(export),wav=sha(raw)),midi=events,
-                slots=slots,rate=RATE,frames=FRAMES,processing="unknown",
+                hashes=dict(source=SOURCE,reexport=export_hash,wav=wav_hash),midi=events,
+                slots=slots,rate=RATE,frames=len(x),processing="unknown",
                 strict_dry_pass=False,source_authenticated=False,pcm_identity_verified=False,
                 engine_verified=False,subjective_audition_verified=False)
 

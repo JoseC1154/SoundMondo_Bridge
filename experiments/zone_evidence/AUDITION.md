@@ -1,0 +1,87 @@
+<!-- FILE: experiments/zone_evidence/AUDITION.md -->
+# Two isolated print checks
+
+One approved fixture at a time. No converter, MIDI I/O, audio playback or
+device access in this CLI. Use the [19-probe file](PRINT19.md) again for
+stereo. Only the loop needs a new SMF. From the repository root run
+
+```sh
+python3 -B -m experiments.zone_evidence.audition stereo SK_GCS1.X7L SK_GCM1_19-Probes_120bpm_CH1.mid returned.mid stereo.wav
+python3 -B -m experiments.zone_evidence.audition loop SK_GQL1.X7L SK_GQL1_short_long.mid returned-loop.mid loop.wav
+```
+
+Supply the **original** X7L matching the requested profile. Its hash binds
+the comparison reference only. The CLI checks the pinned SMF against a
+distinct track reexport and prints JSON with SHA-256 receipts. Reexport can
+omit tempo or change note-off velocities. Inspect both and confirm actual
+120 BPM. Exit 2 means invalid inputs, 1 requires review, 0 means the
+provisional pattern matched. No result authenticates routing, delivery,
+sample bytes, playback engine, exact runtime loop points or musical quality.
+
+## Later supervised test
+
+1. Obtain separate approval and backup. Check free space and a free slot,
+   and exclude duplicate Performance, Waveform and Library names. Stop on
+   any ambiguity, replacement, merge, existing session risk or shared
+   settings change. A scratch song alone cannot isolate library storage.
+2. For ESP use the existing approved Studio One real-time workflow in a
+   disposable 120 BPM 4/4 song. Bridge disconnected, ESP hardware IN/OUT
+   unassigned, no external routes. Use only the intended library and one
+   instrument track, channel 1, low monitoring. No Store or Sync.
+3. Start at bar 1 with no offsets, other events, pedals, transpose, time
+   stretch, effects added or velocity processing. Export the track MIDI
+   and the full stereo float32 44.1 kHz print from song zero with no
+   normalization, downmix, trimming or padding. Preserve channel order.
+   Listen separately for clicks, balance, held stability and release.
+4. M6 requires separate authorization, a verified backup and isolated
+   destination, independently logged event delivery and a confirmed
+   stereo Main L/R return. Never change device mode or clock to fit this
+   test. Other rates, channel mixing and unsynchronized captures are
+   outside scope. Do not infer an M6 result from ESP.
+
+## Stereo
+
+Use bars 1–77 (152 s). Follow [PRINT19](PRINT19.md) exactly. Expect nine
+centers, eight joins and two quiet exclusions. [GC](README.md) codes 9–17
+belong to the left channel and 18–26 to the right. Each code indexes
+lexicographic pairs of harmonics 2 through 9, zero-based. All three windows
+must independently find the expected ordered pair on **each** side. The
+two-dip check and strict vector match are separate supporting evidence.
+Dual mono, mono-source tags, crossfeed and swaps can fail even if pitch
+and levels look right. Strong filtering can also obscure real stereo tags.
+The exact source ZIP regenerated in memory has SHA-256
+80ba068359aff1c1ddf1b532adfebb1f7277e0e08a47f0be6b2e06a7ec3732dc.
+
+## Loop
+
+Use bars 1–9 (16 s). Type 0, 480 PPQ, CH1 note 60 velocity 80 at 2–3.5
+and 10–14 seconds, explicit releases. The [GQ](../sample_kitchen/NAMED_LOOP.md)
+center is a detuned 261.146 Hz two-harmonic tone, 88200 frames before
+looping. Its natural tail ends at 1.7 s. The 29721-frame loop starts at
+14400, exclusive stop 44121. Its first wrap occurs 1.00048 s after onset,
+then every 0.67395 s. Expect one wrap during the short hold and five
+during the long hold. Check that signal persists past the source length
+only when held and that both prints settle within one second of note-off.
+
+The carrier makes just under 176 cycles per loop. Relative to a continuous
+carrier the source should therefore advance about 0.013 radians at each
+wrap. Using 40 ms Hann windows every 10 ms after 200 ms, compare phases
+75 ms either side of every wrap (±15 ms averages). Require each advance
+within 0.006 radians, corrected phase range ≤0.025 and long-hold RMS
+difference at the loop lag ≤5%. A steady tone at exactly 176 cycles per
+loop can pass a lag check alone. Also require carrier spread ≤1 dB,
+pitch within 0.25 Hz, h2 ratio 0.17 ±0.06, h3–12 ≤0.03, residual ≤10%,
+R/L peak ratio within 1 dB of 0.67 and relative phase 0.22 ±0.08 radians.
+Peak must be at least 0.001 and below 0.999, onset within 25 ms and
+channel skew ≤44 frames. These are synthetic screens. Processing, clock
+error or interpolation can move the tiny phase steps. A phase-matched
+retrigger or a recording of an already looped signal can be indistinguishable.
+The post-off levels are descriptive only. This is no test of sustain mode.
+
+## Reproduce
+
+Set GY_STEREO and GY_LOOP to the two original library paths for the CLI
+tests. Run `python3 -B -m unittest -v experiments.zone_evidence.test_audition`.
+The original short/long MIDI bytes are in test_audition.MID. No Yamaha
+sample data or actual recordings are included. See audition.PINS and SMF
+for file fingerprints. No conversion or rehearsal checkpoint is required.
