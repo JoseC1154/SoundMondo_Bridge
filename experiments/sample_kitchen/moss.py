@@ -189,8 +189,14 @@ HEADERS = (
 
 
 def reverse(folder, zones, mode, channels=1):
-    samples = folder / "SK_Nine Samples"
-    require(contents(folder, 2) == {samples.name, NAME + ".sfz"} and samples.is_dir())
+    _reverse_named(folder, zones, mode, channels, NAME)
+
+
+def _reverse_named(folder, zones, mode, channels, label):
+    require(label == NAME or (len(label) == 7 and label[0] == "S" and
+                              all(c in "0123456789ABCDEF" for c in label[1:])))
+    samples = folder / f"{label} Samples"
+    require(contents(folder, 2) == {samples.name, label + ".sfz"} and samples.is_dir())
     remaining = contents(samples, 9)
     require(mode in (0, 1) and len(zones) == 9)
     # Generate the complete file from the validated input. No unparsed text,
@@ -198,7 +204,7 @@ def reverse(folder, zones, mode, channels=1):
     regions = []
     for root, left, right in ROOTS:
         for suffix, (_, low, high) in zip(("", " 2", " 3"), STRIKES):
-            name = f"SK_Nine_{root}_C{root//12-2}{suffix}.wav"
+            name = f"{label}_{root}_C{root//12-2}{suffix}.wav"
             key = root, left, right, low, high
             require(name in remaining and key in zones)
             remaining.remove(name)
@@ -206,7 +212,7 @@ def reverse(folder, zones, mode, channels=1):
             frames = len(expected)//(2*channels)
             velocity = " ".join(x for x in (f"lovel={low}" if low > 1 else "",
                                             f"hivel={high}" if high < 127 else "") if x)
-            regions.append(f"<region>\nsample=SK_Nine Samples/{name}\npitch_keycenter={root}\n"
+            regions.append(f"<region>\nsample={label} Samples/{name}\npitch_keycenter={root}\n"
                            f"lokey={left} hikey={right}\n{velocity}\noffset=0 end={frames}\n")
             wav = read(samples / name, LIMIT + 65536)
             if channels == 2:
@@ -220,8 +226,8 @@ def reverse(folder, zones, mode, channels=1):
             with wave.open(io.BytesIO(wav)) as stream:
                 require(stream.getparams()[:5] == (channels, 2, 44100, frames, "NONE") and
                         stream.readframes(frames) == expected)
-    require(not remaining and read(folder / "SK_Nine.sfz", 16384) ==
-            (HEADERS[mode] + "\n".join(regions)).encode("ascii"), "unexpected reverse SFZ")
+    require(not remaining and read(folder / f"{label}.sfz", 16384) ==
+            (HEADERS[mode].replace(NAME, label) + "\n".join(regions)).encode("ascii"), "unexpected reverse SFZ")
 
 
 def trusted(path):
