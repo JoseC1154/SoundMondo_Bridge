@@ -91,6 +91,42 @@ class Lab(unittest.TestCase):
             for s, db in zip(stages,[0,1,2,3,4,0]):
                 self.assertAlmostEqual(s['rms_dbfs']-stages[0]['rms_dbfs'],db,places=2)
 
+    def test_measured_example(self):
+        p = self.p
+        button = p.get_by_role('button', name='Expression Designer', exact=True)
+        button.focus()
+        button.press('Enter')
+        p.select_option('#lab-target', 'Element level')
+        p.select_option('#lab-source', 'external_poly')
+        p.select_option('#gesture-depth', 'strong')
+        self.assertIn('destination 2 ', p.inner_text('#lab-result'))
+        preview = p.inner_text('#gesture-preview')
+        self.assertIn('No assignment or response verified', preview)
+        card = p.locator('#pressure-example')
+        for width in (1280, 320):
+            p.set_viewport_size(dict(width=width, height=800))
+            summary = card.locator('summary')
+            summary.focus()
+            summary.press('Space')
+            self.assertTrue(card.locator('details').evaluate('e=>e.open'))
+            text = card.inner_text()
+            for fact in ('ESP 3.0.1', 'CS80 Sine', 'level 80', 'Uni', '+20', '32, 64, 96 and 127',
+                         '+1.8814', '+3.7629', '+5.2680', '+6.7732', 'baseline',
+                         '+6.7719', '+6.7731', 'less than 0.003', '9.375 ms', '95 and 126',
+                         'M6 and external controllers remain untested'):
+                self.assertIn(fact, text)
+            self.assertTrue(card.evaluate('e=>e.scrollWidth<=e.clientWidth+1'))
+            summary.press('Enter')
+            self.assertFalse(card.locator('details').evaluate('e=>e.open'))
+        self.assertEqual(p.inner_text('#gesture-preview'), preview)
+        p.select_option('#lab-target', 'Part volume')
+        self.assertIn('Unavailable', p.inner_text('#lab-result'))
+        for engine in ('FM-X', 'AN-X'):
+            p.select_option('#lab-engine', engine)
+            self.assertIn('Blocked', p.inner_text('#lab-result'))
+            self.assertNotIn('ESP', p.inner_text('#lab-result'))
+            self.assertIn('one AWM2 example', card.inner_text())
+
     def test_unknown(self):
         for name in ['size','engine','source','slot','target']:
             self.p.eval_on_selector('#lab-'+name, """s=>{s.add(new Option('bad','<img onerror=alert()>'));

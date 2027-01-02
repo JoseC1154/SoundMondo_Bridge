@@ -72,7 +72,7 @@ known restore procedure and a disposable single synthesized Part. No Store.
 If exact physical key velocity or pressure steps cannot be independently
 observed, log a qualitative observation only. External CAT cannot certify
 the physical keyboard. PAT requires an independently verified external
-key-pressure source. ESP forwarding and response require their own test.
+key-pressure source. The [single ESP test](README.md) cannot certify either hardware path.
 
 Record the version, exact source identity, route, channel, timestamped
 input trace and independent take identities privately. Compare repeated

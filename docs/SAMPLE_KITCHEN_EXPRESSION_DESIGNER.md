@@ -121,7 +121,14 @@ during a held note.
 |---|---|---|---|
 | M6 keybed → channel pressure | Shared by notes on the receiving channel | Pending | Pending |
 | External polyphonic aftertouch (PAT) → M6 | Key pressure recognized. M6 keybed supplies channel pressure only | Pending | Pending |
-| Host → ESP | Confirm per-note forwarding and plug-in support first | Pending | Pending |
+| Host → ESP 3.0.1 | Ordinary and key-specific Elem Level | Single AWM2 CS80 Sine Element, level 80, Standard Uni +20 | Repeated CAT and PAT level response in this configuration only |
+
+In Designer → Expression Designer, expand **See the pressure steps and level
+changes** for the reported measurements. CAT raised both held notes and
+returned to baseline. PAT raised each target separately while the other
+changed by less than 0.003 dB. Re-export shifted pressure events by +9.375 ms
+and changed PAT 96/127 to 95/126. Exact event preservation remains unverified.
+These measurements do not validate a player's sketch, other sounds or hardware.
 
 [Yamaha H0 Data List](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=198),
 pp. 198–207, 244 and 257, distinguishes ordinary After Touch source 2 from

@@ -12,7 +12,7 @@ python3 -B -m unittest experiments.expression_designer.test_pressure
 The example proposes changing an Element's level while one key is held.
 Note-on velocity describes the initial strike. Channel pressure is shared
 on a channel. The M6 keybed provides channel pressure only. External
-polyphonic pressure can address one note. ESP forwarding remains unknown.
+polyphonic pressure can address one note. See the [single measured ESP configuration](../../docs/SAMPLE_KITCHEN_EXPRESSION_DESIGNER.md#acceptance-b--expression-on-a-synthesized-voice).
 
 [Yamaha MONTAGE M Data List H0](https://data.yamaha.com/files/download/other_assets/7/2172427/MONTAGE-M_data_list_En_H0.pdf#page=198)
 lists ordinary After Touch source 2 on p. 198, ordinary destinations on
@@ -28,7 +28,7 @@ positions only. Repeated slots within a table or repeated targets anywhere
 are refused conservatively, even if different Operators might be intended.
 Invalid input exits 2. Success validates documented vocabulary only.
 The [Dusk Glass observation](../../README.md) at fa13b09 is source-specific
-Super Knob evidence. No pressure response has been verified here.
+Super Knob evidence. The planner cannot verify a sketch’s pressure response.
 
 Before a separate approved test, inspect actual sets, selectors, polarity,
 depth, curves, Scenes and receive switches. Check headroom and simultaneous

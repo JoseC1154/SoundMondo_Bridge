@@ -1646,6 +1646,9 @@ iframe{display:none}
 @media(max-width:560px){#lab .lab-form{grid-template-columns:100%}#lab .lab-bar>*{width:100%}#lab-grid{grid-template-columns:49px 4fr 6fr 4fr}#lab-keys{margin-left:53px}#lab-grid span{font-size:10px}#lab-grid button{font-size:11px;padding:2px;line-height:16px}#lab-keys i{font-size:9px;border-width:0 1px 0 0}}
 #lab-grid button i{font-style:normal}
 #lab-route>div{min-width:0}
+#pressure-example{border-block:1px solid var(--border-default);padding:12px 0;margin-bottom:16px}
+#pressure-example summary{color:var(--accent-blue-text);cursor:pointer;padding:10px 0}
+#pressure-example summary:focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
 #lab-route input{width:100%;box-sizing:border-box;display:block;margin-top:4px;min-height:40px}
 #lab-route input:focus-visible{outline:3px solid #ffacd0;outline-offset:2px}
 #lab-route .gesture-sheet{white-space:pre-line;overflow-wrap:anywhere}
@@ -2259,6 +2262,18 @@ iframe{display:none}
             </div>
             <div>
               <div id="lab-result" role="status" aria-atomic="true"></div>
+              <section id="pressure-example" aria-labelledby="pressure-example-title">
+                <h3 id="pressure-example-title">Measured in ESP 3.0.1 · one AWM2 example</h3>
+                <p>Channel aftertouch raised both held notes together. Polyphonic aftertouch raised just the targeted note. Both results repeated with a single CS80 Sine Element.</p>
+                <p>Your sketch is still a plan. The M6 and external controllers remain untested.</p>
+                <details>
+                  <summary>See the pressure steps and level changes</summary>
+                  <p>Element level 80 · Standard curve · Uni · ratio +20</p>
+                  <p><b>Channel (CAT)</b> · Ch. AT → Elem Level. Pressure 32, 64, 96 and 127 raised both notes by +1.8814, +3.7629, +5.2680 and +6.7732 dB respectively. Both returned to baseline at zero pressure.</p>
+                  <p><b>Per note (PAT)</b> · Key-specific Poly AT → Elem Level. The first target rose +6.7719 dB. Switching the target raised the second note +6.7731 dB. The other note changed by less than 0.003 dB.</p>
+                  <p>On re-export, pressure changes appeared 9.375 ms later. PAT values 96 and 127 became 95 and 126. This timing difference does not measure playing latency.</p>
+                </details>
+              </section>
               <h3>Review a saved plan</h3>
               <p>Match the instrument alias, Part and engine first. For a CLI report, enter the SHA-256 from your own current snapshot. This page cannot inspect the snapshot or verify routing.</p>
               <label>Current snapshot SHA-256 · CLI reports only<input id="gesture-hash" maxlength="64" autocomplete="off" spellcheck="false"></label>
@@ -2272,7 +2287,7 @@ iframe{display:none}
               <h3>Synthetic pressure test · separate example</h3>
               <div id="lab-trace" aria-hidden="true"></div>
               <p id="lab-response">Velocity 80 · pressure 0 → 32 → 64 → 96 → 127 → 0</p>
-              <p>Two synthetic passes rose 4 dB in held RMS and returned to baseline. This illustrates a measurement, not the proposed sound. ESP forwarding and M6 response remain untested. No assignment or MIDI is sent.</p>
+              <p>Two synthetic passes rose 4 dB in held RMS and returned to baseline. This simulated example is separate from the ESP measurements and your sketch. No assignment or MIDI is sent.</p>
             </div>
           </div>
         </section>
