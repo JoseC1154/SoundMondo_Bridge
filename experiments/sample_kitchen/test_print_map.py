@@ -27,6 +27,30 @@ def encode(samples,bits):
     return struct.pack("<4sI8sI16s4sI",b"RIFF",36+len(data),b"WAVEfmt ",16,m.fmt(bits),b"data",len(data))+data
 
 
+def quiet_strikes():
+    x = mono.fixture()
+    for j in range(0,9,3):
+        x[8*j*R:8*(j+1)*R] *= .10
+    return x
+
+
+def competing(attack=True, terminal=True):
+    x = mono.fixture()
+    for enabled,start,seconds,amp in [(attack,34,.120,.019),(terminal,43,.009,.28)]:
+        if enabled:
+            t = np.arange(round(seconds*R))/R
+            x[start*R:start*R+len(t)] += np.sin(2*np.pi*392*t)[:,None]*amp*[.12,.10]
+    return x
+
+
+def competing_attack():
+    return competing(True,False)
+
+
+def competing_terminal():
+    return competing(False,True)
+
+
 def steady():
     # Separate artificial control using harmonic tags without envelope tags.
     # Never process an imported take to evade the browser gate.
@@ -144,8 +168,12 @@ class PrintMap(unittest.TestCase):
             src.write_bytes(mono.smf(True))
             exp.write_bytes(mono.smf())
             for label,fixture,bits,expected in [
-                    ("SK_GCM1",steady,24,9),("SK_GCM1",mono.fixture,16,7),
-                    ("SK_GCS1",stereo.stereo,16,3)]:
+                    ("SK_GCM1",steady,24,9),("SK_GCM1",mono.fixture,16,9),
+                    ("SK_GCS1",stereo.stereo,16,9),("SK_GCM1",quiet_strikes,24,6),
+                    ("SK_GCM1",mono.fixture,24,9),
+                    ("SK_GCM1",competing_attack,24,8),
+                    ("SK_GCM1",competing_terminal,24,8),
+                    ("SK_GCM1",competing,24,7)]:
                 lib = Path(os.environ["HG_LIBRARIES"])/(label+".X7L")
                 cmd = [sys.executable,"-B","-m",m.__name__,"--authorized-original-diagnostic",
                        label,lib,src,exp,wav,root]
@@ -156,6 +184,14 @@ class PrintMap(unittest.TestCase):
                 r = json.loads(cp.stdout)
                 self.assertEqual(r["assigned"],expected,r)
                 self.assertFalse(r["source_authenticated"] or r["velocity_verified"])
+                if expected in (7,8):
+                    targets = [80,120] if expected==7 else [80 if fixture is competing_attack else 120]
+                    self.assertCountEqual(r["withheld"],[f"WITHHELD-SK60v{v}.wav" for v in targets])
+                if fixture is quiet_strikes:
+                    self.assertEqual(len(r["withheld"]),3)
+                    for name in r["withheld"]:
+                        self.assertIn("v40",name)
+                        self.assertGreaterEqual(r["cuts"][name]["quiet_marker_review_only"]["contrastDb"],42)
                 self.assertEqual(wav.read_bytes(),raw)
                 zipdata = (root/r["file"]).read_bytes()
                 self.assertEqual(m.sha(zipdata),r["archive_sha256"])

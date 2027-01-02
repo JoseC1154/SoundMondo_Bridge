@@ -364,6 +364,7 @@ self.onmessage=async ({data})=>{
       const plain=buffer.byteLength===44+size+(size&1) &&
         (audio.bits===16 || (audio.bits===24 && audio.length<=30*audio.rate));
       const original=plain ? buffer : null;
+      if (plain && data.mapCheck===true && !sample.hz) markedCrop(audio,sample);
       const reply={sample,peaks:audio.peaks,original};
       // Optional inspector evidence only. Never populate sample.hz or longAdvice here.
       if (data.reviewNote===true && !sample.hz && !sample.longAdvice)
@@ -651,6 +652,119 @@ function pitchAdvice(pcm,rate,r) {
     (stereo?'Left, right and mono':'Mono spectrum and period')+' agree in that interval. '+
     (conflict?'Other parts of the note conflict with this observation. ':'')+
     'Weak octave layers can resemble harmonics. Note identity and ranking remain unresolved. '+retry;
+}
+
+// Only HG's 1.25 s stereo crops. Infer the root from raw L/R/sum evidence,
+// never the filename, requested key or a receipt. The ordinary gate runs first.
+function markedCrop(audio,s) {
+  const {tracks,length,rate,bits,channels}=audio;
+  if (length!==55125 || rate!==44100 || channels!==2 || ![16,24].includes(bits) ||
+      s.rails || s.peak>=.999 || s.rms===0) return;
+  const quiet=s.rms<.001;
+  if (quiet && bits!==24) return;
+  const views=[...tracks,tracks[0].map((v,i)=>(v+tracks[1][i])/2)];
+  let first=length,last=0,minContrast=Infinity;
+  for (const x of views) {
+    let peak=0, tail=0, body=0;
+    for (let i=0;i<length;i++) {
+      peak=Math.max(peak,Math.abs(x[i]));
+      if (i<44 || i>=rate+512) {
+        if (Math.abs(x[i])>.0001) return;
+        tail+=x[i]**2;
+      } else if (i>=rate*.15 && i<rate*.95) body+=x[i]**2;
+      if (Math.abs(x[i])>.001) { first=Math.min(first,i); last=Math.max(last,i); }
+    }
+    // Contrast to the quiet margins, capped by a one-LSB floor. Not measured SNR.
+    const contrast=10*Math.log10((body/(.8*rate))/Math.max(2**(2-2*bits),tail/(length-rate-512+44)));
+    if (contrast<42 || peak<=.001 || x.findIndex(v=>Math.abs(v)>.01*peak)>132) return;
+    minContrast=Math.min(minContrast,contrast);
+  }
+  if (last-first<.94*rate || last-first>1.01*rate) return;
+  const count=1+Math.ceil((last-first+1-N)/(N/2)), periods=[], failures=[];
+  for (let j=0;j<count;j++) {
+    const start=first+Math.round(j*(last-first+1-N)/(count-1));
+    const rows=views.map(x=>pitchEvidence(x.subarray(start,start+N),rate));
+    const floor=Math.max(.01*Math.max(...rows.map(r=>r.power)),.001*(s.rms*N)**2);
+    for (const r of rows) {
+      if (!r.peak || r.power<floor || r.fundamental<.9 ||
+          Math.abs(r.peak/r.period-1)>.003) return;
+      periods.push(r.period);
+    }
+    if (rows.some(r=>r.harmonic<.98 || r.below>.01)) {
+      const center=(start+N/2)/rate;
+      if (quiet || j<2 || j>=count-2 || j-(failures.at(-1)??-10)<3 ||
+          ![.35,.65].some(t=>Math.abs(center-t)<.024)) return;
+      failures.push(j);
+    }
+  }
+  if ((!quiet && !failures.length) || failures.length>2 ||
+      Math.max(...periods)/Math.min(...periods)>=1.005) return;
+  const hz=periods.sort((a,b)=>a-b)[Math.floor(periods.length/2)];
+  const root=Math.round(69+12*Math.log2(hz/440));
+  if (![48,60,72].includes(root) || Math.abs(1200*Math.log2(hz/440)-100*(root-69))>3) return;
+  // Match the ordered harmonic pair and both dips from zone_evidence/tags.py.
+  // Fit phase and scale on a clean interval, then require the same waveform
+  // through both tapers, both markers and the silent margins. No source edits.
+  const pairs=[];
+  for (let a=2;a<=9;a++) for (let b=a+1;b<=9;b++) pairs.push([a,b]);
+  const omega=2*Math.PI*440*2**((root-69)/12)/rate;
+  const sides=[];
+  for (const x of tracks) {
+    const partials=[];
+    for (let h=1;h<=9;h++) {
+      let u=0,v=0;
+      for (let j=0;j<N;j++) {
+        const i=8192+j, t=h*omega*i, y=x[i]*(1-Math.cos(2*Math.PI*j/N))*2/N;
+        u+=y*Math.cos(t); v+=y*Math.sin(t);
+      }
+      partials.push({h,u,v,amp:Math.hypot(u,v)});
+    }
+    const base=partials.shift();
+    const [a,b]=partials.sort((p,q)=>q.amp-p.amp);
+    if (Math.abs(a.amp/base.amp-.12)>.015 || Math.abs(b.amp/base.amp-.09)>.015) return;
+    const code=pairs.findIndex(([m,n])=>m===a.h && n===b.h);
+    if (code<0 || Math.floor((code%9)/3)!==(root-48)/12) return;
+    const depths=[.18+.1*Math.floor(code*7%30/6),.14+.1*(code*7%6)];
+    const marker=(i,offset)=>{
+      const t=(i-offset)/rate, k=t<.5?0:1, d=t-(k ? .65 : .35);
+      return Math.abs(d)<.022 ? 1-depths[k]*Math.cos(Math.PI*d/.044)**2 : 1;
+    };
+    const model=new Float64Array(length);
+    for (const {h,u,v} of [base,a,b])
+      for (let i=0;i<rate+132;i++) model[i]+=u*Math.cos(h*omega*i)+v*Math.sin(h*omega*i);
+    // Align the generator's 1.5 ms attack and 6 ms release independently
+    // of the marker fit. Require one common shift for the whole note.
+    const edge=t=>Math.max(0,Math.min(1,t/(rate*.0015),(rate-t)/(rate*.006)));
+    let offset=0, best=Infinity;
+    for (let shift=44;shift<=132;shift++) {
+      let error=0;
+      for (let i=44;i<200;i++) error+=(x[i]-model[i]*edge(i-shift))**2;
+      for (let i=rate-265;i<rate+132;i++) error+=(x[i]-model[i]*edge(i-shift))**2;
+      if (error<best) { best=error; offset=shift; }
+    }
+    const analysis=x.slice();
+    for (let i=0;i<length;i++) {
+      const gain=marker(i,offset), taper=edge(i-offset);
+      if (!taper && Math.abs(x[i])>.0001) return;
+      if (Math.abs(x[i]-gain*taper*model[i])>.008*base.amp) return;
+      analysis[i]/=gain;
+    }
+    sides.push({analysis,code,offset});
+  }
+  const [l,r]=sides;
+  if (Math.abs(l.offset-r.offset)>44 ||
+      !(l.code<9 && r.code===l.code || l.code>=9 && l.code<18 && r.code===l.code+9)) return;
+  if (quiet) {
+    s.quietMarker={hz,contrastDb:Math.floor(minContrast)};
+    return;
+  }
+  // Recheck the same full crop with only the known modulation removed
+  // on scratch arrays. Keep raw level, PCM and raw median period.
+  const checked=sampleNote({...audio,tracks:sides.map(x=>x.analysis)});
+  if (checked.hz && Math.abs(checked.hz/hz-1)<.001) {
+    s.hz=hz;
+    s.markerHint={root,strike:40*(l.code%3+1),layout:l.code<9?'mono':'stereo'};
+  }
 }
 
 // Sample Kitchen • whole-file levels and a conservative, independent pitch hint.

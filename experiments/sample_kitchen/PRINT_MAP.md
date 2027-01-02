@@ -85,6 +85,45 @@ or repeated PCM blocks the package. Reopen checks the hashes, pitch and
 declarations again. The nine-slot limit, 64 MiB map and project rules
 stay intact. No claim of conversion eligibility or hardware compatibility.
 
+## Marked diagnostic crops
+
+Use the same command and reopen flow. When inspecting a crop individually,
+choose the map root. The ordinary whole-note and Sound Match comparison
+rules are unchanged. For map hints only, a failed short pitch check can
+trigger two separate screens on plain 55125-frame stereo PCM at 44100 Hz.
+
+* **Quiet PCM24.** Below 0.001 whole-file RMS, keep the crop withheld.
+  Only report a possible frequency when raw pitch checks pass throughout,
+  both marker signatures fit and body RMS exceeds the quiet margins by at
+  least 42 dB in both channels and their average. The denominator uses at
+  least one quantization step. This is contrast to the recorded margins.
+  It cannot establish in-note SNR, dynamic intent or microphone noise.
+  A passing quiet screen appears as quiet_marker_review_only in the cut.
+  No gain change or assignment follows.
+* **Brief spectral leakage.** Above or at the original floor, require
+  stable raw periods and matching peaks throughout L, R and their average.
+  Allow a second analysis only for isolated harmonic-band failures around
+  the two known marker times, with clean surrounding frames. Infer the
+  candidate from the measured median period within three cents. Fit the
+  ordered harmonic pairs from [the original generator](../zone_evidence/tags.py)
+  on a clean interval and check the resulting phase, level and both dip
+  shapes across the whole crop. Independently align the generator's 1.5 ms
+  attack and 6 ms release at a shared offset of 44–132 frames from crop
+  start per side. Use this offset for the dips too. Maximum pointwise
+  residual must stay within 0.8% of fundamental amplitude throughout,
+  including both tapers. Outside the aligned second also require absolute
+  magnitude at most 0.0001. Cancel the predicted dips on disposable analysis
+  arrays and rerun the ordinary pitch test. Only agreement can yield the
+  original raw median as a pitch hint. A marker conflict with the requested
+  root or strike blocks assignment. The actual WAVs are never corrected.
+
+Both screens require the margin contrast and reject clipping. They cannot
+rule out arbitrarily weak components, masked interruptions or prove any
+source identity. Filters, envelope changes or timing differences can prevent
+a fit. Original project permissions, tile checks, hash checks and export
+restrictions remain in force. Existing partial projects stay partial.
+Reprocess only an authorized original diagnostic into a new directory.
+
 ## Reproduce offline
 
 Set HG_LIBRARIES to the directory containing the exact SK_GCM1.X7L and
@@ -97,11 +136,14 @@ digital controls only and exercise the existing map handlers and worker
 in the simulated DOM from test_conversion_plan.cjs. No real browser,
 ESP print, device or musical audition is represented.
 
-The steady PCM24 harmonic-only control reopened 9/9 and reproduced the ZIP
+Run **node --test test_marked_crop.cjs** for additional worker and simulated DOM cases.
+
+Before the marker screen, the steady PCM24 harmonic-only control reopened 9/9 and reproduced the ZIP
 byte for byte on simulated export. With the original GC envelope dips,
 synthetic PCM16 stereo prints reopened 7/9 for GCM1 and 3/9 for GCS1.
 These particular counts depend on levels, onset and the current strict
 pitch windows. Expect partial recovery on real prints. Keep all rejected
 files separate and inspect them. Never remove their markers to force a
-pass. The natural next decision is whether to qualify an independent
-full-span pitch screen for these known envelope modulations.
+pass. With the marker screen the same synthetic marked PCM16 controls reopened
+9/9 in both layouts. A separate PCM24 control with quiet strikes exercises
+partial recovery. No real recording was used to qualify this change.

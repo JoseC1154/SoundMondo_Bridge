@@ -386,7 +386,10 @@
       s.rails ? 'Possible clipping · '+s.rails+' samples at or beyond full scale.' :
         !s.peak ? 'Digital silence.' : s.rms<.001 ? 'Very quiet · below −60 dBFS RMS.' : 'No full-scale samples detected.'
     ];
-    if (review) {
+    if (s.quietMarker) {
+      lines.push('Manual review only · quiet diagnostic pattern near '+s.quietMarker.hz.toFixed(2)+
+        ' Hz. Body at least '+s.quietMarker.contrastDb+' dB above the quiet margins. Below the level floor. Assignment blocked.');
+    } else if (review) {
       const midi=69+12*Math.log2(review.hz/440);
       lines.push('Manual review only · possible '+review.hz.toFixed(2)+' Hz · nearest MIDI '+Math.round(midi)+
         '. Harmonic balance varies. Pitch unverified. Assignment blocked.');
@@ -411,7 +414,8 @@
           (cents>0?'+':'')+cents.toFixed(1)+' cents from MIDI '+expected+'.');
       }
     }
-    if (!s.hz && !s.longAdvice && !review && !s.overBudget)
+    if (s.markerHint) lines.push('Diagnostic pitch hint · two marked dips matched. Check the original and strike. No source or routing verified.');
+    if (!s.quietMarker && !s.hz && !s.longAdvice && !review && !s.overBudget)
       lines.push('Below 80 Hz is outside the pitch check. Map roots are MIDI 48, 60 and 72.');
     return lines.join('\n');
   }
@@ -481,6 +485,9 @@
       return 'Expected MIDI root differs from this tile. Check the root above.';
     if (Math.abs(1200*Math.log2(hz/440)-100*(target.root-69))>35)
       return 'Estimated pitch is outside ±35 cents of this root. Check the note.';
+    if (s.markerHint && (s.markerHint.root!==target.root ||
+        s.markerHint.strike!==(target.strike ?? target.velocity)))
+      return 'Diagnostic pattern differs from this tile. Check the root and strike.';
     let total=original.byteLength;
     for (const [tile,entry] of map) {
       if (entry.sample.rate!==s.rate || entry.sample.channels!==s.channels || entry.sample.bits!==s.bits)
@@ -994,7 +1001,7 @@
         verify(match && !staged.has(match.tile),'Missing, changed or duplicate WAV. Check the selected originals.');
         const {row,tile}=match;
         const entry={name:input.name,original,sample,expected:String(row.root)};
-        const reason=assignmentError(entry,{tile,root:row.root},staged);
+        const reason=assignmentError(entry,{tile,root:row.root,velocity:row.velocity},staged);
         verify(!reason,reason);
         staged.set(tile,entry);
         records.set(tile,describeSlot(tile,{...entry,name:row.name},hash));

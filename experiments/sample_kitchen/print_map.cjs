@@ -20,6 +20,12 @@ async function hints() {
     self.postMessage=data=>{reply=data;};
     await self.onmessage({data:{sampleNote:true,mapCheck:true,file}});
     const s=reply?.sample;
+    if(s?.markerHint && (s.markerHint.root!==48+12*(i%3) ||
+        s.markerHint.strike!==120-40*Math.floor(i/3))) throw Error('marker position');
+    if(s?.quietMarker) {
+      result.push({quietMarker:s.quietMarker});
+      continue;
+    }
     if(!reply?.original || !s?.hz || s.rails || s.rms<.001) result.push(null);
     else result.push(Number(s.hz.toFixed(2)));
   }

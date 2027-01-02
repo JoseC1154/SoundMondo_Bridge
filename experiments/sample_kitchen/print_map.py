@@ -101,9 +101,15 @@ def hints(files):
     return json.loads(proc.stdout)
 
 
-def package(files, rows):
+def package(files, rows, cuts):
     accepted, withheld = [], []
     for row,hz in zip(rows,hints(files),strict=True):
+        if isinstance(hz,dict):
+            note = hz["quietMarker"]
+            require(set(hz)=={"quietMarker"} and set(note)=={"hz","contrastDb"} and
+                    80 <= note["hz"] <= 1400 and 42 <= note["contrastDb"] <= 150)
+            cuts[row["name"]]["quiet_marker_review_only"] = note
+            hz = None
         if hz is None:
             withheld.append(row["name"])
             continue
@@ -172,7 +178,7 @@ def recover(fixture, library, source, returned, raw, *, authorized):
                              name=name,sha256=sha(wav),bytes=len(wav),encoding=f"PCM{bits}",
                              rate=RATE,channels=2,frames=TAKE))
     require(len({c["pcm_sha256"] for c in cuts.values()})==9, "duplicate take")
-    result, withheld = package(files,rows)
+    result, withheld = package(files,rows,cuts)
     for name in withheld:
         cuts["WITHHELD-"+name] = cuts.pop(name)
     receipt = dict(schema="sk-print-map/1",status="partial_review" if withheld else "complete_diagnostic",
