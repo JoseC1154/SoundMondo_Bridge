@@ -78,6 +78,26 @@ error or interpolation can move the tiny phase steps. A phase-matched
 retrigger or a recording of an already looped signal can be indistinguishable.
 The post-off levels are descriptive only. This is no test of sustain mode.
 
+A separate per-channel continuity screen covers the attack before carrier
+analysis starts. For this steady diagnostic, use every 20 ms RMS window
+(882 frames, one-frame hop, about five carrier cycles) from detected onset
+through the hold. Flag held_dropout below 5% of body RMS. The reference
+omits the first 200 ms and last 20 ms. weakest_window_frame is relative to
+detected onset. Starting with the last held window, follow the running
+minimum through the first second after estimated note-off, including
+windows crossing that boundary. Flag renewed_after_off when RMS more than
+doubles from the minimum and exceeds 3% of the reference. The floor avoids
+flagging tiny fluctuations in a quiet tail. The reported end frame of the
+first such window is relative to note-off. The existing outside-gate
+quiet check still applies after that second.
+
+These provisional thresholds caught the reviewed 140 ms early silences
+and a 500 ms second attack during release. They can miss short or masked
+interruptions, weak renewal and phase-matched retriggers. Slow attacks,
+tremolo and nonmonotonic releases can trigger review. The screen cannot
+establish a particular release envelope, absence of clicks or audible
+quality. release_verified remains false even on a consistent wrap pattern.
+
 ## Reproduce
 
 Set GY_STEREO and GY_LOOP to the two original library paths for the CLI

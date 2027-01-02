@@ -53,7 +53,47 @@ def wave(x):
                        R,R*8,8,32,0,b"fact",4,len(x),b"data",n) + x.tobytes()
 
 
+def interruptions(x):
+    gaps = x.copy()
+    for start in (202,1002):
+        gaps[start*441:(start+14)*441] = 0
+    attack = x.copy()
+    attack[388*441:438*441] = x[200*441:250*441]
+    return gaps,attack
+
+
 class Test(unittest.TestCase):
+    def test_review_cases(self):
+        gaps,attack = interruptions(loop_print())
+        for y,issue,count in ((gaps,"held_dropout",2),(attack,"renewed_after_off",1)):
+            report = a.loop(MID,EXPORT,wave(y))
+            self.assertEqual(report["status"],"review_required")
+            self.assertFalse(report["release_verified"])
+            for slot in report["slots"][:count]:
+                for c in slot["channels"]:
+                    self.assertIn(issue,c["issues"])
+
+    def test_single_channel_unaligned_gaps(self):
+        x = loop_print()
+        for slot,offset,side in ((0,1251,0),(1,6027,1),(1,3*R+73,0)):
+            y = x.copy()
+            i = (2+slot*8)*R+offset
+            y[i:i+882,side] *= .01
+            channels = a.loop(MID,EXPORT,wave(y))["slots"][slot]["channels"]
+            self.assertIn("held_dropout",channels[side]["issues"])
+            self.assertEqual(channels[1-side]["issues"],[])
+
+    def test_late_return_and_quiet_tail(self):
+        x = loop_print()
+        x[14*R:,1] *= .1
+        x[14*R+R//2:15*R,1] = .000001
+        self.assertEqual(a.loop(MID,EXPORT,wave(x))["status"],"wrap_pattern_consistent")
+        i = 14*R+R*9//10
+        x[i:i+2000,1] = .1*x[11*R:11*R+2000,1]
+        r = a.loop(MID,EXPORT,wave(x))
+        self.assertEqual(r["status"],"review_required")
+        self.assertIn("renewed_after_off",r["slots"][1]["channels"][1]["issues"])
+
     def test_smf(self):
         self.assertEqual(a.sha(MID),a.SMF)
         self.assertEqual(a.gv.compare_events(MID,EXPORT,(3,8))["off_velocity_changes"],[1,2])
@@ -119,7 +159,10 @@ class Test(unittest.TestCase):
                 paths[1].write_bytes(export)
                 command = [sys.executable,"-B","-m",a.__name__,mode,os.environ["GY_"+mode.upper()],*paths]
                 x = fixture()
-                for value,code in ((x,0),(x[:,::-1],1)):
+                cases = [(x,0),(x[:,::-1],1)]
+                if mode=="loop":
+                    cases.extend((bad,1) for bad in interruptions(x))
+                for value,code in cases:
                     paths[2].write_bytes(wave(value))
                     cp = subprocess.run(command,capture_output=True,timeout=45)
                     self.assertEqual(cp.returncode,code,cp.stderr or cp.stdout[:300])

@@ -19,6 +19,24 @@ PERIOD = STOP-START
 HZ = RATE*176/29721.35
 
 
+def continuity(body, tail):
+    """Screen the entire gate independently of the phase measurement."""
+    width = RATE//50
+    # All 20 ms windows including those straddling the estimated note-off.
+    power = np.concatenate((body, tail)).astype(float)**2
+    integral = np.cumsum(np.r_[0., power])
+    rms = np.sqrt(np.maximum(0., integral[width:] - integral[:-width])/width)
+    reference = max(1e-12, gc.rms(body[RATE//5:-width]))
+    held = rms[:len(body)-width+1]/reference
+    release = rms[len(held)-1:]/reference
+    low = np.minimum.accumulate(release)
+    renewed = (release > .03) & (release > 2*low)
+    return dict(min_held_rms_ratio=float(held.min()),
+                weakest_window_frame=int(held.argmin()),
+                renewed_after_off=bool(renewed.any()),
+                renewed_window_end_frames_after_off=int(renewed.argmax()) if renewed.any() else None)
+
+
 def loop_side(y, hold):
     peak = float(abs(y).max())
     issues = []
@@ -36,6 +54,12 @@ def loop_side(y, hold):
         issues.append("outside_gate")
     result["after_off"] = gc.levels(y[stop:stop+RATE])
     body = y[first:stop]
+    screen = continuity(body, y[stop:stop+RATE])
+    result["continuity"] = screen
+    if screen["min_held_rms_ratio"] < .05:
+        issues.append("held_dropout")
+    if screen["renewed_after_off"]:
+        issues.append("renewed_after_off")
     hz = gv.pitch(body[RATE//5:RATE])
     result["pitch_hz"] = hz
     if not hz or abs(hz-HZ) > .25:
