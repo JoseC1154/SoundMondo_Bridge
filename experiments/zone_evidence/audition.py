@@ -17,6 +17,7 @@ SMF = "bf886d02f24b3b7ee493e8774d9cde30e5c8057a39a53bb7103e051e38436152"
 START, STOP = 14400,44121
 PERIOD = STOP-START
 HZ = RATE*176/29721.35
+LAG_RADIUS = 32  # much less than half the carrier period (~84 frames)
 
 
 def continuity(body, tail):
@@ -35,6 +36,52 @@ def continuity(body, tail):
                 weakest_window_frame=int(held.argmin()),
                 renewed_after_off=bool(renewed.any()),
                 renewed_window_end_frames_after_off=int(renewed.argmax()) if renewed.any() else None)
+
+
+def lag_screen(body, centers, phase, wraps):
+    """Local long-hold evidence only. Do not feed this fit into the strict gate."""
+    radius = LAG_RADIUS
+    start = RATE//2
+    aliases = [round(k*RATE/HZ)+j for k in range(-5,6) if k for j in (-1,0,1)]
+    a = body[start:-PERIOD-radius-max(aliases)]
+    scale = max(gc.rms(a), 1e-12)
+
+    def error(lag):
+        b = body[start+lag:start+lag+len(a)]
+        return float(gc.rms(a-b)/scale)
+
+    errors = [error(i) for i in range(PERIOD-radius, PERIOD+radius+1)]
+    index = int(np.argmin(errors))
+    lag = PERIOD-radius+index
+    step = float(2*np.pi*(176-lag*HZ/RATE))
+    # Compare plateaus away from transitions. A stationary tone can give
+    # tiny lag error, but cannot also make discrete, repeated phase steps.
+    clear = np.all(abs(centers[:,None]-wraps) > RATE*.04, axis=1)
+    residual = phase[clear]-step*np.searchsorted(wraps, centers[clear])
+    return dict(best_lag_frames=lag, delta_frames=lag-PERIOD,
+                relative_error=errors[index], expected_step_rad=step,
+                alias_error=min(error(lag+d) for d in aliases),
+                plateau_range_rad=float(np.ptp(residual)))
+
+
+def lag_advisory(slots):
+    result = dict(status="withheld", search_radius_frames=LAG_RADIUS, nominal_frames=PERIOD)
+    if any(s["issues"] or any(set(c["issues"])-{"wrap_pattern_unresolved","cycle_variation"}
+                               for c in s["channels"]) for s in slots):
+        return result
+    fits = [c["lag_screen"] for c in slots[1]["channels"]]
+    if fits[0]["best_lag_frames"] != fits[1]["best_lag_frames"]:
+        return result
+    for side, fit in enumerate(fits):
+        step = fit["expected_step_rad"]
+        steps = [x for s in slots for x in s["channels"][side]["wrap_steps_rad"]]
+        if (abs(fit["delta_frames"]) >= result["search_radius_frames"] or
+                fit["alias_error"] <= fit["relative_error"]+.001 or
+                fit["relative_error"] > .05 or fit["plateau_range_rad"] > .025 or
+                len(steps) != 6 or any(abs(x-step) > .006 for x in steps)):
+            return result
+    return dict(result, status="local_period_estimate",
+                effective_frames=fits[0]["best_lag_frames"])
 
 
 def loop_side(y, hold):
@@ -102,6 +149,7 @@ def loop_side(y, hold):
         a,b = body[RATE//2:-PERIOD],body[RATE//2+PERIOD:]
         delta = float(gc.rms(a-b)/max(gc.rms(a),1e-12))
         result["lag_relative_error"] = delta
+        result["lag_screen"] = lag_screen(body, centers, phase, wraps)
         if delta > .05:
             issues.append("cycle_variation")
     return result
@@ -128,7 +176,7 @@ def loop(source, export, raw):
         slots.append(dict(hold_s=hold,channels=sides,issues=issues))
     ok = all(not s["issues"] and not any(c["issues"] for c in s["channels"]) for s in slots)
     return dict(status="wrap_pattern_consistent" if ok else "review_required",
-                fixture="SK_GQL1",midi=events,slots=slots,rate=RATE,frames=len(x),
+                fixture="SK_GQL1",lag_advisory=lag_advisory(slots),midi=events,slots=slots,rate=RATE,frames=len(x),
                 hashes=dict(source=SMF,reexport=sha(export),wav=sha(raw)),
                 exact_loop_points_verified=False,release_verified=False)
 

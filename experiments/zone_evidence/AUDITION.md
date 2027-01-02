@@ -98,6 +98,46 @@ tremolo and nonmonotonic releases can trigger review. The screen cannot
 establish a particular release envelope, absence of clicks or audible
 quality. release_verified remains false even on a consistent wrap pattern.
 
+## Reading a period discrepancy
+
+Only the long hold gets a per-channel `lag_screen`. Inspect its raw best
+integer lag even if the joint `lag_advisory` is withheld. Use the same
+overlap starting 0.5 seconds after detected onset for all candidates.
+Minimize RMS difference divided by reference RMS over 29721 ±32 frames.
+Check competing lags one through five carrier cycles either way (nearest
+frame ±1). Withhold if an alternative is better or within 0.001 relative
+error, if the best lag hits a search edge, or if left and right disagree.
+An uninterrupted oscillator can yield a perfect lag match.
+
+For an estimate, require the original non-wrap screens, ≤5% best-lag
+error, all six steps per side within 0.006 rad of
+`2π(176 − lag × 176 / 29721.35)`, and ≤0.025 rad corrected long-hold
+phase range outside ±40 ms of nominal wraps. These are provisional
+diagnostic bounds. Even a real period shift can trip the original
+spectrum residual. Larger aliases, fractional periods and phase-matched
+retriggering remain unresolved. The estimate never changes exit status,
+identifies exact endpoints or establishes release behavior.
+
+For example, 29728 frames adds 0.159 ms. The predicted phase step changes
+from +0.0130 to −0.2474 rad. An otherwise identical two-harmonic signal
+with h2 = 0.17 would differ by about 27% RMS at the nominal lag. A fixed
+recording delay alone would shift onset without changing the period.
+
+The [pinned converter fields](../sample_kitchen/LOOP_QUALIFICATION.md)
+encode the start as 900 × 16 + 0 and the inclusive end directly as 44120
+on both sides. The remainder allows sub-16 starts in this representation.
+The [Yamaha Waveform Edit guide](https://manual.yamaha.com/mi/synth/montage_m/en/om02screenparameters0090.html)
+does not specify an alignment rule here. Rounding the exclusive stop
+44121 upward to 8, 16 or 32 frames would always give 44128. A single
+measurement cannot distinguish those hypotheses or establish rounding.
+
+For a separate future approved experiment, keep the same rate and start
+14400. Compare a 44128 aligned control with exclusive stop 44101
+(ceilings 44104, 44112, 44128), then offset the start to 14403 with
+stop unchanged to distinguish endpoint from length rounding. Verify
+each serialization and channel independently. Use separately prepared
+reference models for those fixtures. This CLI remains pinned to GQL1.
+
 ## Reproduce
 
 Set GY_STEREO and GY_LOOP to the two original library paths for the CLI

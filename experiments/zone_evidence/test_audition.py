@@ -33,12 +33,13 @@ def stereo():
     return x
 
 
-def loop_print():
+def loop_print(delta=0):
     _,zones,_ = gn.fixture()
     pcm = zones[gn.CENTER]
     assert a.sha(pcm)=="404b48340815cd974048ca6a8bb5f59770093509bf42abdefd61cdc8b108db2b"
     y = np.frombuffer(pcm,"<i2").reshape(-1,2)/32768
-    signal = np.vstack([y[:44121],np.tile(y[14400:44121],(7,1))])
+    stop = a.STOP+delta
+    signal = np.vstack([y[:stop],np.tile(y[a.START:stop],(7,1))])
     x = np.zeros((16*R,2),"<f4")
     for sec,hold in [(2,1.5),(10,4)]:
         t = np.arange(round((hold+.4)*R))/R
@@ -63,6 +64,58 @@ def interruptions(x):
 
 
 class Test(unittest.TestCase):
+    def test_local_period_only(self):
+        for delta in (0, -3, 7, -7, 16, -32, 32, 36):
+            with self.subTest(delta=delta):
+                r = a.loop(MID, EXPORT, wave(loop_print(delta)))
+                self.assertEqual(r["status"], "review_required" if delta else "wrap_pattern_consistent")
+                self.assertFalse(r["exact_loop_points_verified"] or r["release_verified"])
+                fit = r["lag_advisory"]
+                for c in r["slots"][1]["channels"]:
+                    if abs(delta) <= 32:
+                        self.assertEqual(c["lag_screen"]["delta_frames"], delta)
+                # Larger phase steps can trip the original spectrum residual.
+                if abs(delta) >= 32 or delta in (-7, 16):
+                    self.assertEqual(fit["status"], "withheld")
+                else:
+                    self.assertEqual(fit.get("effective_frames"), 29721+delta, r)
+                if delta == 7:
+                    for c in r["slots"][1]["channels"]:
+                        self.assertIn("cycle_variation", c["issues"])
+                        self.assertAlmostEqual(c["lag_relative_error"], .27, delta=.01)
+                        self.assertLess(c["lag_screen"]["relative_error"], .001)
+                        for step in c["wrap_steps_rad"]:
+                            self.assertAlmostEqual(step, -.24743, delta=.003)
+
+    def test_carrier_cycle_aliases(self):
+        # The near-nominal lag can fit phase steps even one carrier cycle out.
+        for delta in (169, 176, -162, 175):
+            r = a.loop(MID, EXPORT, wave(loop_print(delta)))
+            self.assertEqual(r["status"], "review_required")
+            self.assertEqual(r["lag_advisory"]["status"], "withheld")
+            for c in r["slots"][1]["channels"]:
+                fit = c["lag_screen"]
+                self.assertLess(fit["relative_error"], .05)
+                self.assertLess(fit["alias_error"], 1e-6)
+
+    def test_lag_counterexamples(self):
+        x = loop_print(7)
+        other = loop_print()
+        for y in (*interruptions(x), x[:,::-1], x*0, x*40,
+                  np.column_stack([x[:,0],other[:,1]]), np.vstack([other[:8*R],x[8*R:]])):
+            r = a.loop(MID, EXPORT, wave(y))
+            self.assertEqual(r["lag_advisory"]["status"], "withheld")
+        # An unlooped carrier at exactly 176 cycles per shifted lag.
+        t = np.arange(4*R)[:,None]
+        phase = 2*np.pi*176*t/29728 + [.3,.52]
+        x[10*R:14*R] = .07*(np.sin(phase)+.17*np.sin(2*phase))*[1,.67]
+        x[14*R:] = 0
+        r = a.loop(MID, EXPORT, wave(x))
+        for c in r["slots"][1]["channels"]:
+            self.assertEqual(c["lag_screen"]["best_lag_frames"], 29728)
+            self.assertLess(c["lag_screen"]["relative_error"], 1e-6)
+        self.assertEqual(r["lag_advisory"]["status"], "withheld")
+
     def test_review_cases(self):
         gaps,attack = interruptions(loop_print())
         for y,issue,count in ((gaps,"held_dropout",2),(attack,"renewed_after_off",1)):
@@ -161,6 +214,8 @@ class Test(unittest.TestCase):
                 x = fixture()
                 cases = [(x,0),(x[:,::-1],1)]
                 if mode=="loop":
+                    shifted = loop_print(7)
+                    cases.append((shifted,1))
                     cases.extend((bad,1) for bad in interruptions(x))
                 for value,code in cases:
                     paths[2].write_bytes(wave(value))
@@ -169,5 +224,7 @@ class Test(unittest.TestCase):
                     r = json.loads(cp.stdout)
                     self.assertFalse(r["source_authenticated"])
                     self.assertEqual(r["hashes"]["library"],a.PINS[mode])
+                    if mode=="loop" and value is shifted:
+                        self.assertEqual(r["lag_advisory"]["effective_frames"],29728)
                     if code==0:
                         print(mode,r["status"],r["hashes"],r["slots"][-1]["channels"][0].get("wrap_steps_rad"))
